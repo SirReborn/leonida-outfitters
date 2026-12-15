@@ -83,12 +83,15 @@ This project does not say where to get the game and does not answer questions ab
 1. Close the game.
 2. Download `wardrobe-studio-1.0.0.zip` from [Releases](../../releases/latest).
 3. Extract the whole zip to any folder: right-click it, **Extract All**.
-4. Double-click **Install.bat**. It works in three stages. Each one says what it will do and waits for your yes.
+4. Double-click **Install.bat**. Windows may say the publisher is unknown, because the file is not signed. If you
+   downloaded it from this page, click **Run**. If you get a blue window instead, click **More info**, then
+   **Run anyway**.
+5. The installer works in three stages. Each one says what it will do and waits for your yes.
    - **Folders:** it looks for VODKA and LarpCity on your PC and shows what it found. Type the number of the one you
      play with. If yours is not in the list, choose **Somewhere else** and point at `vodka.exe` or `larp.exe`.
    - **Build:** it makes the wardrobe files in a temporary folder, about 5 minutes. Your game files are only read.
    - **Install:** it lists every file it will add or replace, then puts them in place. Replaced files are backed up.
-5. When the window says DONE, start the game and load your story save.
+6. When the window says DONE, start the game and load your story save.
 
 **It worked when** the pause menu has a **Wardrobe** row that opens the Wardrobe Studio page.
 
