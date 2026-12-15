@@ -40,8 +40,9 @@ piece numbers, section names, our own piece names and prices.
 ## Remove it
 `python setup.py uninstall --game "<your game folder>" --mods "<your mods folder>"` (game closed)
 puts back every file exactly as it was before step 4, and removes what the setup added.
-**Before you remove Wardrobe Studio, take its pieces off your character and save.** A save loaded without
-Wardrobe Studio loses the added pieces from the wardrobe for good.
+**Before you remove Wardrobe Studio, take its pieces off your character and save.** If you play and
+save without Wardrobe Studio, the added pieces leave that save. The game's own clothes stay. Install it again and you
+can take the pieces again for free.
 
 ## After you add or remove one of our other mods, or update LarpCity
 The pause-menu rows are made by this setup. Build only the rows again (minutes, needs the kept work folder):

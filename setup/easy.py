@@ -277,8 +277,9 @@ def install():
 
 def uninstall():
     say('Removes Wardrobe Studio and puts back every file it replaced. It shows the list of files before it does anything.\n')
-    say('IMPORTANT: first take the added pieces off your character in the game, and save. A save loaded without')
-    say('Wardrobe Studio loses the added pieces for good.')
+    say('IMPORTANT: first take the added pieces off your character in the game, and save. If you play')
+    say('and save without Wardrobe Studio, the added pieces leave that save. The game\'s own clothes stay.')
+    say('Install it again and you can take the pieces again for free.')
     accept('Have you done that?')
     closed()
     state = lambda d: os.path.join(d, S.STATE)

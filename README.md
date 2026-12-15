@@ -104,8 +104,9 @@ Extract the new zip and run its **Install.bat**. You do not have to remove the o
 outfits stay.
 
 ### Remove
-1. In the game, take the added pieces off your character and save. A save loaded without Wardrobe Studio loses the
-   added pieces for good.
+1. In the game, take the added pieces off your character and save. If you play and save without Wardrobe
+   Studio, the added pieces leave that save. The game's own clothes stay. Install it again and you can take the
+   pieces again for free.
 2. Close the game and double-click **Uninstall.bat**. It lists the files, asks, and puts back every file it replaced.
 
 ## Works with other mods
