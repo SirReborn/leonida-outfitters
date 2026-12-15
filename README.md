@@ -99,8 +99,8 @@ Keep the extracted folder: you need it to remove the mod.
 
 > [!NOTE]
 > Some virus scanners flag mods like this one, because they change how another program runs. You can read what the
-> installer does before you run it: [Install.bat](Install.bat) starts [setup/easy.py](setup/easy.py). Each release shows
-> the SHA-256 of its zip. Download only from this page's Releases.
+> installer does before you run it: [Install.bat](Install.bat) starts [setup/easy.py](setup/easy.py). The release
+> notes have the VirusTotal result and the SHA-256 of the zip. Download only from this page's Releases.
 
 ### Update
 Extract the new zip and run its **Install.bat**. You do not have to remove the old version first. Your settings and
