@@ -1,0 +1,100 @@
+name: Bug report
+description: Something in Wardrobe Studio does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time.
+
+        **Before you paste anything, remove your Windows user name.** Paths in logs can look like
+        `...\Users\YOURNAME\AppData\...`: replace the name with `<user>`. The same for screenshots: the game
+        window only, no desktop, no Explorer path bar.
+
+        Do not post links to game files and do not ask where to get the game. Such issues are closed.
+  - type: input
+    id: mod-version
+    attributes:
+      label: Mod version
+      description: The version of the zip you downloaded, for example 1.0.0.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: VODKA or LarpCity
+      description: What you start the game with.
+      options:
+        - LarpCity
+        - VODKA
+        - Another (name it under "What happened")
+    validations:
+      required: true
+  - type: input
+    id: layer-version
+    attributes:
+      label: Its version
+      description: The version or build of VODKA or LarpCity, as it shows it.
+    validations:
+      required: true
+  - type: input
+    id: loader
+    attributes:
+      label: Loader version
+      description: >-
+        The ViceHook build in your mods folder (its version is near the top of ViceHook.log).
+    validations:
+      required: true
+  - type: dropdown
+    id: game-build
+    attributes:
+      label: Game build
+      options:
+        - "1.0.2.1"
+        - "Another build"
+        - "I don't know"
+    validations:
+      required: true
+  - type: textarea
+    id: other-mods
+    attributes:
+      label: Other mods in your mods folder
+      description: The other .asi files, and any mod that changes game files.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, step by step (full menu path), what you expected, and what happened instead.
+      placeholder: |
+        1. Opened ... > ... > ...
+        2. Pressed ...
+        Expected: ...
+        Happened: ...
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: ViceHook.log
+      description: >-
+        From your mods folder. Paste the lines from the start of the session up to the problem.
+        Remove your Windows user name first (see above).
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot or clip
+      description: If it is something you see. The game window only.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I removed my Windows user name from the log and from every path and picture I added.
+          required: true
+        - label: I play story mode only.
+          required: true
+        - label: I tried it with only this mod and the loader in the mods folder (helps a lot, not required).

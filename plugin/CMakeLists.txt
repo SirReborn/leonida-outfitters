@@ -1,0 +1,62 @@
+cmake_minimum_required(VERSION 3.24)
+project(WardrobeStudio LANGUAGES C CXX)
+
+# Wardrobe Studio: a ViceHook plugin (.asi) for GTA VI 1.0.2.1. All rights reserved (see LICENSE).
+
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+  message(FATAL_ERROR "Wardrobe Studio builds for x64 only")
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")  # /MT: no CRT DLL needed in the game
+
+# The plugin SDK in ../shared/sdk: only the functions every ViceHook.dll exports (lib/ViceHook-common.def) and
+# UiKit.dll for the overlay and input (../shared/uikit.h). UiKit is delay-loaded: without it the plugin logs one line
+# and starts nothing, instead of failing to load.
+set(VICEHOOK_SDK "${CMAKE_CURRENT_SOURCE_DIR}/../shared/sdk" CACHE PATH "Plugin SDK folder (inc + lib)")
+
+include(FetchContent)
+FetchContent_Declare(json
+  URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(json)
+
+# MinHook v1.3.3 (BSD 2-Clause, src/third_party/minhook, unchanged): the two carrier hooks of nativeshop.cpp. Its own
+# warnings are not ours to fix, so it builds as a library of its own with warnings off.
+add_library(ws_minhook STATIC
+  src/third_party/minhook/src/buffer.c
+  src/third_party/minhook/src/hook.c
+  src/third_party/minhook/src/trampoline.c
+  src/third_party/minhook/src/hde/hde64.c)
+target_compile_options(ws_minhook PRIVATE /W0)
+
+# Release build (release-cleanup-1): -DRELEASE_BUILD=ON compiles the development-only code OUT. OFF (the default)
+# builds exactly what was built before.
+option(RELEASE_BUILD "Build for players: development-only code compiled out" OFF)
+add_library(WardrobeStudio SHARED
+  src/main.cpp
+  src/autoadd.cpp
+  src/util.cpp
+  src/config.cpp
+  src/studio.cpp
+  src/store.cpp
+  src/ui.cpp
+  src/pauseentry.cpp
+  src/nativeshop.cpp
+)
+set_target_properties(WardrobeStudio PROPERTIES OUTPUT_NAME "WardrobeStudio" SUFFIX ".asi" PREFIX "")
+target_include_directories(WardrobeStudio PRIVATE "${VICEHOOK_SDK}/inc" src)
+target_link_libraries(WardrobeStudio PRIVATE "${VICEHOOK_SDK}/lib/ViceHook.lib" "${VICEHOOK_SDK}/lib/UiKit.lib" delayimp nlohmann_json::nlohmann_json ws_minhook)
+target_link_options(WardrobeStudio PRIVATE /DELAYLOAD:UiKit.dll)
+target_compile_definitions(WardrobeStudio PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE
+                           $<$<BOOL:${RELEASE_BUILD}>:RELEASE_BUILD=1>)
+# /Brepro: no time stamp in the file (as World Builder). No /Zi and no /DEBUG in Release, so no PDB path is written.
+target_compile_options(WardrobeStudio PRIVATE /W4 /utf-8 /EHsc /permissive- /wd4100 /wd4505 /Brepro)
+target_link_options(WardrobeStudio PRIVATE /Brepro)
+
+# The one-UI rule (UI.md): only ui.cpp draws, all styling in theme.h, no ViceHook toasts. Fails the build otherwise.
+add_custom_target(check_ui
+  COMMAND "${CMAKE_COMMAND}" -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/src -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/check_ui.cmake"
+  COMMENT "Checking the one-UI rule")
+add_dependencies(WardrobeStudio check_ui)

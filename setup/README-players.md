@@ -1,0 +1,70 @@
+# Wardrobe Studio Setup (version 4)
+
+**Most players do not need this page: double-click `Install.bat` in the folder above.** It does all the steps below.
+This page is for doing it by hand in a command window. Python is included: where a command says `python`, use
+`python\python.exe` from this folder, or your own Python 3.10 or newer.
+
+Wardrobe Studio adds over 24,000 pieces (colours included), new sections, more than 2,300 outfits in the game's own Outfits page and our own
+shop page to the game's own wardrobe. To do that,
+the game's item files have to be changed. Those files belong to the game, so we do not put them in the download.
+**This setup makes them on your PC, from your own game.** The download only holds what Wardrobe Studio adds: lists of
+piece numbers, section names, our own piece names and prices.
+
+## What you need
+- The game, version **1.0.2.1** (the setup checks it and stops if your version is different).
+- The Wardrobe Studio plugin in your `mods` folder (from the same download).
+- About **2 GB free disk space** while it runs (it leaves about 520 MB behind).
+- A mod loader (a `ViceHook.dll`, whichever one you use) in your `mods` folder. It is not in this download.
+- The game **closed**.
+
+## Steps
+1. Unzip the setup folder into your `mods` folder (the one with `ViceHook.dll`) or anywhere else.
+   `python setup.py find` shows which mods folder and game folder the setup would use (it looks for LarpCity and
+   VODKA; if it finds nothing, name them with `--mods "<folder>"` and `--game "<folder>"`). You can leave out
+   `--mods` and `--game` below: the setup then shows what it found and asks before it uses it.
+2. Open a command window in that folder and check your game first:
+   `python setup.py check --game "<your game folder>"`
+   It reads the files it needs from your game and compares each one with the version Wardrobe Studio was made for.
+   It changes nothing. "game supported" means you can go on.
+3. Build the files (takes a few minutes):
+   `python setup.py build --game "<your game folder>" --mods "<your mods folder>" --out "<a new empty folder>" --keep-work`
+   At the end it checks every file it made and writes `setup.log`. With `--mods`, the pause menu gets one row for
+   each of our mods it finds there (Reborn, Wardrobe, Animations, World Builder), and on LarpCity v1.4 or newer
+   also LarpCity's own "LARP settings" row (`--layer-row on|off` to choose yourself). The pause menu holds 11 rows at most. `--keep-work` keeps its work
+   folder (about 1 GB) so a later change takes minutes instead of a full build.
+4. Install them (game closed):
+   `python setup.py install --game "<your game folder>" --mods "<your mods folder>" --from "<the folder of step 3>"`
+   Before it copies anything, it makes a backup of every file it would replace.
+5. Start the game. Open the wardrobe: the new pieces are in their sections, marked with a pink "WS" tile.
+
+## Remove it
+`python setup.py uninstall --game "<your game folder>" --mods "<your mods folder>"` (game closed)
+puts back every file exactly as it was before step 4, and removes what the setup added.
+**Before you remove Wardrobe Studio, take its pieces off your character and save.** A save loaded without
+Wardrobe Studio loses the added pieces from the wardrobe for good.
+
+## After you add or remove one of our other mods, or update LarpCity
+The pause-menu rows are made by this setup. Build only the rows again (minutes, needs the kept work folder):
+`python setup.py build --game "<your game folder>" --mods "<your mods folder>" --out "<the folder of step 3>" --keep-work --only pause,pack,verify,manifest`
+then step 4 again. Until then a removed mod's row stays in the menu and does nothing but close it.
+
+## After a game update or a Wardrobe Studio update
+- **Wardrobe Studio update:** run steps 3 and 4 again with the new setup. Install replaces its own files and keeps
+  the first backup.
+- **Game update:** run step 2. If it says "not supported", uninstall Wardrobe Studio and wait for an update that
+  supports the new game version. Do not use files built for an older game version.
+
+## If it stops
+- "not supported": your game is a different version, or another mod already changed one of the game files the setup
+  reads. The message names the file.
+- "already there and are not ours": another mod uses the same files (for example its own `rpf\data.rpf` in the mods
+  folder). Only one mod can own each of those files. You can choose to replace it (`--force`; uninstall puts it
+  back), but the other mod's change is then gone while Wardrobe Studio is installed.
+- `setup.log` (in the output folder) shows every step. It names your folders only as `<game>`, `<mods>` and `<out>`,
+  so you can post it when you ask for help.
+
+## What is in this folder
+- `setup.py`: the setup. `recipe\`: what Wardrobe Studio adds (no game files). `supported.json`: fingerprints
+  (SHA-256) of the game files the setup reads, to check your game version.
+- `tools\psinw\`: our file writers (Python). `tools\vicerpf\vicerpf.exe`: the archive tool vicerpf by Ethan Aldrich,
+  MIT licence (see `THIRD-PARTY.md`).

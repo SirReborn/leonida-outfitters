@@ -1,0 +1,27 @@
+; Import-library definition: the ViceHook.dll exports every ViceHook.dll players have today shares
+; (upstream 0.6.1 and 0.9.x, Kerosene's ACDevkit larp-support build, VISE 0.5.x's clean-room copy). Loader study 2026-12-14.
+LIBRARY ViceHook
+EXPORTS
+    scriptRegister
+    scriptUnregister
+    scriptWait
+    nativeInit
+    nativePush64
+    nativeCall
+    nativeExists
+    keyboardHandlerRegister
+    keyboardHandlerUnregister
+    blockGameInput
+    getPadState
+    drawRect
+    drawText
+    createTexture
+    drawImage
+    showNotification
+    spawnObject
+    spawnVehicle
+    spawnPed
+    getGameVersion
+    getHookVersion
+    logLine
+    getGameBase

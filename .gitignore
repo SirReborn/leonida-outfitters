@@ -1,0 +1,39 @@
+# The zip goes to the Releases page, never into the repository.
+*.zip
+*.7z
+*.rar
+*.asi
+*.dll
+*.exe
+*.pdb
+*.lib
+*.exp
+*.ilk
+*.obj
+
+# The lists with our names and sorting are only in the zip.
+setup/recipe/
+setup/python/
+
+# Game files never belong here.
+*.rpf
+*.zmt
+*.ttpf
+
+# Logs and settings can hold a Windows user name or local paths.
+*.log
+*.ini
+
+build/
+__pycache__/
+docs/images/raw/
+docs/images/social-preview.png
+docs/images/SCREENSHOTS-NEEDED.md
+
+.vs/
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+*.bak
+*.tmp

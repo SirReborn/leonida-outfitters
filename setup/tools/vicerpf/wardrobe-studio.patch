@@ -1,0 +1,163 @@
+diff --git a/core/src/write.rs b/core/src/write.rs
+index b7f1eb7..d2d294f 100644
+--- a/core/src/write.rs
++++ b/core/src/write.rs
+@@ -187,11 +187,26 @@ struct Item {
+ /// Whether `rebuild` would write `a` with `changes`: everything it does but write the data, so its
+ /// refusals show without copying the archive.
+ pub fn check(exe: &Exe, a: &Archive, changes: Vec<Change>) -> Result<()> {
+-    plan(exe, a, changes).map(|_| ())
++    plan(exe, a, changes, &Edits::default()).map(|_| ())
++}
++
++/// Wardrobe Studio patch: entries to drop and entries to rename (name hash, type) -> (new name hash, new
++/// joaat). A renamed entry keeps every other value of its row (its location kind, its 0x90456C0F role).
++#[derive(Default)]
++pub struct Edits {
++    pub remove: Vec<(u64, Option<u8>)>,
++    pub rename: Vec<(u64, Option<u8>, u64, Option<u32>)>,
+ }
+ 
+ /// The new TOC of `a` with `changes`, its items and where each goes.
+-fn plan(exe: &Exe, a: &Archive, changes: Vec<Change>) -> Result<(Vec<u8>, Vec<Item>, Vec<u64>)> {
++fn plan(exe: &Exe, a: &Archive, changes: Vec<Change>, edits: &Edits) -> Result<(Vec<u8>, Vec<Item>, Vec<u64>)> {
++    for r in &edits.remove {
++        ensure!(a.entries.iter().any(|e| (e.name, e.ty) == *r), "{}: entry {:016x} to remove is not in it", a.label, r.0);
++    }
++    for r in &edits.rename {
++        ensure!(a.entries.iter().any(|e| (e.name, e.ty) == (r.0, r.1)), "{}: entry {:016x} to rename is not in it", a.label, r.0);
++        ensure!(!a.entries.iter().any(|e| (e.name, e.ty) == (r.2, r.1)), "{}: an entry {:016x} of that type is already in it", a.label, r.2);
++    }
+     let (toc, raws) = a.raw_toc(exe)?;
+     let runs = array_runs(&a.header, &toc).with_context(|| format!("{}: its table of contents cannot be rewritten", a.label))?;
+     let has = |c: u64| a.columns.iter().any(|x| x.0 == c);
+@@ -225,10 +240,24 @@ fn plan(exe: &Exe, a: &Archive, changes: Vec<Change>) -> Result<(Vec<u8>, Vec<It
+         if matches!(f, Form::Resource(_)) {
+             *f = form;
+         }
+-        match c {
+-            None => items.push(Item { raw, src: Ok((e.offset, e.stored)), size: e.size, ty: e.ty, align }),
+-            Some(c) => items.push(new_item(raw, c, form, &has, align).with_context(|| format!("{}: entry {:016x}", a.label, e.name))?),
++        if edits.remove.contains(&(e.name, e.ty)) {
++            ensure!(c.is_none(), "{}: entry {:016x} is both changed and removed", a.label, e.name);
++            continue;
+         }
++        let mut it = match c {
++            None => Item { raw, src: Ok((e.offset, e.stored)), size: e.size, ty: e.ty, align },
++            Some(c) => new_item(raw, c, form, &has, align).with_context(|| format!("{}: entry {:016x}", a.label, e.name))?,
++        };
++        if let Some(r) = edits.rename.iter().find(|r| (r.0, r.1) == (e.name, e.ty)) {
++            for v in it.raw.iter_mut() {
++                if v.0 == COL_NAME { v.1 = r.2.to_le_bytes().to_vec(); }
++                if v.0 == COL_HASH32 {
++                    let h = r.3.with_context(|| format!("{}: entry {:016x}: the new name needs a joaat", a.label, e.name))?;
++                    v.1 = h.to_le_bytes().to_vec();
++                }
++            }
++        }
++        items.push(it);
+     }
+     let mut added: Vec<Change> = by_name.into_values().collect();
+     added.sort_by_key(|c| (c.hash32.unwrap_or(0), c.name));
+@@ -255,6 +284,13 @@ fn plan(exe: &Exe, a: &Archive, changes: Vec<Change>) -> Result<(Vec<u8>, Vec<It
+         raw.push(loc);
+         items.push(new_item(raw, c, form, &has, 0x1000).with_context(|| format!("{}: entry {name:016x}", a.label))?);
+     }
++    // Wardrobe Studio patch: the game binary-searches a TOC by its joaat column, so an archive whose rows were
++    // in joaat order keeps that order with the added entries merged in (appended ones were invisible in game).
++    let h32 = |raw: &RawValues| raw.iter().find(|v| v.0 == COL_HASH32).and_then(|v| v.1.get(..4)).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
++    let was_sorted = a.entries.windows(2).all(|w| matches!((w[0].hash32, w[1].hash32), (Some(x), Some(y)) if x <= y));
++    if has(COL_HASH32) && was_sorted && items.iter().all(|it| h32(&it.raw).is_some()) {
++        items.sort_by_key(|it| h32(&it.raw).unwrap_or(0));
++    }
+     let (toc_bytes, offsets) = lay_out(&toc, &a.header, &items, &runs)?;
+     Ok((toc_bytes, items, offsets))
+ }
+@@ -287,7 +323,12 @@ fn lay_out(toc: &[u8], h: &Header, items: &[Item], runs: &[(u64, usize, usize)])
+ 
+ /// Writes `a` with `changes` applied to `out`.
+ pub fn rebuild(exe: &Exe, a: &Archive, changes: Vec<Change>, out: &mut dyn Write) -> Result<()> {
+-    let (toc_bytes, items, offsets) = plan(exe, a, changes)?;
++    rebuild_edit(exe, a, changes, &Edits::default(), out)
++}
++
++/// `rebuild`, with entries removed and renamed (Wardrobe Studio patch).
++pub fn rebuild_edit(exe: &Exe, a: &Archive, changes: Vec<Change>, edits: &Edits, out: &mut dyn Write) -> Result<()> {
++    let (toc_bytes, items, offsets) = plan(exe, a, changes, edits)?;
+     out.write_all(&toc_bytes)?;
+     let mut pos = toc_bytes.len() as u64;
+     let mut src = std::fs::File::open(&a.path)?;
+@@ -568,6 +609,13 @@ pub fn naming(exe: &Exe, name: &str) -> (u64, Option<u8>, Option<u32>) {
+     let lower = name.to_ascii_lowercase().replace('\\', "/");
+     if let Some((stem, ext)) = lower.rsplit_once('.') {
+         if let Some(ty) = (0..=255u8).find(|&t| exe.ext(t) == Some(ext)) {
++            // Wardrobe Studio patch (2026-12-12): an entry with no known name is listed as its name64 in 16 hex
++            // digits (`ls`: 67cdee1172434f10.zmt); take that form back as the hash itself, so --rm / --mv can name it.
++            if stem.len() == 16 && stem.bytes().all(|b| b.is_ascii_hexdigit()) {
++                if let Ok(h) = u64::from_str_radix(stem, 16) {
++                    return (h, Some(ty), None);
++                }
++            }
+             return (crate::hash::name64(stem), Some(ty), Some(crate::hash::joaat(stem)));
+         }
+     }
+diff --git a/src/main.rs b/src/main.rs
+index 88be2ac..cf0c75c 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -184,6 +184,17 @@ enum Cmd {
+         #[arg(short, long)]
+         out: PathBuf,
+     },
++    /// Wardrobe Studio patch: write a copy of a top-level archive with entries removed (--rm name.ext) and
++    /// renamed (--mv old.ext=new.ext); a renamed entry keeps its type and every other value of its row
++    Edit {
++        archive: String,
++        #[arg(long)]
++        rm: Vec<String>,
++        #[arg(long)]
++        mv: Vec<String>,
++        #[arg(short, long)]
++        out: PathBuf,
++    },
+     /// Write a copy of an archive with a file added (or the entry of that name replaced)
+     Add {
+         /// The archive (nested ones included)
+@@ -728,7 +739,7 @@ fn run(cli: Cli) -> Result<()> {
+         Cmd::Mod { cmd: ModCmd::Init { .. } | ModCmd::List { .. } | ModCmd::Loader { .. } } | Cmd::Hash { .. } | Cmd::Whatis { .. } | Cmd::Names { cmd: NamesCmd::Export { .. } } => unreachable!(),
+         Cmd::Grep { path, .. } | Cmd::Diff { old: path, .. } | Cmd::Tui { path, .. } => path.clone(),
+         Cmd::Verify { path, .. } => if Path::new(path).is_dir() { PathBuf::from(path) } else { split(path)?.0 },
+-        Cmd::Replace { path, .. } | Cmd::Add { archive: path, .. } | Cmd::Repack { archive: path, .. } => split(path)?.0,
++        Cmd::Replace { path, .. } | Cmd::Add { archive: path, .. } | Cmd::Edit { archive: path, .. } | Cmd::Repack { archive: path, .. } => split(path)?.0,
+     };
+     // a texture store needs no executable (and no key): without one the platform is the only one there is
+     let store = matches!(&cli.cmd, Cmd::Convert { path, .. } if [Path::new(path), Path::new(path).parent().unwrap_or(Path::new(""))].iter().any(|p| p.to_string_lossy().to_ascii_lowercase().ends_with(".ttpf") && p.is_file()));
+@@ -852,6 +863,28 @@ fn run(cli: Cli) -> Result<()> {
+             let c = write::Change { virt: None, name: e.name, hash32: e.hash32, ty: e.ty, bytes, raw: e.ty == Some(0) };
+             ctx.write(chain, a, vec![c], &out)
+         }
++        Cmd::Edit { archive, rm, mv, out } => {
++            let (chain, a, e) = ctx.chain(&archive)?;
++            if e.is_some() || !chain.is_empty() { bail!("{archive}: edit takes a top-level archive") }
++            let mut edits = write::Edits::default();
++            for n in &rm {
++                let (name, ty, _) = write::naming(&ctx.exe, n);
++                edits.remove.push((name, ty));
++            }
++            for m in &mv {
++                let (old, new) = m.split_once('=').context("--mv takes old.ext=new.ext")?;
++                let (o, oty, _) = write::naming(&ctx.exe, old);
++                let (n, nty, h32) = write::naming(&ctx.exe, new);
++                if oty != nty { bail!("{m}: a rename keeps the type") }
++                edits.rename.push((o, oty, n, h32));
++            }
++            if out.exists() && std::fs::canonicalize(&out)? == std::fs::canonicalize(&a.path)? { bail!("write to another file") }
++            let mut f = std::io::BufWriter::new(std::fs::File::create(&out).with_context(|| format!("creating {}", out.display()))?);
++            write::rebuild_edit(&ctx.exe, &a, Vec::new(), &edits, &mut f)?;
++            f.into_inner().map_err(|e| e.into_error())?.sync_all()?;
++            println!("{}: {} removed, {} renamed -> {}", a.label, rm.len(), mv.len(), out.display());
++            Ok(())
++        }
+         Cmd::Add { archive, name, file, out } => {
+             let (chain, a, e) = ctx.chain(&archive)?;
+             if e.is_some() { bail!("{archive} is an entry, not an archive") }

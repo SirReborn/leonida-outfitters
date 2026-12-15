@@ -1,0 +1,186 @@
+<p align="center">
+  <img src="docs/images/banner.png" width="100%" alt="Wardrobe Studio: every clothing piece, in the game's own wardrobe. Part of the Reborn set.">
+</p>
+
+<p align="center">
+  <img src="docs/images/badge-version.png" height="28" alt="Version 1.0.0">
+  <img src="docs/images/badge-game.png" height="28" alt="GTA VI 1.0.2.1 only">
+  <img src="docs/images/badge-layers.png" height="28" alt="Runs on LarpCity and VODKA">
+  <img src="docs/images/badge-mode.png" height="28" alt="Story mode only">
+  <img src="docs/images/badge-price.png" height="28" alt="Free">
+</p>
+
+<p align="center">
+  <b>Your own wardrobe studio.</b><br>
+  Try on thousands of NPC clothing pieces as Jason or Lucia, and choose which ones go into your wardrobe.
+</p>
+
+<p align="center">
+  <a href="../../releases/latest"><img src="docs/images/button-download.png" height="56" alt="Download the latest release"></a>
+</p>
+
+<p align="center">
+  <a href="#what-you-get">What you get</a> ·
+  <a href="#pictures">Pictures</a> ·
+  <a href="#requirements">Requirements</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#known-limits">Known limits</a> ·
+  <a href="#report-a-problem">Report a problem</a> ·
+  <a href="#source-code">Source code</a> ·
+  <a href="#credits">Credits</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/ws-costume.png" width="100%" alt="One Pieces > Costume on the Wardrobe Studio page">
+  <br><sub><b>One Pieces > Costume</b>, on the game's own shop page. Everything on it is free.</sub>
+</p>
+
+## What you get
+- **Over 24,000 added pieces**, colour variants included. Many were only ever worn by NPCs.
+- **More than 2,300 complete outfits**, ready to wear: uniforms, costumes, character looks and more.
+- **Keep what you like.** Grab a piece and it'll be waiting in your safehouse wardrobe.
+- **Everything is free.**
+- **Uses the game's own wardrobe page.** Open it from the new **Wardrobe** row in the pause menu, on keyboard or pad. There is no extra key to learn.
+
+## What we did to the clothes
+- **Reviewed:** we went through the clothes by hand, for both Jason and Lucia.
+- **Renamed:** all added pieces now have proper names, like "Washed Baseball Cap", with the colour listed.
+- **Re-sorted:** thousands of pieces were moved to the right category.
+- **New categories:** dozens of new sections and tabs, including Costumes, Crop Tops, Piercings, Nails, Belts & Gear, and Badges & Patches.
+- **Retagged:** costume heads and bodies that need it now hide the body parts underneath, so your character doesn't clip through them.
+- **Reslotted:** pieces in the wrong slot were moved. Putting on a badge no longer takes off your shirt and pants.
+- **Camera fixed:** over 400 pieces, such as belts, holsters and leg armor, now get the right camera view.
+
+## Good to know
+- Story mode only, for game build 1.0.2.1.
+- No game files included. A setup program builds the wardrobe from your own copy of the game.
+- Some outfits use the game's own story clothes. Those are unlocked from the start while the mod is installed.
+
+## Pictures
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="docs/images/ws-pause-row.png" alt="The pause menu with the Wardrobe row"><br><sub><b>Pause menu > Wardrobe</b>: one row opens it.</sub></td>
+<td width="33%" valign="top"><img src="docs/images/ws-shop-page.png" alt="The Outfits tab, with Jason in a dark suit"><br><sub><b>Outfits</b>: complete looks, ready to wear.</sub></td>
+<td width="33%" valign="top"><img src="docs/images/ws-broken-experimental.png" alt="Accessories > Experimental, with Jason wearing a neck towel"><br><sub><b>Experimental</b>: pieces still being fixed, wearable now.</sub></td>
+</tr>
+</table>
+
+## Requirements
+
+- GTA VI, the Xbox Series PC build **1.0.2.1**, with **VODKA** or **LarpCity**.
+- Windows 10 or 11, 64-bit.
+- **A mod loader, already installed:** [ViceHook](https://github.com/0x000NULL/vicehook), or the copy that comes with
+  Kerosene. Both are a file named `ViceHook.dll` in your `mods` folder, and only one may be there. The loader is not in
+  the download. If it is missing, Install.bat opens the right folder so you can put it in.
+  VISE alone is not enough. VISE 0.6.0 can stay installed next to ViceHook.
+- About 2.5 GB of free disk space during the install. About 520 MB stays in use.
+
+This project does not say where to get the game and does not answer questions about it.
+
+## Install
+
+1. Close the game.
+2. Download `wardrobe-studio-1.0.0.zip` from [Releases](../../releases/latest).
+3. Extract the whole zip to any folder: right-click it, **Extract All**.
+4. Double-click **Install.bat**. It works in three stages. Each one says what it will do and waits for your yes.
+   - **Folders:** it looks for VODKA and LarpCity on your PC and shows what it found. Type the number of the one you
+     play with. If yours is not in the list, choose **Somewhere else** and point at `vodka.exe` or `larp.exe`.
+   - **Build:** it makes the wardrobe files in a temporary folder, about 5 minutes. Your game files are only read.
+   - **Install:** it lists every file it will add or replace, then puts them in place. Replaced files are backed up.
+5. When the window says DONE, start the game and load your story save.
+
+**It worked when** the pause menu has a **Wardrobe** row that opens the Wardrobe Studio page.
+
+Keep the extracted folder: you need it to remove the mod.
+
+> [!NOTE]
+> Some virus scanners flag mods like this one, because they change how another program runs. You can read what the
+> installer does before you run it: [Install.bat](Install.bat) starts [setup/easy.py](setup/easy.py). Each release shows
+> the SHA-256 of its zip. Download only from this page's Releases.
+
+### Update
+Extract the new zip and run its **Install.bat**. You do not have to remove the old version first. Your settings and
+outfits stay.
+
+### Remove
+1. In the game, take the added pieces off your character and save. A save loaded without Wardrobe Studio loses the
+   added pieces for good.
+2. Close the game and double-click **Uninstall.bat**. It lists the files, asks, and puts back every file it replaced.
+
+## Works with other mods
+
+- Mods that only add their own plugin, such as trainers, should work beside it.
+- It can clash with a mod that replaces the same game files: `mods\rpf\data.rpf`, `mods\rpf\common.rpf`, or the game's
+  clothing and shop lists. The game loads only one version of each.
+- Install.bat lists files of another mod under **ANOTHER MOD** before it replaces them. If you say yes they are backed
+  up, and that mod may not work until you run Uninstall.bat.
+- It cannot see a clash when the other mod keeps its clothing or shop lists in a different place.
+- VODKA and LarpCity can share one game folder. If you have both, run Uninstall.bat before you play with the other one.
+
+## Known limits
+
+- **One game build.** Made for 1.0.2.1. After a game update, remove it until a new release is out.
+- **Some NPC clothes clip or float**, since they were made for other bodies. Preview before you keep one. The ones that
+  don't sit right yet are in **Experimental**, where you can still wear them.
+- **The first open after starting the game** has failed once in testing; open it again and it comes up.
+- No shop in the world yet: it comes in a later version.
+
+## Report a problem
+
+[Open an issue](../../issues/new/choose) and pick **Bug report**, or **Suggestion** for an idea. The bug form asks for
+VODKA or LarpCity, the loader version and the lines from `ViceHook.log` (in the `mods` folder). Wardrobe Studio writes
+only file names into that log, but other programs may write your Windows user name there: **replace it before you
+paste**. If the install stopped, add `Install.log` from the extracted folder.
+For a piece that looks wrong, give its full menu path: category, sub-category and its place in the list.
+
+Please do not post links to game files or ask where to get the game. Such posts are removed.
+
+## Coming soon
+
+<table>
+<tr>
+<td align="center" width="180"><img src="docs/images/logo-reborn.png" width="56" alt=""><br><b>Reborn Trainer</b></td>
+<td align="center" width="180"><img src="docs/images/logo-animation-menu.png" width="56" alt=""><br><b>Animation Menu</b></td>
+<td align="center" width="180"><img src="docs/images/logo-world-builder.png" width="56" alt=""><br><b>World Builder</b></td>
+</tr>
+</table>
+
+Wardrobe Studio is the first mod of the **Reborn** set. Each one will work alone, and they will work alongside each other.
+
+## Source code
+
+The code is here so you can see what the mod and its installer do. It is **source-available, not open source**: you may
+read it, but not reuse it, change it or re-upload it. See [TERMS.md](TERMS.md). [SOURCE.md](SOURCE.md) says what is in
+each folder, what is left out, and how to check the download against it.
+
+## Credits
+
+Wardrobe Studio by SirReborn.
+
+Built with the assistance of Claude (Anthropic).
+
+Built on and with:
+
+- **[ViceHook](https://github.com/0x000NULL/vicehook)** by Ethan Aldrich (MIT): the script hook and overlay.
+- **GTA VI NativeDB** from [ScriptHook VI](https://github.com/modpapi/scripthook-vi) by the ScriptHook VI contributors
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); changes were made): the names of the game's functions.
+- **[MinHook](https://github.com/TsudaKageyu/minhook)** by Tsuda Kageyu (BSD 2-Clause).
+- **[nlohmann/json](https://github.com/nlohmann/json)** by Niels Lohmann (MIT): reads and writes your studio spots.
+- **[vicerpf](https://github.com/0x000NULL/vicerpf)** by Ethan Aldrich (MIT): the method behind the added game archives.
+- **[Figtree](https://github.com/erikdkennedy/figtree)** by the Figtree Project Authors (SIL OFL 1.1): the font of the messages.
+
+Every licence text is in the download: `THIRD-PARTY.txt` and the `licenses` folder.
+The installer also uses Python 3.12.10 (python.org, unchanged) and vicerpf with small changes
+([the patch](setup/tools/vicerpf/wardrobe-studio.patch)); everything inside them is listed in
+[setup/THIRD-PARTY.md](setup/THIRD-PARTY.md). `UiKit.dll` and `WardrobeStudioArchives.dll` hold code adapted from ViceHook
+(MIT). They are not made or supported by the authors of ViceHook or vicerpf.
+
+## Terms
+
+Wardrobe Studio is free to use. Its source is available to read, but it is not open source, and the author keeps
+developing it. Please do not re-upload it or release changed versions without permission. See [TERMS.md](TERMS.md). The
+parts by others keep their own licences (above).
+
+Grand Theft Auto, GTA and Rockstar Games are trademarks of Take-Two Interactive Software. This project is not
+affiliated with or endorsed by Rockstar Games or Take-Two Interactive. The logos are our own artwork.

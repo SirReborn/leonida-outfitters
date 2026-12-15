@@ -1,0 +1,1108 @@
+"""Wardrobe Studio Setup (version 4, 2026-12-15): builds the Wardrobe Studio content pack from YOUR game files.
+Pack content: round 8 (16,816 added pieces and 2,386 outfits in the game's own wardrobe pages, reviewed names and
+sections, camera tags, pools CClothingItem 40,000 / unlock flags 65,000).
+
+Nothing of the game is shipped with Wardrobe Studio. This script reads the files it needs out of your own game,
+adds Wardrobe Studio's pieces, sections, names and prices to them (the folder `recipe` holds only those additions:
+item ids, template ids, our own names and prices), checks the result the same way our own builds are checked, and
+writes the finished pack. Run it once, and again after a Wardrobe Studio update or a game update.
+
+    python setup.py check     --game <game folder>
+    python setup.py build     --game <game folder> --out <output folder> [--mods <mods folder>] [--work <folder>]
+                              [--keep-work] [--skip step,...] [--only step,...] [--pause-rows Row,...]
+                              [--layer-row auto|on|off]
+    python setup.py steps     (lists the build steps)
+    python setup.py find      (shows the mods and game folders it would use; changes nothing)
+
+--mods / --game may be left out: the setup looks for them (the folder it sits in if ViceHook.dll is there, a
+running larp.exe / vodka.exe, VODKA's registry key and launcher config, %LOCALAPPDATA%\\larp\\mods; the game folder from
+LarpCity's game-dir.txt or VODKA's paths.gameDir), shows what it found and asks (--yes: no question).
+    python setup.py install   --game <game folder> --mods <mods folder> --from <output folder> [--force]
+    python setup.py uninstall --game <game folder> --mods <mods folder>
+
+check      the game is the supported build (every input read and hashed); nothing is written.
+build      makes the pack in <output folder>: pack/wardrobe000/... (goes into <game>/pack/wardrobe000) and
+           mods/... (goes into the mods folder: rpf/data.rpf, rpf/common.rpf, WardrobeStudio_added.txt). Then
+           verifies it (setup.log, manifest.json in the output folder). The build is a list of steps (`steps`);
+           with a kept work folder a step can be skipped or run alone. --mods: one pause-menu row per mod found
+           there (Reborn, Wardrobe, Animations, World Builder; recipe/pause/rows.json). After adding or removing
+           a mod: build --keep-work ... --only pause,pack,verify,manifest, then install again.
+           --layer-row: LarpCity's own "LARP settings" pause row (LarpCity v1.4+ patches the game's pause flow for
+           it). auto (default): made when <mods>\\..\\bin\\larp.exe holds the layer's pause-row code; on / off force it.
+           The pause list holds at most 11 rows (it does not scroll): Map, Game, Store, Help, Photo Studio, Settings,
+           [LARP settings], Reborn, Wardrobe, Animations, World Builder.
+install    copies a built output into the game and the mods folder, after a backup of every file it replaces.
+           The game must be closed. Refuses when another mod already replaced the same files (--force: back
+           them up and replace them anyway).
+uninstall  puts back exactly what install found (from its backup) and removes what it added.
+
+Needs Python 3.10+ (standard library only) and tools/vicerpf/vicerpf.exe (MIT). All paths are relative to this
+folder; the log names the game, mods, output and work folders only as <game>, <mods>, <out>, <work>.
+"""
+import argparse, datetime, hashlib, json, os, re, shutil, struct, subprocess, sys, tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLS = os.path.join(HERE, 'tools', 'psinw')
+VICERPF = os.path.join(HERE, 'tools', 'vicerpf', 'vicerpf.exe')
+RECIPE = os.path.join(HERE, 'recipe')
+SUPPORTED = os.path.join(HERE, 'supported.json')
+EXE = 'game_scarlett_master.exe'
+SETUP_VERSION = 'ws-setup 4.3 (pack round 8 recipe)'
+LANGS = ['american', 'brazilian', 'chinesesimp', 'chinesetrad', 'french', 'german', 'italian', 'japanese', 'korean',
+         'mexican', 'polish', 'russian', 'spanish']
+
+# Every game input: where it is read from (game-relative archive path + entry, by name64 hash: no name list needed).
+# kind: cat = one entry decoded; extract = a nested archive as a standalone file; file = a whole game file;
+#       convert = an entry converted to XML / JSON by vicerpf.
+S000 = 'pack/story000/story000.rpf'
+INPUTS = [
+    # name               kind       archive                                  entry (name64 path inside it)
+    ('catalog_rpf',      'extract', S000,                                    'f2ff6f6f5c5564c9'),  # data/itemdatabase/catalog_sp.rpf
+    ('shop_rpf',         'extract', S000,                                    '382bc5c70ead9405'),  # catalog_shop_sp.rpf
+    ('price_rpf',        'extract', S000,                                    'ed36eebb771017a2'),  # catalog_price_sp.rpf
+    ('awards_rpf',       'extract', S000,                                    'eebba2e726efdce9'),  # catalog_awards_sp.rpf
+    ('unlocks_zmt',      'cat',     S000,                                    '4eb207b7227d3a40.zmt'),  # catalog_unlocks_sp.zmt
+    ('text_story_global','convert', S000,                                    '4c1f373f979f756c.rpf/6f8b837490cf9fb5.zldbmt'),  # american_story000 / global_story000
+    ('text_story_menu',  'convert', S000,                                    '4c1f373f979f756c.rpf/a695f57233a3c41b.zldbmt'),  # american_story000 / idb_shop_menu_story000
+    ('text_final_global','convert', 'data.rpf',                              '8410e9bb60b98d7e.rpf/0691181643bace08.zldbmt'),  # american_final / global
+    ('text_final_menu',  'convert', 'data.rpf',                              '8410e9bb60b98d7e.rpf/5d9e90b6d1695111.zldbmt'),  # american_final / idb_shop_menu
+    ('swatches_zmt',     'cat',     'data.rpf',                              '6ab81b1b19b674e2.zmt'),  # data/dynamic_art/shop_swatches.zmt
+    ('gameconfig_zmt',   'cat',     'data.rpf',                              '2a226ee66a346dc0.zmt'),  # data/gameconfig.zmt
+    ('pause_xml',        'convert', 'data.rpf',                              '7586dd004de05e68.rpf/5e9d2ab23d800c3a.zmt'),  # ui_content / pause_menu_main
+    ('kits_zmt',         'cat',     'packs.rpf',                             'f06b207fe115dd02.zmt'),  # packs/base/data/character_kits_streamed.zmt
+    ('kits_rpf',         'extract', 'packs.rpf',                             'f06b207fe115dd02'),  # character_kits_streamed.rpf (the .zkit files)
+    ('minigame_lang_rpf','extract', 'pack/shared_minigame000/shared_minigame000.rpf', '01ef8ac24f7008a2'),  # american_minigame000.rpf
+    ('data_rpf',         'file',    'data.rpf',                              None),
+    ('common_rpf',       'file',    'common.rpf',                            None),
+]
+# entries inside the extracted archives
+E_CAT, E_SHOP, E_PRICE, E_AWARDS = '9db3b26141d4e80c.zmt', '09ff881e99295558.zmt', 'a2c9cfc80e5f57ee.zmt', '98e43f814d342b84.zmt'
+E_MG_LIST, E_MG_TEMPLATE = 'a90581f07a79dca2.zmt', '8b258a3721bc8e23.zldbmt'   # textdatabases_minigame000, global_minigame000
+E_NAMES, E_MENU, E_LIST = 'b72d25328a77c746.zldbmt', 'e0cfd837c2d011ec.zldbmt', '19c2dc1d0956511c.zmt'  # our three lang entries
+WS_TEXTURE = '13B81404B91CB06B'   # name64 of ws_tile_default (our picture in pack ttdb_ui.ttpf)
+
+
+class Fail(Exception):
+    pass
+
+
+class Conflict(Fail):
+    """Files that are there already and are not ours (.files: their labels); nothing was changed."""
+    files = ()
+
+
+class Log:
+    def __init__(s):
+        s.lines, s.subst, s.f = [], [], None
+        s.echo = lambda t: print(t, flush=True)      # easy.py shows only its own progress lines
+
+    def redact(s, t):
+        t = str(t)
+        for a, b in s.subst:
+            for v in {a, a.replace('\\', '/'), a.replace('/', '\\')}:
+                t = re.sub(re.escape(v), b.replace('\\', '\\\\'), t, flags=re.I)
+        return t
+
+    def __call__(s, *a):
+        t = s.redact(' '.join(str(x) for x in a))
+        s.echo(t)
+        s.lines.append(t)
+        if s.f: s.f.write(t + '\n'); s.f.flush()
+
+    def open(s, path, append=False):
+        s.f = open(path, 'a' if append else 'w', encoding='utf-8', newline='\n')
+        for l in s.lines: s.f.write(l + '\n')
+
+
+log = Log()
+
+
+def setup_subst(**dirs):
+    pairs = [(os.path.abspath(v), f'<{k}>') for k, v in dirs.items() if v]
+    pairs += [(HERE, '<setup>')]
+    for env, tag in (('USERPROFILE', '<user>'), ('LOCALAPPDATA', '<localappdata>'), ('TEMP', '<temp>')):
+        if os.environ.get(env): pairs.append((os.environ[env], tag))
+    log.subst = sorted(pairs, key=lambda p: -len(p[0]))
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
+    return h.hexdigest()
+
+
+def pe_timestamp(path):
+    with open(path, 'rb') as f: d = f.read(0x400)
+    o = struct.unpack_from('<I', d, 0x3C)[0]
+    assert d[o:o + 4] == b'PE\0\0'
+    return struct.unpack_from('<I', d, o + 8)[0]
+
+
+def run(args, out=None, cwd=None, ok=(0,)):
+    """Run a tool; its output goes to the step log file `out` (redacted). Fails on a non-zero exit."""
+    r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, encoding='utf-8', errors='replace',
+                       env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1', PYTHONIOENCODING='utf-8'))
+    text = r.stdout + (('\n' + r.stderr) if r.stderr.strip() else '')
+    if out:
+        with open(out, 'a', encoding='utf-8', newline='\n') as f: f.write(log.redact(text))
+    if r.returncode not in ok:
+        raise Fail(f'{os.path.basename(args[1] if args[0] == sys.executable else args[0])} failed ({r.returncode}): '
+                   + log.redact(text.strip().splitlines()[-1] if text.strip() else ''))
+    return text
+
+
+def py(tool, *args, out=None, ok=(0,)):
+    return run([sys.executable, '-I', os.path.join(TOOLS, tool)] + [str(a) for a in args], out=out, ok=ok)
+
+
+def vicerpf(exe, *args, out=None):
+    return run([VICERPF] + [str(a) for a in args[:1]] + ['--exe', exe] + [str(a) for a in args[1:]], out=out)
+
+
+# ------------------------------------------------------------------------------------------------------------ inputs
+def find_one(folder, suffix):
+    hits = [os.path.join(r, f) for r, _, fs in os.walk(folder) for f in fs if f.lower().endswith(suffix)]
+    if len(hits) != 1: raise Fail(f'expected one {suffix} under {folder}, found {len(hits)}')
+    return hits[0]
+
+
+def extract_inputs(game, wg):
+    """Read every input out of the game into <work>/game; returns name -> path."""
+    exe = os.path.join(game, EXE)
+    if not os.path.isfile(exe): raise Fail(f'{EXE} not found in the game folder')
+    os.makedirs(wg, exist_ok=True)
+    got = {'exe': exe}
+    for name, kind, arch, entry in INPUTS:
+        src = os.path.join(game, arch)
+        if not os.path.isfile(src): raise Fail(f'game file missing: {arch}')
+        if kind == 'file':
+            got[name] = src
+        elif kind == 'cat':
+            p = os.path.join(wg, name + os.path.splitext(entry)[1])
+            with open(p, 'wb') as f:
+                r = subprocess.run([VICERPF, 'cat', '--exe', exe, f'{src}/{entry}'], stdout=f, stderr=subprocess.PIPE)
+            if r.returncode or os.path.getsize(p) == 0: raise Fail(f'could not read {arch}/{entry}')
+            got[name] = p
+        elif kind == 'extract':
+            d = os.path.join(wg, name)
+            shutil.rmtree(d, ignore_errors=True)
+            vicerpf(exe, 'extract', '-o', d, '-p', f'*{entry}*', src)
+            got[name] = find_one(d, entry + '.rpf')
+            if name == 'kits_rpf':   # the .zkit files inside it
+                z = os.path.join(wg, 'zkits')
+                shutil.rmtree(z, ignore_errors=True)
+                vicerpf(exe, 'extract', '-o', z, got[name])
+                got['zkits_dir'] = os.path.dirname(find_one(z, '710955afaa454943.zkit'))
+        elif kind == 'convert':
+            d = os.path.join(wg, name)
+            shutil.rmtree(d, ignore_errors=True)
+            vicerpf(exe, 'convert', '-o', d, f'{src}/{entry}')
+            got[name] = find_one(d, '.json' if entry.endswith('.zldbmt') else '.xml')
+    # entries of the extracted archives
+    def cat(name, arch_key, entry):
+        p = os.path.join(wg, name)
+        with open(p, 'wb') as f:
+            r = subprocess.run([VICERPF, 'cat', '--exe', exe, f'{got[arch_key]}/{entry}'], stdout=f, stderr=subprocess.PIPE)
+        if r.returncode or os.path.getsize(p) == 0: raise Fail(f'could not read {entry}')
+        got[name.split('.')[0]] = p
+    cat('catalog_zmt.zmt', 'catalog_rpf', E_CAT)
+    cat('shop_zmt.zmt', 'shop_rpf', E_SHOP)
+    cat('price_zmt.zmt', 'price_rpf', E_PRICE)
+    cat('awards_zmt.zmt', 'awards_rpf', E_AWARDS)
+    cat('minigame_list.zmt', 'minigame_lang_rpf', E_MG_LIST)
+    cat('minigame_template.zldbmt', 'minigame_lang_rpf', E_MG_TEMPLATE)
+    return got
+
+
+HASHED = ['exe', 'catalog_rpf', 'shop_rpf', 'price_rpf', 'awards_rpf', 'unlocks_zmt', 'text_story_global', 'text_story_menu',
+          'text_final_global', 'text_final_menu', 'swatches_zmt', 'gameconfig_zmt', 'pause_xml', 'kits_zmt', 'kits_rpf',
+          'minigame_lang_rpf', 'data_rpf', 'common_rpf']
+
+
+def check_inputs(got, write=None):
+    """Hash every input and compare with supported.json; write=path writes the table instead (maintainer only)."""
+    hashes = {k: sha256(got[k]) for k in HASHED}
+    ts = pe_timestamp(got['exe'])
+    if write:
+        json.dump({'build': '1.0.2.1', 'pe_timestamp': ts, 'sha256': hashes}, open(write, 'w'), indent=1)
+        log(f'wrote {os.path.basename(write)} ({len(hashes)} hashes)')
+        return True
+    sup = json.load(open(SUPPORTED))
+    bad = [k for k in HASHED if hashes[k] != sup['sha256'].get(k)]
+    log(f'game exe: PE timestamp {ts} (supported: {sup["pe_timestamp"]}, build {sup["build"]})')
+    for k in HASHED:
+        log(f'  {k:18} {"ok" if k not in bad else "DIFFERENT"}  {hashes[k][:16]}')
+    if ts != sup['pe_timestamp'] or bad:
+        log('NOT SUPPORTED: this game is not build ' + sup['build'] + ' as Wardrobe Studio knows it '
+            f'({len(bad)} input(s) differ: {", ".join(bad) or "exe timestamp"}). Nothing was changed. '
+            'If the game was updated, wait for a Wardrobe Studio update. If another mod changed these game files, '
+            'restore the original files first.')
+        return False
+    log(f'game supported: all {len(HASHED)} inputs match')
+    return True
+
+
+# ------------------------------------------------------------------------------------------------------------- build
+def resolve_game_text(src, dst, text_jsons):
+    """A recipe text file may say "@game" for a label the game itself already has (the text is then read from YOUR
+    game, never shipped)."""
+    j = json.load(open(src, encoding='utf-8'))
+    game = {}
+    for p in text_jsons:
+        for k, v in json.load(open(p, encoding='utf-8')).items(): game.setdefault(k.lower(), v)
+    for k, v in list(j.items()):
+        if v == '@game':
+            if k.lower() not in game: raise Fail(f'{k}: the game has no such label')
+            j[k] = game[k.lower()]
+    json.dump(j, open(dst, 'w', encoding='utf-8'), ensure_ascii=False)
+
+
+# The build is a list of STEPS. Each step reads the files earlier steps left in <work> and writes its own; a step
+# can be skipped (--skip) when its files are already in a kept work folder (--keep-work), or run alone (--only),
+# e.g. after a mod was added or removed: --only pause,pack,verify,manifest (the pause rows, ~2 min).
+class Ctx:
+    def __init__(c, game, out, work, mods, pause_rows, layer_row='auto'):
+        c.game, c.out, c.work, c.mods, c.pause_rows_arg, c.layer_row_arg = game, out, work, mods, pause_rows, layer_row
+        c.wg, c.wb = os.path.join(work, 'game'), os.path.join(work, 'build')
+        os.makedirs(c.wb, exist_ok=True)
+        c.g = None
+
+    def R(c, *p): return os.path.join(RECIPE, *p)
+    def B(c, n): return os.path.join(c.wb, n)
+    def L(c, n): return os.path.join(c.wb, n + '.log')
+
+    @property
+    def RS(c): return [c.R('records', f'{n}.json') for n in ('test_a_b5', 'test_c_b5', 'test_d_b5', 'b1_same_model_b5', 'all_same_model_b5')]
+    @property
+    def R3(c): return c.RS + [c.R('records', 'new3.json')]
+    @property
+    def FOX(c): return c.R('records', 'fox_records.json')
+    @property
+    def FOXAW(c): return c.R('records', 'fox_award_records.json')
+    @property
+    def ROBES(c): return c.R('records', 'robes_records.json')
+    @property
+    def R4(c): return c.R('records', 'r4_records.json')          # round 4: 16,816 reviewed pieces + colour variants
+    @property
+    def OUTF(c): return c.R('records', 'outfit_records.json')    # the 2,386 outfit keys (award / unlock / tile ids)
+
+
+def step_inputs(c):
+    c.g = extract_inputs(c.game, c.wg)
+    if not check_inputs(c.g): raise Fail('unsupported game: stopped before building')
+    # the game's text tables, named so names.py / sectionwrite.py read them in the order they were made with
+    text = os.path.join(c.work, 'text'); shutil.rmtree(text, ignore_errors=True); os.makedirs(text)
+    for i, k in enumerate(['text_final_global', 'text_final_menu', 'text_story_global', 'text_story_menu']):
+        shutil.copy(c.g[k], os.path.join(text, f'{i + 1}_{["global", "idb_shop_menu", "global_story000", "idb_shop_menu_story000"][i]}.json'))
+    json.dump(c.g, open(os.path.join(c.work, 'inputs.json'), 'w'), indent=1)
+
+
+def step_shop(c):
+    B, R, L = c.B, c.R, c.L
+    py('shopwrite.py', '--wardrobe', c.g['shop_zmt'], B('shop.zmt'), *c.R3, out=L('shop'))
+    py('sectionwrite.py', B('shop.zmt'), B('shop_sections.zmt'), B('labels_sections.json'), R('shop', 'sections_ids.tsv'), *c.R3, out=L('shop'))
+    py('tabwrite.py', B('shop_sections.zmt'), B('shop_tabs.zmt'), B('labels_tabs.json'), *c.R3, out=L('shop'))
+    py('taborder.py', B('shop_tabs.zmt'), B('shop_order.zmt'), '--rank', R('shop', 'look_rank.tsv'), out=L('shop'))
+    py('storewrite.py', B('shop_order.zmt'), B('shop_b5.zmt'), R('shop', 'b3_stock.tsv'), out=L('shop'))
+    # round 3 stocked the Fox Fursuit outfit in the Outfits root here; the pack files it in Outfits / Costumes /
+    # Costumes (outfit stock below), so s1 = shop_b5 (storewrite with no rows gives its input unchanged)
+    shutil.copyfile(B('shop_b5.zmt'), B('s1.zmt'))
+    grids =[('584369CB', '022D877B', '5F01CF25', 'DBE270F9', '--kind', 'B9FDE434'), ('584369CB', '5F01CF25', '8D11F8D3'),
+             ('584369CB', 'A9077E07', 'C41828DC', '879817EF'), ('584369CB', 'BCBE8C8A', '2C992193'),
+             ('584369CB', '50F178C2', 'F9F8751A'), ('D1F7F979', 'F037FB2C', '21F5B9E1', 'A507D6B8')]
+    for i, a in enumerate(grids):
+        py('storewrite.py', '--new-grid', B(f's{i + 1}.zmt'), B(f's{i + 2}.zmt'), *a, out=L('shop'))
+    py('storewrite.py', B('s7.zmt'), B('s8.zmt'), R('shop', 'r3_stock_sections.tsv'), out=L('shop'))
+    # round 4: new grids / lists, the pieces into their leaves, tabs for grids without tabs
+    prev, n = B('s8.zmt'), 0
+    for line in open(R('shop', 'r4_newgrids.tsv'), encoding='utf-8').read().splitlines():
+        if not line.strip() or line.startswith('#'): continue
+        n += 1; nxt = B(f'r4g_{n}.zmt')
+        py('storewrite.py', '--new-grid', prev, nxt, *line.split('\t'), out=L('shop'))
+        if prev != B('s8.zmt'): os.remove(prev)
+        prev = nxt
+    shutil.move(prev, B('r4_grids.zmt'))
+    py('storewrite.py', '--batch', B('r4_grids.zmt'), B('r4_stock.zmt'), R('shop', 'r4_stock.tsv'), out=L('shop'))
+    t = py('tabwrite.py', B('r4_stock.zmt'), B('r4_tabs.zmt'), B('labels_tabs_r4.json'), R('shop', 'r4_tabify.json'), out=L('shop'))
+    if 'LEFT ALONE' in t: raise Fail('tabwrite left a grid alone (round 4 tabs)')
+    # round 8: older pieces into their reviewed sections, three hoodies out of the menu, seven pieces out of Jason's tree
+    py('relocate.py', B('r4_tabs.zmt'), B('r8_tabs.zmt'), R('shop', 'r8_moves.tsv'), out=L('shop'))
+    # outfits: section nodes per character under the game's Outfits category, every outfit (+ the Fox Fursuit)
+    # into its grid, then our two pages (C5EC48EB / 424C6125: every piece and outfit, tabs flattened)
+    py('outfitnodes.py', B('r8_tabs.zmt'), B('o_nodes.zmt'), R('shop', 'outfit_nodes.tsv'), out=L('shop'))
+    py('storewrite.py', '--batch', B('o_nodes.zmt'), B('o_stock.zmt'), R('shop', 'outfit_stock.tsv'), out=L('shop'))
+    py('storewrite.py', '--new-type', B('o_stock.zmt'), B('o_m.zmt'), 'st_wardrobe_studio', '584369CB', R('shop', 'items_m.txt'), '--flatten-tabs', out=L('shop'))
+    py('storewrite.py', '--new-type', B('o_m.zmt'), B('shop_final.zmt'), 'st_wardrobe_studio_female', 'D1F7F979', R('shop', 'items_f.txt'), '--flatten-tabs', out=L('shop'))
+
+
+def step_catalog(c):
+    B, R, L, g = c.B, c.R, c.L, c.g
+    py('catwrite_v2.py', g['catalog_zmt'], B('catalog_raw.zmt'), *c.R3, out=L('catalog'))
+    xd = os.path.join(c.wb, 'shop_sections_xml'); shutil.rmtree(xd, ignore_errors=True)
+    if os.path.exists(B('shop_sections_only.rpf')): os.remove(B('shop_sections_only.rpf'))
+    vicerpf(g['exe'], 'replace', '--out', B('shop_sections_only.rpf'), f'{g["shop_rpf"]}/{E_SHOP}', B('shop_sections.zmt'), out=L('catalog'))
+    vicerpf(g['exe'], 'convert', '-o', xd, f'{B("shop_sections_only.rpf")}/{E_SHOP}', out=L('catalog'))
+    shutil.copy(R('text', 'names.tsv'), B('names.tsv'))   # names.py rewrites the table it is given
+    py('names.py', f'--menu-labels={B("labels_sections.json")}', find_one(xd, '.xml'), B('names.tsv'), B('labels_items.json'),
+       B('text_items.json'), *c.R3, out=L('catalog'))
+    py('labelset.py', '--skip-missing', B('catalog_raw.zmt'), B('catalog_named.zmt'), B('labels_items.json'), out=L('catalog'))
+    py('catwrite_v2.py', B('catalog_named.zmt'), B('catalog_fox_raw.zmt'), c.FOX, out=L('catalog'))
+    py('labelset.py', B('catalog_fox_raw.zmt'), B('catalog_fox.zmt'), R('catalog', 'fox_labels.json'), out=L('catalog'))
+    py('catwrite_v2.py', B('catalog_fox.zmt'), B('catalog_r3_raw.zmt'), c.ROBES, out=L('catalog'))
+    py('labelset.py', B('catalog_r3_raw.zmt'), B('catalog_r3.zmt'), R('catalog', 'robes_labels.json'), out=L('catalog'))
+    # round 4 pieces (+ round 5: 413 camera tags; catwrite_v3 without --tags = catwrite_v2 byte for byte)
+    t = py('catwrite_v3.py', '--tags', R('catalog', 'camera_tags.tsv'), B('catalog_r3.zmt'), B('catalog_r4_raw.zmt'), c.R4, out=L('catalog'))
+    want = sum(1 for l in open(R('catalog', 'camera_tags.tsv'), encoding='utf-8') if l.strip() and not l.startswith('#'))
+    got = sum(1 for l in t.splitlines() if re.match(r'[0-9A-F]{8}: tags .* -> ', l))
+    log(f'  camera tags: {got} of {want} set')
+    if got != want or 'tags NOT set' in t: raise Fail(f'camera tags: {got} of {want} set')
+    py('labelset.py', B('catalog_r4_raw.zmt'), B('catalog_r4.zmt'), R('catalog', 'r4_labels.json'), out=L('catalog'))
+    # round 8: seven women's pieces carried Jason's character tag; they get Lucia's
+    py('retagchar.py', B('catalog_r4.zmt'), B('catalog_final.zmt'), R('catalog', 'r8_chartag.tsv'), out=L('catalog'))
+
+
+def step_awards(c):
+    B, L, g = c.B, c.L, c.g
+    # only our own records: the game's story and reward clothes keep the game's own unlock rules
+    py('awardwrite.py', g['awards_zmt'], B('awards_final.zmt'), *c.R3, c.FOXAW, c.ROBES, c.R4, c.OUTF, out=L('awards'))
+    py('unlockwrite.py', g['unlocks_zmt'], B('unlocks_b5.zmt'), *c.R3, out=L('unlocks'))
+    py('unlockwrite.py', B('unlocks_b5.zmt'), B('unlocks_fox.zmt'), c.FOXAW, out=L('unlocks'))
+    py('unlockwrite.py', B('unlocks_fox.zmt'), B('unlocks_r3.zmt'), c.ROBES, out=L('unlocks'))
+    py('unlockwrite.py', B('unlocks_r3.zmt'), B('unlocks_r4.zmt'), c.R4, out=L('unlocks'))
+    py('unlockwrite.py', B('unlocks_r4.zmt'), B('unlocks_final.zmt'), c.OUTF, out=L('unlocks'))
+    # tiles: every added piece and outfit gets the "WS" swatch (same order of calls as the installed pack's builds)
+    py('swatchwrite.py', '--texture', WS_TEXTURE, g['swatches_zmt'], B('swatches_r3.zmt'), *c.R3, c.FOX, c.ROBES, out=L('tiles'))
+    py('swatchwrite.py', '--texture', WS_TEXTURE, B('swatches_r3.zmt'), B('swatches_r4.zmt'), c.R4, out=L('tiles'))
+    py('swatchwrite.py', '--texture', WS_TEXTURE, B('swatches_r4.zmt'), B('swatches_final.zmt'), c.OUTF, out=L('tiles'))
+
+
+def step_prices(c):
+    B, R, L = c.B, c.R, c.L
+    prev = c.g['price_zmt']
+    for i, t in enumerate(['test6_prices', 'b3_prices', 'ownshop2_free_prices']):
+        nxt = B(f'price_{i + 1}_{t}.zmt')
+        py('pricewrite.py', prev, nxt, R('price', t + '.tsv'), out=L('price'))
+        prev = nxt
+    py('outfitwrite.py', prev, B('price_outfit.zmt'), R('price', 'fox_outfit.tsv'), out=L('price'))
+    py('pricewrite.py', B('price_outfit.zmt'), B('price_fox.zmt'), R('price', 'fox_price.tsv'), out=L('price'))
+    py('pricewrite.py', B('price_fox.zmt'), B('price_fox2.zmt'), R('price', 'fox_piece_prices.tsv'), out=L('price'))
+    py('pricewrite.py', B('price_fox2.zmt'), B('price_r3.zmt'), R('price', 'robes_prices.tsv'), out=L('price'))
+    py('pricewrite.py', B('price_r3.zmt'), B('price_r4.zmt'), R('price', 'r4_prices.tsv'), out=L('price'))      # round 4: every piece free
+    py('outfitwrite_batch.py', B('price_r4.zmt'), B('price_outfits.zmt'), R('price', 'outfits.tsv'), out=L('price'))  # 2,386 outfit bundles
+    py('pricewrite.py', B('price_outfits.zmt'), B('price_final.zmt'), R('price', 'outfit_prices.tsv'), out=L('price'))  # every outfit free
+
+
+def step_text(c):
+    B, R, L, g = c.B, c.R, c.L, c.g
+    menu = json.load(open(B('labels_sections.json'), encoding='utf-8')); menu.update(json.load(open(B('labels_tabs.json'), encoding='utf-8')))
+    json.dump(menu, open(B('menu_labels.json'), 'w', encoding='utf-8'), indent=1)
+    resolve_game_text(R('text', 'menu_text.json'), B('menu_text.json'), [g['text_story_menu'], g['text_final_menu']])
+    py('textwrite.py', 'new', g['minigame_template'], B('names_b5.zldbmt'), B('text_items.json'), out=L('text'))
+    py('textwrite.py', 'add', B('names_b5.zldbmt'), B('names_fox.zldbmt'), R('text', 'fox_text.json'), out=L('text'))
+    py('textwrite.py', 'add', B('names_fox.zldbmt'), B('names_r3.zldbmt'), R('text', 'robes_text.json'), out=L('text'))
+    py('textwrite.py', 'add', B('names_r3.zldbmt'), B('names_r4.zldbmt'), R('text', 'r4_text.json'), R('text', 'r8_text.json'), out=L('text'))
+    py('textwrite.py', 'add', B('names_r4.zldbmt'), B('names_final.zldbmt'), R('text', 'outfit_names.json'), out=L('text'))
+    py('textwrite.py', 'new', g['minigame_template'], B('menu_b5.zldbmt'), B('menu_labels.json'), out=L('text'))
+    py('textwrite.py', 'add', B('menu_b5.zldbmt'), B('menu_t2.zldbmt'), B('menu_text.json'), out=L('text'))
+    py('textwrite.py', 'add', B('menu_t2.zldbmt'), B('menu_r3.zldbmt'), R('text', 'r3_menu_text.json'), out=L('text'))
+    # round 4 section names ("@game" = the game's own label text, read from YOUR game) + the tab names tabwrite gave
+    resolve_game_text(R('text', 'r4_menu_text.json'), B('r4_menu_text.json'), [g['text_story_menu'], g['text_final_menu']])
+    m4 = json.load(open(B('r4_menu_text.json'), encoding='utf-8')); m4.update(json.load(open(B('labels_tabs_r4.json'), encoding='utf-8')))
+    json.dump(m4, open(B('r4_menu_all.json'), 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
+    py('textwrite.py', 'add', B('menu_r3.zldbmt'), B('menu_r4.zldbmt'), B('r4_menu_all.json'), out=L('text'))
+    py('textwrite.py', 'add', B('menu_r4.zldbmt'), B('menu_final.zldbmt'), R('text', 'outfit_menu.json'), out=L('text'))
+    py('langlist.py', g['minigame_list'], B('list_final.zmt'), 'idb_clothing=idb_clothing_wardrobe000', 'idb_shop_menu=idb_shop_menu_wardrobe000', out=L('text'))
+
+
+def step_kits(c):
+    B, R, L, g = c.B, c.R, c.L, c.g
+    py('kitwrite.py', g['kits_zmt'], B('kits_review.zmt'), g['zkits_dir'], f'--ids={R("kits", "kit_ids_review.txt")}', out=L('kits'))
+    py('kitbundlewrite.py', B('kits_review.zmt'), g['kits_zmt'], B('kits_fox.zmt'), R('kits', 'fox_kitbundle.tsv'), out=L('kits'))
+    py('kitretag.py', B('kits_fox.zmt'), g['kits_zmt'], B('kits_retag1.zmt'), '8B39C3FD=gorehead', out=L('kits'))
+    py('kitretag.py', B('kits_retag1.zmt'), g['kits_zmt'], B('kits_r3.zmt'), '21E21155=bras', out=L('kits'))
+    py('kitretag.py', B('kits_r3.zmt'), g['kits_zmt'], B('kits_r4.zmt'), *r4_retags(c), out=L('kits'))   # mannequin parts
+    py('kitbundle_append.py', B('kits_r4.zmt'), g['kits_zmt'], B('kits_final.zmt'), R('kits', 'outfit_twins.tsv'), out=L('kits'))  # outfit kit twins
+
+
+def r4_retags(c):
+    return [l.strip() for l in open(c.R('kits', 'r4_retags.txt'), encoding='utf-8') if l.strip() and not l.startswith('#')]
+
+
+PAUSE_ROWS = os.path.join(RECIPE, 'pause', 'rows.json')
+DEFAULT_ROWS = ['Reborn', 'Wardrobe']   # no mods folder named: the rows of pack round 3
+
+
+def pause_rows_for(c):
+    """One pause-menu row per installed mod: --pause-rows names them; otherwise each row whose plugin is in the mods
+    folder (the Wardrobe row always); with neither, Reborn + Wardrobe (pack round 3)."""
+    rows = json.load(open(PAUSE_ROWS, encoding='utf-8'))['rows']
+    if c.pause_rows_arg is not None:
+        return [w for w in c.pause_rows_arg.split(',') if w]
+    if c.mods:
+        return [r['row'] for r in rows if r.get('always') or os.path.isfile(os.path.join(c.mods, r['plugin']))]
+    return DEFAULT_ROWS
+
+
+def layer_row_for(c):
+    """LarpCity's "LARP settings" row: decided by FEATURE, not by version number (pause-rows-all.md §4): the layer's
+    larp.exe (<mods>\\..\\bin\\larp.exe) holds both its row key and its pause patch. Off for VODKA / older LarpCity,
+    where the row would have nothing behind it."""
+    if c.layer_row_arg in ('on', 'off'): return c.layer_row_arg == 'on', f'--layer-row {c.layer_row_arg}'
+    if not c.mods: return False, 'auto: no mods folder named'
+    exe = os.path.join(os.path.dirname(c.mods), 'bin', 'larp.exe')
+    if not os.path.isfile(exe): return False, 'auto: no LarpCity larp.exe beside the mods folder'
+    data = open(exe, 'rb').read()
+    has = b'LARP_PAUSE_SETTINGS' in data and b'larp_hle::settings::pause' in data
+    bt = os.path.join(os.path.dirname(c.mods), 'BUILD.txt')
+    ver = open(bt, encoding='utf-8', errors='replace').readline().strip() if os.path.isfile(bt) else 'no BUILD.txt'
+    return has, f'auto: larp.exe {"has" if has else "lacks"} the LARP settings row ({ver})'
+
+
+def step_pause(c):
+    rows = pause_rows_for(c)
+    larp, why = layer_row_for(c)
+    log('  pause-menu rows: ' + ', '.join(rows) + f'; LARP settings row: {"yes" if larp else "no"} ({why})')
+    py('pause_rows.py', c.g['pause_xml'], c.B('pause_menu_main.xml'), PAUSE_ROWS, ','.join(rows), *(['--larp-row'] if larp else []), out=c.L('datarpf'))
+    json.dump(rows, open(c.B('pause_rows.json'), 'w'))
+    json.dump({'rows': rows, 'larp_row': larp}, open(c.B('pause_layout.json'), 'w'))
+
+
+def step_pool(c):
+    """CClothingItem pool 0x4FB9004E (every inventory's pieces) and the UNLOCK FLAG pool 0xF83AF4A4 (one entry per
+    unlock-index id: pieces AND outfits; past it the store hides the tile, missing-tiles.md)."""
+    sets = [l.strip() for l in open(c.R('pool', 'pools.txt'), encoding='utf-8') if l.strip() and not l.startswith('#')]
+    py('poolwrite.py', c.g['gameconfig_zmt'], c.B('gameconfig_final.zmt'), *[a for s in sets for a in ('--set', s)], out=c.L('datarpf'))
+
+
+def step_checks(c):
+    make_addlist(c)   # the add list is counted by the limits check
+    verify_built(c.wb, c.g, c)
+
+
+def step_pack(c):
+    B, R, L, g, out, work = c.B, c.R, c.L, c.g, c.out, c.work
+    exe = g['exe']
+    P = os.path.join(out, 'pack', 'wardrobe000'); M = os.path.join(out, 'mods')
+    for d in ('data/itemdatabase', 'data/lang', 'data/metaped', 'data/ttdb/ui', 'changesets'):
+        os.makedirs(os.path.join(P, d), exist_ok=True)
+    os.makedirs(os.path.join(M, 'rpf'), exist_ok=True)
+    I = os.path.join(P, 'data', 'itemdatabase')
+    for arch, ent, f, name in (('catalog_rpf', E_CAT, 'catalog_final.zmt', 'catalog_sp.rpf'), ('shop_rpf', E_SHOP, 'shop_final.zmt', 'catalog_shop_sp.rpf'),
+                               ('price_rpf', E_PRICE, 'price_final.zmt', 'catalog_price_sp.rpf'), ('awards_rpf', E_AWARDS, 'awards_final.zmt', 'catalog_awards_sp.rpf')):
+        tgt = os.path.join(I, name)
+        if os.path.exists(tgt): os.remove(tgt)
+        vicerpf(exe, 'replace', '--out', tgt, f'{g[arch]}/{ent}', B(f), out=L('pack'))
+    shutil.copy(B('unlocks_final.zmt'), os.path.join(I, 'catalog_unlocks_sp.zmt'))
+    shutil.copy(B('kits_final.zmt'), os.path.join(P, 'data', 'metaped', 'character_kits_wardrobe000.zmt'))
+    # lang: the game's american_minigame000 archive with 4 tables removed and 3 renamed, then our 3 entries
+    for n in ('l0.rpf', 'l1.rpf', 'l2.rpf', 'lang.rpf'):
+        if os.path.exists(B(n)): os.remove(B(n))
+    vicerpf(exe, 'edit', '--rm', 'ag_surau.zldbmt', '--rm', 'ag_tssau.zldbmt', '--rm', 'global_minigame000.zldbmt', '--rm', 'tl_intro_bink_1440.zldbmt',
+            '--mv', 'ag_hau.zldbmt=idb_clothing_wardrobe000.zldbmt', '--mv', 'ag_pagau.zldbmt=idb_shop_menu_wardrobe000.zldbmt',
+            '--mv', 'textdatabases_minigame000.zmt=textdatabases_wardrobe000.zmt', '-o', B('l0.rpf'), g['minigame_lang_rpf'], out=L('pack'))
+    vicerpf(exe, 'replace', '--out', B('l1.rpf'), f'{B("l0.rpf")}/{E_NAMES}', B('names_final.zldbmt'), out=L('pack'))
+    vicerpf(exe, 'replace', '--out', B('l2.rpf'), f'{B("l1.rpf")}/{E_MENU}', B('menu_final.zldbmt'), out=L('pack'))
+    vicerpf(exe, 'replace', '--out', B('lang.rpf'), f'{B("l2.rpf")}/{E_LIST}', B('list_final.zmt'), out=L('pack'))
+    for l in LANGS: shutil.copy(B('lang.rpf'), os.path.join(P, 'data', 'lang', f'{l}_wardrobe000.rpf'))
+    # registration and our picture store (ours, from the recipe)
+    for rel in ('setup2.xml', 'content.xml', 'changesets/ccs_wardrobe000_catalog.meta', 'changesets/ccs_wardrobe000_language.meta',
+                'changesets/ccs_wardrobe000_metaped.meta', 'changesets/ccs_wardrobe000_ttdb.meta', 'data/ttdb/ui/ttdb_ui.ttpf'):
+        shutil.copy(R('pack', *rel.split('/')), os.path.join(P, *rel.split('/')))
+    # mods\rpf\data.rpf: the game's data.rpf + pause rows + pool size + tiles (one rebuild)
+    dm = os.path.join(work, 'datamod'); shutil.rmtree(dm, ignore_errors=True)
+    for rel, src in (('data.rpf/7586dd004de05e68.rpf/5e9d2ab23d800c3a.zmt.xml', B('pause_menu_main.xml')),
+                     ('data.rpf/2a226ee66a346dc0.zmt', B('gameconfig_final.zmt')), ('data.rpf/6ab81b1b19b674e2.zmt', B('swatches_final.zmt'))):
+        os.makedirs(os.path.dirname(os.path.join(dm, rel)), exist_ok=True); shutil.copy(src, os.path.join(dm, rel))
+    dout = os.path.join(work, 'datarpf'); shutil.rmtree(dout, ignore_errors=True)
+    vicerpf(exe, 'mod', 'pack', '-o', dout, c.game, dm, out=L('pack'))
+    shutil.move(os.path.join(dout, 'data.rpf'), os.path.join(M, 'rpf', 'data.rpf'))
+    # mods\rpf\common.rpf: the game's common.rpf + our pack list entry data/levels/americas/dlclist.xml
+    tgt = os.path.join(M, 'rpf', 'common.rpf')
+    if os.path.exists(tgt): os.remove(tgt)
+    vicerpf(exe, 'repack', '--out', tgt, g['common_rpf'], R('common'), out=L('pack'))
+    make_addlist(c)
+    shutil.copyfile(B('added_final.txt'), os.path.join(M, 'WardrobeStudio_added.txt'))
+
+
+def make_addlist(c):
+    """mods\\WardrobeStudio_added.txt ("<id> <template> <j|l>" per line): the pieces the plugin can give. Round 3's
+    pieces, the 4 robes, round 4's pieces, then the game pieces that are
+    outfit members (so an outfit is complete once the list is given)."""
+    B, R, L = c.B, c.R, c.L
+    who = f"--who={R('records', 'who.tsv')}"
+    py('addlist.py', B('added_all.txt'), who, *c.R3, out=L('pack'))
+    py('addlist.py', B('added_r4.txt'), who, c.ROBES, c.R4, out=L('pack'))
+    with open(B('added_final.txt'), 'w', encoding='utf-8', newline='') as f:
+        f.write(open(B('added_all.txt'), encoding='utf-8', newline='').read())
+        f.write(open(B('added_r4.txt'), encoding='utf-8', newline='').read())
+        f.write(open(R('records', 'added_extra.txt'), encoding='utf-8', newline='').read())
+
+
+def step_verify(c):
+    verify_packed(c.out, c.wb, c.g)
+
+
+def step_manifest(c):
+    man = {'setup': SETUP_VERSION, 'files': {}}
+    if os.path.exists(c.B('pause_rows.json')): man['pause_rows'] = json.load(open(c.B('pause_rows.json')))
+    if os.path.exists(c.B('pause_layout.json')): man['larp_row'] = json.load(open(c.B('pause_layout.json')))['larp_row']
+    for r_, _, fs in os.walk(c.out):
+        for f in fs:
+            p = os.path.join(r_, f); rel = os.path.relpath(p, c.out).replace('\\', '/')
+            if rel in ('setup.log', 'manifest.json') or rel.startswith('_work/'): continue
+            man['files'][rel] = {'size': os.path.getsize(p), 'sha256': sha256(p)}
+    json.dump(man, open(os.path.join(c.out, 'manifest.json'), 'w'), indent=1, sort_keys=True)
+    log(f'  {len(man["files"])} files in <out>')
+
+
+# ---- FURTHER STEPS (slot) ------------------------------------------------------------------------------------------
+# A further tool (e.g. "pictures": World Builder's object thumbnails drawn from the player's own model files) adds
+# itself WITHOUT editing this file: one JSON file in `steps\` beside setup.py, e.g. steps\pictures.json:
+#   {"name": "pictures", "title": "World Builder object pictures",
+#    "run": ["{python}", "{setup}/tools/pictures/pictures.py", "--game", "{game}", "--exe", "{exe}",
+#            "--out", "{out}/mods/WorldBuilder/pictures", "--work", "{work}/pictures"]}
+# It runs after "verify" and before "manifest" (so its files are in manifest.json and are installed / uninstalled
+# like the rest: put them under {out}/mods/... or {out}/pack/wardrobe000/...). It can be skipped / run alone by
+# name like the built-in steps. Its exit code must be 0; its output goes to <work>/build/<name>.log (redacted).
+STEPS_DIR = os.path.join(HERE, 'steps')
+
+
+def further_steps():
+    out = []
+    if os.path.isdir(STEPS_DIR):
+        for f in sorted(os.listdir(STEPS_DIR)):
+            if not f.lower().endswith('.json'): continue
+            d = json.load(open(os.path.join(STEPS_DIR, f), encoding='utf-8'))
+            out.append((d['name'], d.get('title', d['name']), (lambda c, d=d: run_further(c, d)), None))
+    return out
+
+
+def run_further(c, d):
+    sub = {'python': sys.executable, 'setup': HERE, 'game': c.game, 'out': c.out, 'work': c.work, 'mods': c.mods or '',
+           'exe': c.g['exe'], 'vicerpf': VICERPF}
+    run([a.format(**sub) for a in d['run']], out=c.L(d['name']))
+
+
+# name, title, function, files it leaves in <work>/build (checked when the step is skipped)
+STEPS = [
+    ('inputs',  'read the game files',                                step_inputs,  None),
+    ('shop',    'wardrobe menus (catalog_shop_sp)',                   step_shop,    ['shop_final.zmt', 'labels_sections.json', 'labels_tabs.json', 'labels_tabs_r4.json', 'shop_sections.zmt']),
+    ('catalog', 'items (catalog_sp), names, camera tags',             step_catalog, ['catalog_final.zmt', 'text_items.json']),
+    ('awards',  'awards, unlocks, tiles',                             step_awards,  ['awards_final.zmt', 'unlocks_final.zmt', 'swatches_final.zmt']),
+    ('prices',  'prices and outfit bundles (catalog_price_sp)',       step_prices,  ['price_final.zmt']),
+    ('text',    'text tables (our names and menu labels)',            step_text,    ['names_final.zldbmt', 'menu_final.zldbmt', 'list_final.zmt']),
+    ('kits',    'kits (character_kits_wardrobe000), outfit twins',    step_kits,    ['kits_final.zmt', 'kits_fox.zmt', 'kits_retag1.zmt', 'kits_r3.zmt', 'kits_r4.zmt']),
+    ('pause',   'pause-menu rows (one per installed mod)',            step_pause,   ['pause_menu_main.xml']),
+    ('pool',    'pool sizes (clothing items, unlock flags)',          step_pool,    ['gameconfig_final.zmt']),
+    ('checks',  'checks (each written file, limits, runtime pools)',  step_checks,  []),
+    ('pack',    'pack',                                               step_pack,    []),
+    ('verify',  'read back + verify the packed files',                step_verify,  []),
+    # <- further steps from steps\*.json run here
+    ('manifest', 'manifest',                                          step_manifest, []),
+]
+
+
+def all_steps():
+    return STEPS[:-1] + further_steps() + STEPS[-1:]
+
+
+def build(game, out, work, keep, mods=None, pause_rows=None, skip=(), only=None, layer_row='auto'):
+    t0 = datetime.datetime.now()
+    c = Ctx(game, out, work, mods, pause_rows, layer_row)
+    steps = all_steps()
+    names = [s[0] for s in steps]
+    for n in list(skip) + list(only or []):
+        if n not in names: raise Fail(f'no step "{n}" (steps: {", ".join(names)})')
+    for i, (name, title, fn, leaves) in enumerate(steps):
+        if (only is not None and name not in only) or name in skip:
+            if name == 'inputs':   # the input list of the kept work folder; still checked against supported.json
+                p = os.path.join(work, 'inputs.json')
+                if not os.path.exists(p): raise Fail('step inputs skipped but the work folder has no inputs.json (use --keep-work on the first run)')
+                c.g = json.load(open(p))
+                if not check_inputs(c.g): raise Fail('unsupported game: stopped before building')
+            missing = [f for f in (leaves or []) if not os.path.exists(c.B(f))]
+            if missing: raise Fail(f'step {name} skipped but its files are not in the work folder: {", ".join(missing)}')
+            log(f'-- {i + 1}. {title}: skipped (files of an earlier run)')
+            continue
+        log(f'== {i + 1}. {title}')
+        if c.g is None and name != 'inputs': raise Fail('internal: inputs not read')
+        os.environ['WS_GAME_TEXT'] = os.path.join(work, 'text')
+        ts = datetime.datetime.now()
+        fn(c)
+        log(f'   ({name}: {(datetime.datetime.now() - ts).total_seconds():.0f} s)')
+    log(f'BUILD DONE: <out> ({(datetime.datetime.now() - t0).seconds // 60} min)')
+    if not keep: shutil.rmtree(work, ignore_errors=True)
+
+
+def last(text, n=1):
+    ls = [l for l in text.strip().splitlines() if l.strip()]
+    return ls[-n] if ls else ''
+
+
+def verify_built(wb, g, c):
+    B = lambda n: os.path.join(wb, n)
+    L = B('checks.log')
+    bad = []
+    for f in ('shop_final', 'price_final', 'catalog_final', 'awards_final', 'unlocks_final'):
+        r = last(py('rules.py', B(f + '.zmt'), out=L, ok=(0, 1)))
+        x = last(py('fixcheck.py', B(f + '.zmt'), out=L, ok=(0, 1)))
+        good = r.strip().endswith('ALL RULES OK') and x.strip().endswith(': 0')
+        log(f'  {f}: {r.strip()} / {x.strip()}'); bad += [] if good else [f]
+    r = py('rules.py', B('kits_final.zmt'), out=L, ok=(0, 1)); x = last(py('fixcheck.py', B('kits_final.zmt'), out=L, ok=(0, 1)))
+    rk = last(r, 3)
+    log(f'  kits_final: {rk.strip()} (the game kit file\'s own known 2) / {x.strip()}')
+    if 'inline_array: 2' not in rk or not x.strip().endswith(': 0'): bad.append('kits_final')
+    for a, b, what in (('kits_fox.zmt', 'kits_retag1.zmt', ['8B39C3FD=gorehead']), ('kits_retag1.zmt', 'kits_r3.zmt', ['21E21155=bras']),
+                       ('kits_r3.zmt', 'kits_r4.zmt', r4_retags(c))):
+        t = last(py('kitretag.py', '--check', B(a), B(b), g['kits_zmt'], *what, out=L, ok=(0, 1)))
+        log(f'  kitretag {what[0]}{" + %d more" % (len(what) - 1) if len(what) > 1 else ""}: {t}'); bad += [] if t.strip() == 'CHECK OK' else ['kit retag']
+    t = py('kitbundlewrite.py', '--same', B('kits_r4.zmt'), B('kits_final.zmt'), out=L, ok=(0, 1))
+    log('  outfit twins (kitbundlewrite --same): ' + ' / '.join(t.strip().splitlines()[-2:])); bad += [] if last(t).strip() == 'LSCH identical' else ['kit twins']
+    t = py('buycheck.py', B('awards_final.zmt'), B('added_final.txt'), '--locked=' + c.R('records', 'game_locked.txt'), *c.R3, c.ROBES, c.R4, c.OUTF, out=L, ok=(0, 1))
+    log('  can be bought: ' + ' / '.join(t.strip().splitlines()[-2:])); bad += [] if last(t).strip() == 'BUY OK' else ['items that cannot be bought']
+    for tool, f in (('storewrite.py', 'shop_final'), ('pricewrite.py', 'price_final')):
+        t = last(py(tool, '--roundtrip', B(f + '.zmt'), out=L, ok=(0, 1)))
+        log(f'  {f} {t}'); bad += [] if t.endswith('True') else [f + ' round trip']
+    t = py('check.py', g['catalog_zmt'], B('catalog_final.zmt'), out=L, ok=(0, 1))
+    log('  catalog vs game: ' + ' | '.join(l for l in t.splitlines() if 'values' not in l and l.strip())[-300:])
+    bad += [] if last(t).strip() == 'ALL OK' else ['catalog check']
+    for f in ('names_final.zldbmt', 'menu_final.zldbmt'):
+        t = last(py('textwrite.py', 'selftest', B(f), out=L, ok=(0, 1)))
+        log(f'  {f}: {t}'); bad += [] if t.startswith('1 of 1') else [f]
+    t = last(py('swatchwrite.py', 'check', B('swatches_final.zmt'), out=L, ok=(0, 1)))
+    log('  tiles: ' + t.split(': ', 1)[-1]); bad += [] if 'every map rule holds, rebuild is byte-identical' in t else ['tiles']
+    # limits: every u16 count of the files under 65,535, and the RUNTIME unlock flag pool of the gameconfig that ships
+    # must be LARGER than the unlock index (pieces AND outfits use one entry each; past the pool the store hides tiles)
+    lim = B('limits'); shutil.rmtree(lim, ignore_errors=True); os.makedirs(lim)
+    for src, dst in (('shop_final.zmt', 'shop.zmt'), ('price_final.zmt', 'price.zmt'), ('catalog_final.zmt', 'catalog.zmt'),
+                     ('awards_final.zmt', 'awards.zmt'), ('unlocks_final.zmt', 'unlocks.zmt'), ('kits_final.zmt', 'kit.zmt'),
+                     ('names_final.zldbmt', 'names.zldbmt'), ('menu_final.zldbmt', 'menu.zldbmt'), ('added_final.txt', 'added.txt'),
+                     ('gameconfig_final.zmt', 'gameconfig.zmt')):
+        shutil.copyfile(B(src), os.path.join(lim, dst))
+    t = py('limits.py', lim, 'setup build', out=L, ok=(0, 1))
+    shutil.rmtree(lim, ignore_errors=True)
+    for l in t.splitlines():
+        if l.startswith(('OVER', 'POOL', 'all u16', 'unlock index')): log('  limits: ' + l)
+    bad += [] if last(t).endswith(': OK') and 'all u16 counts under 65,535' in t else ['limits / unlock pool']
+    if bad: raise Fail('checks failed: ' + ', '.join(bad))
+    log('  all checks passed')
+
+
+def verify_packed(out, wb, g):
+    exe = g['exe']
+    P = os.path.join(out, 'pack', 'wardrobe000'); M = os.path.join(out, 'mods')
+    B = lambda n: os.path.join(wb, n)
+    I = os.path.join(P, 'data', 'itemdatabase')
+    lang = os.path.join(P, 'data', 'lang', 'american_wardrobe000.rpf')
+    pairs = [(f'{I}/catalog_sp.rpf/{E_CAT}', 'catalog_final.zmt'), (f'{I}/catalog_shop_sp.rpf/{E_SHOP}', 'shop_final.zmt'),
+             (f'{I}/catalog_price_sp.rpf/{E_PRICE}', 'price_final.zmt'), (f'{I}/catalog_awards_sp.rpf/{E_AWARDS}', 'awards_final.zmt'),
+             (f'{lang}/{E_NAMES}', 'names_final.zldbmt'), (f'{lang}/{E_MENU}', 'menu_final.zldbmt'), (f'{lang}/{E_LIST}', 'list_final.zmt'),
+             (f'{M}/rpf/data.rpf/6ab81b1b19b674e2.zmt', 'swatches_final.zmt'), (f'{M}/rpf/data.rpf/2a226ee66a346dc0.zmt', 'gameconfig_final.zmt')]
+    bad = []
+    for entry, built in pairs:
+        r = subprocess.run([VICERPF, 'cat', '--exe', exe, entry], capture_output=True)
+        same = r.returncode == 0 and r.stdout == open(B(built), 'rb').read()
+        log(f'  read back {built}: {"= built" if same else "DIFFERENT"}'); bad += [] if same else [built]
+    for a in [f'{I}/catalog_shop_sp.rpf', f'{I}/catalog_price_sp.rpf', f'{I}/catalog_sp.rpf', f'{I}/catalog_awards_sp.rpf', lang,
+              f'{M}/rpf/data.rpf', f'{M}/rpf/common.rpf']:
+        r = subprocess.run([VICERPF, 'verify', '--exe', exe, '--data', '--deep', a], capture_output=True, text=True)
+        t = last(r.stdout)
+        log(f'  verify {os.path.basename(a)}: {t}'); bad += [] if r.returncode == 0 and ' 0 problems' in t else [os.path.basename(a)]
+    # every archive we rebuilt differs from the game's only in the entries we meant
+    for game_rel, ours, want in (('data.rpf', f'{M}/rpf/data.rpf', 3), ('common.rpf', f'{M}/rpf/common.rpf', 1)):
+        r = subprocess.run([VICERPF, 'diff', '--exe', exe, os.path.join(os.path.dirname(exe), game_rel), ours], capture_output=True, text=True)
+        t = [l for l in r.stdout.splitlines() if l.strip()]
+        n = sum(1 for l in t if l[:1] in '~+-' and '.rpf (' not in l)
+        log(f'  {game_rel} vs game: ' + '; '.join(t[-1:]) + f' ({n} entries of ours)')
+        bad += [] if n == want else [game_rel + ' diff']
+    # pause menu: the packed pause_menu_main.zmt must differ from the game's in its first 4096 bytes (LarpCity v1.4
+    # takes a file whose first 4 KiB equal the game's for its own and crashes at the first Esc; pause-rows-all.md §4)
+    ent = 'data.rpf/7586dd004de05e68.rpf/5e9d2ab23d800c3a.zmt'
+    a = subprocess.run([VICERPF, 'cat', '--exe', exe, os.path.join(os.path.dirname(exe), ent)], capture_output=True).stdout
+    b = subprocess.run([VICERPF, 'cat', '--exe', exe, f'{M}/rpf/{ent}'], capture_output=True).stdout
+    ok4 = len(a) > 4096 and len(b) > 4096 and a[:4096] != b[:4096]
+    log(f'  pause menu first 4 KiB differ from the game\'s: {"yes" if ok4 else "NO"}'); bad += [] if ok4 else ['pause menu first 4 KiB']
+    if bad: raise Fail('packed files failed: ' + ', '.join(bad))
+    log('  packed files read back and verify')
+
+
+# ----------------------------------------------------------------------------------------------- install / uninstall
+STATE = 'WardrobeStudio-setup-state.json'
+
+
+def targets(game, mods, src):
+    """(source file, target file, label) for every file of a built output."""
+    out = []
+    for r_, _, fs in os.walk(os.path.join(src, 'pack', 'wardrobe000')):
+        for f in fs:
+            p = os.path.join(r_, f); rel = os.path.relpath(p, os.path.join(src, 'pack', 'wardrobe000'))
+            out.append((p, os.path.join(game, 'pack', 'wardrobe000', rel), '<game>/pack/wardrobe000/' + rel.replace('\\', '/')))
+    for r_, _, fs in os.walk(os.path.join(src, 'mods')):
+        for f in fs:
+            p = os.path.join(r_, f); rel = os.path.relpath(p, os.path.join(src, 'mods'))
+            out.append((p, os.path.join(mods, rel), '<mods>/' + rel.replace('\\', '/')))
+    return out
+
+
+# the game runs under one of these layers; the VODKA launcher is included (it may be installing / starting the game)
+RUNNERS = ['larp.exe', 'vodka.exe', 'vodka-launcher.exe', 'victory.exe', 'darner.exe', EXE]
+
+
+def game_running():
+    try:
+        t = subprocess.run(['tasklist'], capture_output=True, text=True).stdout.lower()
+    except OSError:
+        return False
+    return [r for r in RUNNERS if r in t]
+
+
+# ------------------------------------------------------------------------------------- find the mods and game folders
+# Order from handoff research `layers-larpcity-vodka.md` §5. Never assumes where a layer sits on this PC.
+def running_paths(names):
+    """Full paths of running processes with these exe names (PowerShell Get-Process; empty if not available)."""
+    stems = ','.join(os.path.splitext(n)[0] for n in names)
+    try:
+        r = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command',
+                            f'Get-Process -Name {stems} -ErrorAction SilentlyContinue | ForEach-Object {{ $_.Path }}'],
+                           capture_output=True, text=True, timeout=30)
+        return [l.strip() for l in r.stdout.splitlines() if l.strip()]
+    except (OSError, subprocess.SubprocessError):
+        return []
+
+
+def vodka_config():
+    """VODKA launcher-config.json (location unconfirmed: %APPDATA%\\app.skuza.vodka, or beside the launcher)."""
+    places = []
+    if os.environ.get('APPDATA'): places.append(os.path.join(os.environ['APPDATA'], 'app.skuza.vodka', 'launcher-config.json'))
+    for d in vodka_dirs(): places.append(os.path.join(d, 'launcher-config.json'))
+    for p in places:
+        try:
+            return json.load(open(p, encoding='utf-8')).get('paths', {})
+        except (OSError, ValueError, AttributeError):
+            continue
+    return {}
+
+
+def vodka_dirs():
+    out = []
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\VODKA') as k:
+            out.append(winreg.QueryValueEx(k, 'InstallDir')[0])
+    except (OSError, ImportError):
+        pass
+    return out
+
+
+def americas_config():
+    """AmericasLauncher's config.json (it builds VODKA from source under its own folder); {} when it is not there."""
+    try:
+        return json.load(open(os.path.join(os.environ.get('LOCALAPPDATA', ''), 'AmericasLauncher', 'config.json'), encoding='utf-8-sig'))
+    except (OSError, ValueError):
+        return {}
+
+
+def layer_of(mods):
+    """The layer a mods folder belongs to, also when the folder is empty or not made yet; None when it is not one."""
+    up = os.path.dirname(os.path.abspath(mods))
+    if os.path.isfile(os.path.join(up, 'vodka.exe')): return 'VODKA'
+    if os.path.isfile(os.path.join(up, 'bin', 'larp.exe')): return 'LarpCity'
+    own = vodka_config().get('modsDir')
+    if own and os.path.normcase(os.path.abspath(own)) == os.path.normcase(os.path.abspath(mods)): return 'VODKA (the mods folder set in its launcher)'
+    return None
+
+
+def mods_of_file(path):
+    """The mods folder that goes with vodka.exe, vodka-launcher.exe, larp.exe or ViceHook.dll; None for another file."""
+    if not path or not os.path.isfile(path): return None
+    d, name = os.path.split(os.path.abspath(path)); name = name.lower()
+    if name == 'vicehook.dll': return d
+    if name in ('vodka.exe', 'vodka-launcher.exe'): m = os.path.join(d, 'mods')
+    elif name == 'larp.exe': m = os.path.join(os.path.dirname(d), 'mods')
+    else: return None
+    return m if layer_of(m) else None
+
+
+_seen = None
+SKIP_DIRS = {'windows', 'program files', 'program files (x86)', 'programdata', 'node_modules', 'system volume information', 'appdata'}
+
+
+def search_pc(seconds=15):
+    """{exe name: [full paths]} of a layer or the game unzipped in a usual place (no launcher, nothing registered):
+    Desktop, Downloads, Documents, Games, Program Files and every fixed drive, a few folders deep, for at most `seconds`.
+    Reads folder names only."""
+    global _seen
+    if _seen is not None: return _seen
+    import ctypes, time
+    want = {'vodka.exe', 'larp.exe', EXE.lower()}
+    _seen = {w: [] for w in want}
+    end, home, done = time.time() + seconds, os.path.expanduser('~'), set()
+    roots = [(os.path.join(home, n), 4) for n in ('Desktop', 'Downloads', 'Documents', 'Games')]
+    if os.environ.get('OneDrive'): roots += [(os.path.join(os.environ['OneDrive'], n), 4) for n in ('Desktop', 'Documents')]
+    roots += [(os.environ[k], 3) for k in ('LOCALAPPDATA', 'ProgramFiles', 'ProgramFiles(x86)') if os.environ.get(k)]
+    roots += [(f'{c}:\\', 4) for c in 'CDEFGHIJKLMNOPQRSTUVWXYZ' if ctypes.windll.kernel32.GetDriveTypeW(f'{c}:\\') == 3]
+    for root, depth in roots:
+        level = [root]
+        for _ in range(depth + 1):
+            below = []
+            for d in level:
+                if time.time() > end: return _seen
+                if d.lower() in done: continue
+                done.add(d.lower())
+                try:
+                    with os.scandir(d) as it:
+                        for e in it:
+                            n = e.name.lower()
+                            if n in want:
+                                if e.path not in _seen[n]: _seen[n].append(e.path)
+                            elif n not in SKIP_DIRS and n[:1] not in '.$' and not e.is_junction() and e.is_dir(follow_symlinks=False): below.append(e.path)
+                except OSError:
+                    continue
+            level = below
+    return _seen
+
+
+def mods_candidates(search=False):
+    """(where found, mods folder) in the order of the research note. search: also look through the usual places."""
+    c = []
+    for d in (HERE, os.path.dirname(HERE), os.path.dirname(os.path.dirname(HERE))):       # the setup was unzipped into the mods folder (or a folder in it)
+        c.append(('setup folder', d))
+    for p in running_paths(['larp.exe', 'vodka.exe', 'vodka-launcher.exe']):
+        d = os.path.dirname(p)
+        if os.path.basename(p).lower() == 'larp.exe':
+            c.append(('running larp.exe', os.path.join(os.path.dirname(d), 'mods')))
+        else:
+            c.append(('running vodka.exe', os.path.join(d, 'mods')))
+    for d in vodka_dirs(): c.append(('VODKA InstallDir (registry)', os.path.join(d, 'mods')))
+    cfg = vodka_config()
+    if cfg.get('modsDir'): c.append(('VODKA launcher-config paths.modsDir', cfg['modsDir']))
+    if americas_config():
+        root = americas_config().get('VodkaRoot') or os.path.join(os.environ['LOCALAPPDATA'], 'AmericasLauncher', 'sources', 'vodka')
+        c.append(('VODKA of AmericasLauncher', os.path.join(root, 'target', 'release', 'mods')))
+        for k in ('CnfFolder', 'CnfCommunityFolder', 'CnfAmdFolder'):
+            if americas_config().get(k): c.append((f'AmericasLauncher {k}', os.path.join(americas_config()[k], 'mods')))
+    if os.environ.get('LARP_MODS_DIR'): c.append(('LARP_MODS_DIR', os.environ['LARP_MODS_DIR']))
+    la = os.environ.get('LOCALAPPDATA')
+    if la:
+        c.append(('VODKA default', os.path.join(la, 'VODKA', 'mods')))
+        for layer in ('CNF-Larp-Community', 'larp', 'victory', 'darner'): c.append((f'{layer} default', os.path.join(la, layer, 'mods')))
+    if search:
+        for n in ('vodka.exe', 'larp.exe'):
+            for p in search_pc()[n]:
+                m = mods_of_file(p)
+                if m: c.append((f'found {n}', m))
+    return c
+
+
+def find_mods():
+    """The mods folder: the first candidate holding ViceHook.dll (that is the one that runs); else None (ask)."""
+    seen = []
+    for where, d in mods_candidates():
+        d = os.path.abspath(d)
+        if d in seen: continue
+        seen.append(d)
+        if os.path.isfile(os.path.join(d, 'ViceHook.dll')): return where, d
+    return None
+
+
+def find_game(mods):
+    """The game folder: LarpCity's game-dir.txt beside the mods folder, or VODKA's paths.gameDir; else None (ask)."""
+    tries = []
+    if mods:
+        p = os.path.join(os.path.dirname(mods), 'game-dir.txt')
+        if os.path.isfile(p): tries.append(('LarpCity game-dir.txt', open(p, encoding='utf-8-sig').read().strip().strip('"')))
+    gd = vodka_config().get('gameDir')
+    if gd: tries.append(('VODKA launcher-config paths.gameDir', gd))
+    if americas_config().get('GameFolder'): tries.append(('AmericasLauncher GameFolder', americas_config()['GameFolder']))
+    for where, d in tries:
+        if os.path.isfile(os.path.join(d, EXE)): return where, os.path.abspath(d)
+    return None
+
+
+def confirm(what, where, path, yes):
+    print(f'{what}: {path}\n  (found from: {where})')    # console only: the log names it <{what}>
+    if yes: return
+    if input('Use this folder? [y/n] ').strip().lower() not in ('y', 'yes'):
+        raise SystemExit(f'Stopped. Name the folder yourself: --{what} "<folder>"')
+
+
+def install(game, mods, src, force, check_running=True):
+    if check_running and game_running(): raise Fail(f'the game is running ({", ".join(game_running())}): close it first')
+    man = json.load(open(os.path.join(src, 'manifest.json')))
+    for rel, m in man['files'].items():
+        if sha256(os.path.join(src, *rel.split('/'))) != m['sha256']: raise Fail(f'{rel}: the built file changed since the build')
+    state_p = os.path.join(mods, STATE)
+    state = json.load(open(state_p)) if os.path.exists(state_p) else None
+    ours = {} if not state else {t: h for t, h in state['installed'].items()}
+    bdir = state['backup'] if state else os.path.join(mods, 'WardrobeStudio-setup-backup', datetime.datetime.now().strftime('%Y%m%d-%H%M%S'))
+    plan = targets(game, mods, src)
+    conflicts = []
+    for s, t, lab in plan:
+        if os.path.exists(t) and lab not in ours:
+            conflicts.append(lab)
+        elif os.path.exists(t) and sha256(t) != ours[lab]:
+            conflicts.append(lab + ' (changed since our install)')
+    if conflicts and not force:
+        for c in conflicts: log('  in use: ' + c)
+        e = Conflict(f'{len(conflicts)} file(s) are already there and are not ours (another mod, or an older manual '
+                     'install). Nothing was changed. Run again with --force to back them up and replace them; '
+                     'uninstall puts them back.')
+        e.files = conflicts
+        raise e
+    os.makedirs(bdir, exist_ok=True)
+    backed = dict(state['backed_up']) if state else {}
+    created = list(state['created']) if state else []
+    for s, t, lab in plan:
+        # not ours, or put there by something else after our install: that file is what uninstall has to bring back
+        if os.path.exists(t) and (sha256(t) != ours[lab] if lab in ours else lab not in backed):
+            n = len(backed)
+            while os.path.exists(os.path.join(bdir, str(n))): n += 1
+            b = os.path.join(bdir, str(n))
+            shutil.copy2(t, b); backed[lab] = {'file': os.path.basename(b), 'sha256': sha256(b)}
+            log(f'  backed up {lab}')
+        elif not os.path.exists(t) and lab not in ours and lab not in created:
+            created.append(lab)
+    # anything of a previous install that this build no longer has: put back / remove
+    new_labs = {lab for _, _, lab in plan}
+    installed = {}
+    dirs = list(state.get('created_dirs', [])) if state else []
+    for s, t, lab in plan:
+        d, made = os.path.dirname(t), []
+        while not os.path.isdir(d):
+            made.append(d); d = os.path.dirname(d)
+        for d in reversed(made):
+            os.mkdir(d)
+            rel = lab_of(game, mods, d)
+            if rel not in dirs: dirs.append(rel)
+        shutil.copy2(s, t)
+        h = sha256(t)
+        if h != sha256(s): raise Fail(f'{lab}: copy differs')
+        installed[lab] = h
+    for lab in set(ours) - new_labs:
+        restore_one(game, mods, lab, bdir, backed, created, ours[lab])
+        if lab in created: created.remove(lab)
+    remove_empty_dirs(game, mods, dirs)
+    state = {'setup': SETUP_VERSION, 'game': game, 'backup': bdir, 'installed': installed, 'backed_up': backed, 'created': created,
+             'created_dirs': [d for d in dirs if os.path.isdir(lab_path(game, mods, d))],
+             'plugin': state.get('plugin', {}) if state else {},      # written by easy.py
+             'time': datetime.datetime.now().isoformat(timespec='seconds')}
+    json.dump(state, open(state_p, 'w'), indent=1)
+    log(f'INSTALLED {len(installed)} files ({len(backed)} backed up, {len(created)} new). Undo: setup.py uninstall')
+
+
+def lab_of(game, mods, path):
+    """<game>/... or <mods>/... label of a path inside the game or mods folder."""
+    for root, tag in ((mods, '<mods>'), (game, '<game>')):
+        r = os.path.relpath(path, root)
+        if not r.startswith('..'): return tag + '/' + r.replace('\\', '/')
+    raise Fail('outside the game and mods folders: ' + log.redact(path))
+
+
+def remove_empty_dirs(game, mods, dirs):
+    """Remove the folders install made (only those), deepest first, when they are empty."""
+    for d in sorted(dirs, key=lambda x: -x.count('/')):
+        p = lab_path(game, mods, d)
+        if os.path.isdir(p) and not os.listdir(p): os.rmdir(p)
+
+
+def lab_path(game, mods, lab):
+    if lab.startswith('<game>/'): return os.path.join(game, *lab[len('<game>/'):].split('/'))
+    return os.path.join(mods, *lab[len('<mods>/'):].split('/'))
+
+
+def restore_one(game, mods, lab, bdir, backed, created, our_hash):
+    t = lab_path(game, mods, lab)
+    if os.path.exists(t) and our_hash and sha256(t) != our_hash:
+        log(f'  LEFT AS IT IS (changed after our install): {lab}'); return False
+    if lab in backed:
+        shutil.copy2(os.path.join(bdir, backed[lab]['file']), t)
+        ok = sha256(t) == backed[lab]['sha256']
+        log(f'  restored {lab}' + ('' if ok else ' (HASH DIFFERS)')); return ok
+    if os.path.exists(t): os.remove(t)
+    log(f'  removed {lab}'); return True
+
+
+def uninstall(game, mods, check_running=True):
+    if check_running and game_running(): raise Fail(f'the game is running ({", ".join(game_running())}): close it first')
+    state_p = os.path.join(mods, STATE)
+    if not os.path.exists(state_p): raise Fail('no Wardrobe Studio setup install found in this mods folder')
+    st = json.load(open(state_p))
+    ok = True
+    for lab, h in st['installed'].items():
+        ok &= restore_one(game, mods, lab, st['backup'], st['backed_up'], st['created'], h)
+    # the folders install made (state files of setup 1.0 have no list: its two roots)
+    remove_empty_dirs(game, mods, st.get('created_dirs') or ['<game>/pack/wardrobe000', '<mods>/rpf'])
+    if ok:
+        os.remove(state_p)
+        shutil.rmtree(st['backup'], ignore_errors=True)
+        b = os.path.dirname(st['backup'])
+        if os.path.isdir(b) and not os.listdir(b): os.rmdir(b)
+        log('UNINSTALLED: every file is as it was before the install')
+    else:
+        log('UNINSTALLED with files left as they were (see above); the backup is kept')
+
+
+# -------------------------------------------------------------------------------------------------------------- main
+def main():
+    ap = argparse.ArgumentParser(description='Wardrobe Studio Setup', formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
+    ap.add_argument('command', choices=['check', 'build', 'install', 'uninstall', 'steps', 'find', 'write-supported'])
+    ap.add_argument('--game'); ap.add_argument('--out'); ap.add_argument('--work'); ap.add_argument('--mods')
+    ap.add_argument('--from', dest='src'); ap.add_argument('--keep-work', action='store_true'); ap.add_argument('--force', action='store_true')
+    ap.add_argument('--skip', default='', help='steps to skip (their files must be in the kept work folder)')
+    ap.add_argument('--only', default=None, help='run only these steps (the others\' files must be in the kept work folder)')
+    ap.add_argument('--pause-rows', default=None, help='pause-menu rows to make (default: one per mod found in --mods)')
+    ap.add_argument('--layer-row', default='auto', choices=['auto', 'on', 'off'], help="LarpCity's LARP settings pause row (auto: when the layer has it)")
+    ap.add_argument('--yes', action='store_true', help='use the folders found without asking')
+    ap.add_argument('--no-running-check', action='store_true', help=argparse.SUPPRESS)   # tests on temp folders only
+    a = ap.parse_args()
+    if a.command == 'steps':
+        for i, s in enumerate(all_steps()): print(f'{i + 1:2}. {s[0]:9} {s[1]}')
+        return
+    if a.command == 'find':
+        m = find_mods(); gm = find_game(m and m[1])
+        print('mods folder:', f'{m[1]}  (from: {m[0]})' if m else 'NOT FOUND: name it with --mods')
+        print('game folder:', f'{gm[1]}  (from: {gm[0]})' if gm else 'NOT FOUND: name it with --game')
+        print('running now:', ', '.join(game_running()) or 'none')
+        return
+    if not a.mods and a.command in ('install', 'uninstall', 'build'):
+        m = find_mods()
+        if m: confirm('mods', m[0], m[1], a.yes); a.mods = m[1]
+        elif a.command != 'build': ap.error('no mods folder found (one with ViceHook.dll): name it with --mods')
+    if not a.game:
+        gm = find_game(a.mods and os.path.abspath(a.mods))
+        if not gm: ap.error('no game folder found: name it with --game')
+        confirm('game', gm[0], gm[1], a.yes); a.game = gm[1]
+    game = os.path.abspath(a.game)
+    work = os.path.abspath(a.work) if a.work else (os.path.join(os.path.abspath(a.out), '_work') if a.out else tempfile.mkdtemp(prefix='ws-setup-'))
+    setup_subst(game=game, mods=a.mods and os.path.abspath(a.mods), out=a.out and os.path.abspath(a.out), work=work,
+                src=a.src and os.path.abspath(a.src))
+    log(f'{SETUP_VERSION}: {a.command} ({datetime.datetime.now():%Y-%m-%d %H:%M})')
+    try:
+        if a.command == 'check':
+            g = extract_inputs(game, os.path.join(work, 'game'))
+            ok = check_inputs(g)
+            shutil.rmtree(work, ignore_errors=True)
+            sys.exit(0 if ok else 2)
+        if a.command == 'write-supported':   # maintainer: record this machine's inputs as the supported build
+            g = extract_inputs(game, os.path.join(work, 'game')); check_inputs(g, write=SUPPORTED); return
+        if a.command == 'build':
+            if not a.out: ap.error('--out is required')
+            out = os.path.abspath(a.out); os.makedirs(out, exist_ok=True)
+            log.open(os.path.join(out, 'setup.log'), append=bool(a.skip or a.only is not None))
+            sp = lambda v: [x for x in v.split(',') if x]
+            build(game, out, work, a.keep_work, a.mods and os.path.abspath(a.mods), a.pause_rows, sp(a.skip),
+                  sp(a.only) if a.only is not None else None, a.layer_row)
+        elif a.command == 'install':
+            if not (a.mods and a.src): ap.error('--mods and --from are required')
+            install(game, os.path.abspath(a.mods), os.path.abspath(a.src), a.force, not a.no_running_check)
+        elif a.command == 'uninstall':
+            if not a.mods: ap.error('--mods is required')
+            uninstall(game, os.path.abspath(a.mods), not a.no_running_check)
+    except Fail as e:
+        log(f'STOPPED: {e}')
+        sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()

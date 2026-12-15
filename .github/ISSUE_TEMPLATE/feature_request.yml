@@ -1,0 +1,40 @@
+name: Suggestion
+description: "An idea for Wardrobe Studio: something new, or something that could work better."
+labels: ["suggestion"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. One idea per suggestion, please: it is easier to answer and to keep track of.
+
+        Story mode only: ideas for online or multiplayer use are closed. Do not post links to game files.
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What you would like, in a few plain sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What it is for
+      description: What you are trying to do in game, and what gets in the way today.
+  - type: input
+    id: where
+    attributes:
+      label: Where in the menu
+      description: The full menu path it is about, if it is about a page or row that exists.
+      placeholder: "for example: Home > ... > ..."
+  - type: textarea
+    id: picture
+    attributes:
+      label: Picture or example
+      description: A screenshot (the game window only, no desktop), or another game or mod that does it well.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I looked at the open suggestions and this one is not there yet.
+          required: true

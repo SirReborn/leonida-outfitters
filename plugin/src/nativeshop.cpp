@@ -1,0 +1,1424 @@
+// Wardrobe Studio: opens the game's own shop page for our store anywhere in the world. All rights reserved.
+// The script-VM pieces (game TLS slot, current script thread, programs, type records, heap scan, script calls) follow
+// ViceHook's src/flow.cpp, spawn.cpp and core.cpp (MIT License, Copyright (c) 2026 Ethan Aldrich; see
+// uikit/LICENSE-VICEHOOK.txt). Hooks: MinHook v1.3.3 (BSD 2-Clause, third_party/minhook).
+// The two carrier hooks run only while the page is open.
+#include "nativeshop.h"
+#include "autoadd.h"
+#include "cashthunk.h"
+#include "config.h"
+#include "ui.h"
+
+#include <intrin.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <mutex>
+#include <unordered_map>
+
+#include "third_party/minhook/include/MinHook.h"
+
+namespace nativeshop {
+namespace {
+
+constexpr uint32_t kImageSize = 0x0B06D000u;
+constexpr uint64_t kPlayerPedId = 0x6471F11FF69D8A77ull;
+constexpr uint64_t kDoesEntityExist = 0xD1F0E9882BD42914ull;
+constexpr uint64_t kGetFrameCount = 0x030EFF3E882056A7ull;
+constexpr size_t kScriptCallRva = 0x3DE1F10, kOldSpaceRva = 0xABCE1E8, kYoungSpaceRva = 0xABCE178;
+constexpr uint64_t kHeaderMask = 0x00FFFFFFFFFFFFFFull;
+constexpr uint8_t kThreadDone = 2;
+constexpr DWORD kNoResult = 1, kVmSuspect = 2;
+constexpr uint32_t kShared = 0x08D17348u, kScriptbase = 0xE435BF6Cu, kStoryProg = 0x17CA1D94u, kStoryModes = 0x0E8E47D1u,
+                   kHostRoot = 0x5B5EEFFEu;
+
+constexpr uint32_t kFnFactory = 0x78AAA7, kFnListAdd = 0x022111, kFnPreload = 0x65F0D0, kFnLoaded = 0x16C142,
+                   kFnOpen = 0x16C08E, kFnTick = 0x05B0F7, kFnRelease = 0x16C11B;
+
+constexpr uint32_t kFnBackMode = 0x68D984;
+
+constexpr uint32_t kFnShowExit = 0x29A99B, kFnPageClose = 0x6D3673;
+constexpr uint64_t kHoldCloseMs = 400;
+
+constexpr uint32_t kStoreMale = 0x70937E59u, kStoreFemale = 0xBF7FF544u, kNode = 0x8B4AFEEFu, kHeader = 0x69294698u,
+                   kTypeMale = 0xC5EC48EBu, kTypeFemale = 0x424C6125u, kArea = 0x3CC94B50u, kSceneFlags = 1;
+constexpr float kFloorBelowCentre = 1.0325f;
+
+constexpr uint64_t kActivateGoalContext = 0xA2BD4F18E965537Bull;
+constexpr uint64_t kDeactivateGoalContext = 0xEB6E2CA502645108ull;
+constexpr uint32_t kGoalItemShop = 0x8F48BEEDu;
+constexpr int kPollFrames = 300, kIdleFrames = 30, kMakeTries = 3;
+constexpr uint64_t kStartTimeoutMs = 15000;
+
+struct TypeId { uint32_t index; uint64_t hash; const char* name; };
+
+const TypeId kTW{0x1BFF, 0x3EDA3A7ABD0045D0ull, "shared wardrobe controller 0x1BFF"};
+const TypeId kTC{0x1C4B, 0x3F8F10A2FE2014E0ull, "shared item shop controller 0x1C4B"};
+const TypeId kTB{0x2B93, 0x621F871517D46182ull, "shared barber controller 0x2B93"};
+const TypeId kTList{0x187, 0x2BCF501C40424374ull, "scriptbase List<object> 0x187"};
+const TypeId kTRun{0x47, 0x072624EBA9FDCFA2ull, "scriptbase started-host object list holder 0x47"};
+
+enum State : int { kIdle, kArmed, kFind, kPreload, kPoll, kOpen, kTick, kFinished };
+enum Result : int { kResOk, kResFailBeforePage, kResCancelled };
+std::atomic<int> g_state{kIdle};
+std::atomic<int> g_result{kResOk};
+std::atomic<bool> g_inStep{false}, g_cancel{false}, g_fallback{false}, g_vmSuspect{false};
+std::atomic<bool> g_upFlag{false}, g_closingFlag{false};
+std::atomic<int32_t> g_frame{-1};
+void* g_fiber[2] = {};
+uint64_t g_openAt = 0;
+std::mutex g_posLock;
+float g_pos[3] = {}, g_head = 0.f;
+bool g_posOk = false, g_male = true;
+int g_goalId = 0;
+void goalOn() {
+    if (g_goalId) return;
+    g_goalId = vh::invoke<int>(kActivateGoalContext, kGoalItemShop);
+    ws::log("native shop: goal context %08X (item shop: holds phone calls) activated, id %d", kGoalItemShop, g_goalId);
+}
+void goalOff() {
+    if (!g_goalId) return;
+    vh::invoke<void>(kDeactivateGoalContext, g_goalId);
+    ws::log("native shop: goal context id %d deactivated (the phone resumes after its own 30 s pause)", g_goalId);
+    g_goalId = 0;
+}
+
+uint64_t g_base = 0;
+bool inImage(uint64_t q) { return q >= g_base && q < g_base + kImageSize; }
+
+bool readable(uint64_t from, size_t size) {
+    constexpr uint64_t kLowest = 0x10000, kHighest = 0x7FFFFFFFFFFFull;
+    constexpr DWORD kMayRead = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ |
+                               PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+    if (from < kLowest || from > kHighest || size > kHighest - from) return false;
+    const uint64_t end = from + size;
+    while (from < end) {
+        MEMORY_BASIC_INFORMATION region;
+        if (VirtualQuery(reinterpret_cast<const void*>(from), &region, sizeof region) == 0) return false;
+        const bool ok = region.State == MEM_COMMIT && (region.Protect & kMayRead) && !(region.Protect & PAGE_GUARD);
+        if (!ok) return false;
+        from = reinterpret_cast<uint64_t>(region.BaseAddress) + region.RegionSize;
+    }
+    return true;
+}
+bool readBytes(uint64_t p, void* out, size_t n) {
+    __try { memcpy(out, reinterpret_cast<const void*>(p), n); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool readPtr(uint64_t p, void* out, size_t n) { return readable(p, n) && readBytes(p, out, n); }
+bool fastRead(uint64_t p, void* out, size_t n) { return p >= 0x10000 && p <= 0x7FFFFFFFFFFFull && readBytes(p, out, n); }
+uint64_t q64(uint64_t p) { uint64_t v = 0; readPtr(p, &v, 8); return v; }
+uint32_t q32(uint64_t p) { uint32_t v = 0; readPtr(p, &v, 4); return v; }
+uint8_t q8(uint64_t p) { uint8_t v = 0; readPtr(p, &v, 1); return v; }
+uint64_t f64(uint64_t p) { uint64_t v = 0; fastRead(p, &v, 8); return v; }
+uint32_t f32(uint64_t p) { uint32_t v = 0; fastRead(p, &v, 4); return v; }
+uint8_t f8(uint64_t p) { uint8_t v = 0; fastRead(p, &v, 1); return v; }
+bool isObj(uint64_t obj, uint64_t rec) { return obj && rec && (q64(obj) & kHeaderMask) == rec; }
+unsigned long long ull(uint64_t v) { return static_cast<unsigned long long>(v); }
+double msNow() {
+    static LARGE_INTEGER f{};
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return double(t.QuadPart) * 1000.0 / double(f.QuadPart);
+}
+
+constexpr double kLagMs = 20.0;
+struct LagStats { uint32_t n = 0, over = 0; double sum = 0, worst = 0; } g_lag;
+void lagProbe(uint64_t c, double ms) {
+    g_lag.n++; g_lag.sum += ms;
+    if (ms > g_lag.worst) g_lag.worst = ms;
+    if (ms < kLagMs) return;
+    g_lag.over++;
+    const uint64_t model = f64(c + 0x70), menu = f64(c + 0x78);
+    const uint64_t page = menu ? f64(menu + 0x48) : 0;
+    const uint64_t ds = page ? f64(page + 0xC8) : 0;
+    const uint64_t hist = model ? f64(model + 0x28) : 0;
+    const int depth = hist ? int(f32(hist + 0x10)) : -1;
+    const uint64_t gridDs = ds ? f64(ds + 0xF8) : 0;
+    const int rows = ds ? int(f32(ds + 0xF0)) : -1;
+    const int tiles = gridDs ? int(f32(gridDs + 0xF4)) : -1, focus = gridDs ? int(f32(gridDs + 0xF0)) : -1;
+    ws::log("native shop: LAG store page tick %.1f ms | level %d | list rows %d | grid tiles %d, focus %d | page ok %d",
+            ms, depth, rows, tiles, focus, int(ds && model && f64(page + 0xB8) == model));
+}
+void lagSummary() {
+    if (!g_lag.n) return;
+    ws::log("native shop: LAG summary (store page): %u ticks, %u over %.0f ms, mean %.2f ms, worst %.1f ms", g_lag.n,
+            g_lag.over, kLagMs, g_lag.sum / g_lag.n, g_lag.worst);
+    g_lag = LagStats{};
+}
+double g_lastFrameMs = 0;
+void frameGap(bool storeUp) {
+    const double now = msNow(), gap = g_lastFrameMs ? now - g_lastFrameMs : 0;
+    g_lastFrameMs = now;
+    if (gap >= 100.0)
+        ws::log("native shop: LAG frame gap %.0f ms (%s)", gap, storeUp ? "store page up (see the tick line before)"
+                                                                         : "store page not up: home wardrobe or world");
+}
+
+int g_slot = -1;
+uint64_t g_slotTriedAt = 0;
+uint8_t* blockAt(int slot, bool checked) {
+    uint64_t b = 0;
+    const uint64_t a = __readgsqword(0x58) + uint64_t(slot) * 8;
+    return (checked ? readPtr(a, &b, 8) : fastRead(a, &b, 8)) ? reinterpret_cast<uint8_t*>(b) : nullptr;
+}
+
+uint64_t askProgram(uint64_t method, uint64_t thread) {
+    using Method = uint64_t (*)(uint64_t self);
+    __try { return reinterpret_cast<Method>(method)(thread); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+
+bool isGameSlot(int slot) {
+    const uint64_t block = reinterpret_cast<uint64_t>(blockAt(slot, true));
+    const uint64_t thread = block ? q64(block + 0x1478) : 0;
+    const uint64_t methods = thread ? q64(thread) : 0;
+    if (!inImage(methods)) return false;
+    const uint64_t method = q64(methods + 4 * sizeof(uint64_t));
+    if (!inImage(method)) return false;
+    const uint64_t program = askProgram(method, thread);
+    return program && q32(program + 0x144) != 0 && readable(q64(program + 0x148), 24);
+}
+uint64_t curThread() {
+    if (g_slot < 0 && GetTickCount64() - g_slotTriedAt > 500) {
+        g_slotTriedAt = GetTickCount64();
+        for (int k = 0; k < 128 && g_slot < 0; ++k)
+            if (isGameSlot(k)) g_slot = k;
+        static bool told = false;
+        if (g_slot >= 0) ws::log("native shop: the game's TLS slot is %d", g_slot);
+        else if (!told) ws::log("native shop: no game TLS slot found from this thread (tried again every 0.5 s)");
+        told = true;
+    }
+    if (g_slot < 0) return 0;
+    uint8_t* blk = blockAt(g_slot, false);
+    uint64_t th = 0;
+    if (!blk || !fastRead(reinterpret_cast<uint64_t>(blk) + 0x1478, &th, 8)) return 0;
+    return th;
+}
+
+uint64_t importOf(uint64_t prog, uint32_t name) {
+    const uint64_t tab = q64(prog + 0x148);
+    const uint32_t n = q32(prog + 0x144);
+    for (uint32_t i = 0; tab && i < n && i < 512; i++)
+        if (q32(tab + i * 24ull + 8) == name) {
+            const uint64_t p = q64(tab + i * 24ull);
+            return q32(p + 0x10) == name ? p : 0;
+        }
+    return 0;
+}
+
+uint64_t typeRecord(uint64_t prog, const TypeId& t) {
+    const uint64_t types = q64(prog + 0x30);
+    if (!types) return 0;
+    const uint64_t rec = types + 0x88ull * t.index;
+    if (q64(rec + 0x10) == t.hash) return rec;
+    ws::log("native shop: type record %s has hash %016llX at its index: searching the table", t.name, ull(q64(rec + 0x10)));
+    for (uint32_t i = 0; i < 65536; ++i) {
+        uint64_t h = 0;
+        if (!readPtr(types + 0x88ull * i + 0x10, &h, 8)) break;
+        if (h == t.hash) {
+            ws::log("native shop: type %s found at index 0x%X instead", t.name, i);
+            return types + 0x88ull * i;
+        }
+    }
+    ws::log("native shop: type hash %016llX (%s) not found: REFUSED", ull(t.hash), t.name);
+    return 0;
+}
+
+std::string tname(uint64_t obj) {
+    if (!obj) return "null";
+    const uint64_t rec = q64(obj) & kHeaderMask, prog = q64(rec + 0x50);
+    const uint32_t idx = q32(rec + 0x1C);
+    if (!rec || !prog || q64(prog + 0x30) + 0x88ull * idx != rec) return "(no script type)";
+    return ws::fmt("type 0x%X of %08X", idx, q32(prog + 0x10));
+}
+bool hasType(uint64_t obj) { return obj && tname(obj)[0] == 't'; }
+
+uint64_t gcCount() {
+    if (g_slot < 0) return ~0ull;
+    uint8_t* blk = blockAt(g_slot, false);
+    const uint64_t heap = blk ? f64(reinterpret_cast<uint64_t>(blk) + 0x1470) : 0;
+    uint64_t v = ~0ull;
+    if (!heap || !fastRead(heap + 0x3978, &v, 8)) return ~0ull;
+    return v;
+}
+
+template <typename F>
+void scanHeaps(F&& fn) {
+    std::vector<uint64_t> buf;
+    uint64_t budget = 1ull << 30;
+    for (size_t g : {kOldSpaceRva, kYoungSpaceRva}) {
+        const uint64_t p = q64(g_base + g);
+        MEMORY_BASIC_INFORMATION mi;
+        if (!p || !VirtualQuery(reinterpret_cast<void*>(p), &mi, sizeof(mi))) continue;
+        void* alloc = mi.AllocationBase;
+        for (uint64_t q = reinterpret_cast<uint64_t>(alloc);
+             budget && VirtualQuery(reinterpret_cast<void*>(q), &mi, sizeof(mi)) && mi.AllocationBase == alloc; q += mi.RegionSize) {
+            if (mi.State != MEM_COMMIT || !(mi.Protect & (PAGE_READWRITE | PAGE_EXECUTE_READWRITE))) continue;
+            const uint64_t n = std::min<uint64_t>(mi.RegionSize, budget);
+            budget -= n;
+            buf.resize(size_t(n / 8));
+            if (!readPtr(q, buf.data(), size_t(n))) continue;
+            for (size_t k = 0; k < buf.size(); k++) fn(q + k * 8, buf[k] & kHeaderMask);
+        }
+    }
+}
+
+struct FnRef { uint32_t offset, pad; uint64_t program; };
+using ScriptCallFn = void (*)(void*, FnRef*, uint32_t, const uint64_t*, uint64_t*, uint32_t);
+DWORD scriptCall(uint64_t thread, FnRef* fn, uint32_t argc, const uint64_t* args, uint64_t* ret, uint32_t retc, uint8_t* before,
+                 uint8_t* after) {
+    if (g_vmSuspect) return kVmSuspect;
+    volatile bool saved = false;
+    volatile uint8_t was = 0;
+    __try {
+        auto state = reinterpret_cast<uint8_t*>(thread + 0x10);
+        was = *state;
+        saved = true;
+        *before = was;
+        *state = 1;
+        reinterpret_cast<ScriptCallFn>(g_base + kScriptCallRva)(reinterpret_cast<void*>(thread), fn, argc, args, ret, retc);
+        const uint8_t done = *state;
+        *after = done;
+        *state = was;
+        if (done == kThreadDone) return 0;
+        g_vmSuspect = true;
+        return kNoResult;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        const DWORD x = GetExceptionCode();
+        if (saved) {
+            __try { *reinterpret_cast<volatile uint8_t*>(thread + 0x10) = was; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+            g_vmSuspect = true;
+        }
+        return x;
+    }
+}
+
+void scanNatives(std::unordered_map<uint64_t, uint8_t*>& want) {
+    auto* b = reinterpret_cast<uint8_t*>(g_base);
+    auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(b + reinterpret_cast<IMAGE_DOS_HEADER*>(b)->e_lfanew);
+    auto& pd = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
+    auto funcs = reinterpret_cast<RUNTIME_FUNCTION*>(b + pd.VirtualAddress);
+    const size_t count = pd.Size / sizeof(RUNTIME_FUNCTION);
+    auto sec = IMAGE_FIRST_SECTION(nt);
+    uint32_t t0 = 0, t1 = 0;
+    for (int i = 0; i < nt->FileHeader.NumberOfSections; i++)
+        if (memcmp(sec[i].Name, ".text", 6) == 0) t0 = sec[i].VirtualAddress, t1 = t0 + sec[i].Misc.VirtualSize;
+    std::unordered_map<uint64_t, int> seen;
+    for (size_t i = 0; i < count; i++) {
+        const uint32_t begin = funcs[i].BeginAddress, end = funcs[i].EndAddress;
+        if (begin < t0 || end > t1 || end - begin < 0x10) continue;
+        uint8_t* f = b + begin;
+        const uint32_t len = std::min<uint32_t>(end - begin, 0x50);
+        for (uint32_t o = 0; o + 4 <= len; o++) {
+            if (f[o] != 0x83 || f[o + 1] != 0x79 || f[o + 2] != 0x10 || f[o + 3] != 0x00) continue;
+            uint8_t* tgt = nullptr;
+            for (uint32_t k = o + 4; k < o + 16 && k + 6 <= end - begin; k++) {
+                if (f[k] == 0x78) { tgt = f + k + 2 + static_cast<int8_t>(f[k + 1]); break; }
+                if (f[k] == 0x0F && f[k + 1] == 0x88) { tgt = f + k + 6 + *reinterpret_cast<int32_t*>(f + k + 2); break; }
+            }
+            if (!tgt || tgt < b + t0 || tgt + 24 > b + t1) break;
+            for (int k = 0; k < 14; k++) {
+                if ((tgt[k] == 0x48 || tgt[k] == 0x49) && tgt[k + 1] >= 0xB8 && tgt[k + 1] <= 0xBF) {
+                    const uint64_t id = *reinterpret_cast<uint64_t*>(tgt + k + 2);
+                    auto it = want.find(id);
+                    if (it != want.end()) it->second = ++seen[id] == 1 ? f : nullptr;
+                    break;
+                }
+            }
+            break;
+        }
+    }
+}
+
+struct Carrier {
+    uint64_t id;
+    const char* name;
+    uint8_t* fn = nullptr;
+    uint8_t original[8] = {};
+    bool created = false, enabled = false;
+};
+Carrier g_car[2] = {{kPlayerPedId, "PLAYER_PED_ID"}, {kDoesEntityExist, "DOES_ENTITY_EXIST"}};
+Carrier g_cash = {0x516AB3462C14431D, "INVENTORY_TRY_GET_ITEMS_BY_PATHSET_DEEP"};
+bool g_hooksTried = false, g_mhInit = false;
+
+constexpr size_t kCode = 0x40, kCodeLen = 0x34, kData = 0x20, kAlive = 0x80, kFuncTable = 0x100, kUnwind = 0x200;
+constexpr size_t kCashCode = 0x80, kCashOrig = 0x40, kCashFlag = 0x90, kCashSkipped = 0x94;
+uint8_t* g_code = nullptr;
+uint8_t* g_data = nullptr;
+HMODULE carrierBody(void*);
+
+void emitThunk(uint8_t* t, uint8_t* d) {
+    uint8_t* p = t;
+    auto rel = [&](const void* target, int after) {
+        const int32_t v = int32_t(static_cast<const uint8_t*>(target) - (p + 4 + after));
+        memcpy(p, &v, 4);
+        p += 4;
+    };
+    *p++ = 0x53;
+    *p++ = 0x48; *p++ = 0x83; *p++ = 0xEC; *p++ = 0x20;
+    *p++ = 0x48; *p++ = 0x89; *p++ = 0xCB;
+    *p++ = 0xFF; *p++ = 0x15; rel(d + 0x00, 0);
+    *p++ = 0x80; *p++ = 0x3D; rel(g_data + kAlive, 1); *p++ = 0;
+    *p++ = 0x74; *p++ = 0x17;
+    *p++ = 0x48; *p++ = 0x89; *p++ = 0xD9;
+    *p++ = 0xFF; *p++ = 0x15; rel(d + 0x08, 0);
+    *p++ = 0x48; *p++ = 0x85; *p++ = 0xC0;
+    *p++ = 0x74; *p++ = 0x09;
+    *p++ = 0x48; *p++ = 0x89; *p++ = 0xC1;
+    *p++ = 0xFF; *p++ = 0x15; rel(d + 0x10, 0);
+    *p++ = 0x48; *p++ = 0x83; *p++ = 0xC4; *p++ = 0x20;
+    *p++ = 0x5B;
+    *p++ = 0xC3;
+}
+
+bool buildThunks() {
+    g_code = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x2000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    if (!g_code) return false;
+    g_data = g_code + 0x1000;
+    const auto freeLib = reinterpret_cast<uint64_t>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "FreeLibrary"));
+    if (!freeLib) return false;
+    const auto body = reinterpret_cast<uint64_t>(&carrierBody);
+    memset(g_code, 0xCC, 0x1000);
+
+    static const uint8_t unwind[] = {0x01, 0x05, 0x02, 0x00, 0x05, 0x32, 0x01, 0x30};
+    memcpy(g_data + kUnwind, unwind, sizeof unwind);
+    auto* rf = reinterpret_cast<RUNTIME_FUNCTION*>(g_data + kFuncTable);
+    for (size_t i = 0; i < 2; ++i) {
+        uint8_t* d = g_data + kData * i;
+        memcpy(d + 0x08, &body, 8);
+        memcpy(d + 0x10, &freeLib, 8);
+        emitThunk(g_code + kCode * i, d);
+        rf[i].BeginAddress = DWORD(kCode * i);
+        rf[i].EndAddress = DWORD(kCode * i + kCodeLen);
+        rf[i].UnwindData = DWORD(0x1000 + kUnwind);
+    }
+    const size_t cashLen = cashthunk::emit(g_code + kCashCode, g_data + kCashOrig, g_data + kCashFlag, g_data + kCashSkipped);
+    rf[2].BeginAddress = DWORD(kCashCode);
+    rf[2].EndAddress = DWORD(kCashCode + cashLen);
+    rf[2].UnwindData = DWORD(0x1000 + kUnwind);
+    g_data[kAlive] = 1;
+    DWORD old = 0;
+    if (!VirtualProtect(g_code, 0x1000, PAGE_EXECUTE_READ, &old)) return false;
+    if (!RtlAddFunctionTable(rf, 3, reinterpret_cast<DWORD64>(g_code)))
+        ws::log("native shop: unwind data for the thunks not registered (stack walks through them may stop there)");
+    return true;
+}
+
+bool createHooks() {
+    if (g_hooksTried) return g_car[0].created || g_car[1].created;
+    g_hooksTried = true;
+    const double t0 = msNow();
+    std::unordered_map<uint64_t, uint8_t*> want{{kPlayerPedId, nullptr}, {kDoesEntityExist, nullptr}, {g_cash.id, nullptr}};
+    scanNatives(want);
+    g_cash.fn = want[g_cash.id];
+    for (Carrier& c : g_car) c.fn = want[c.id];
+    ws::log("native shop: native scan %.0f ms: PLAYER_PED_ID %s game+0x%llX, DOES_ENTITY_EXIST %s game+0x%llX "
+            "(vi-native-db: 0x4504480 / 0x3C07510)", msNow() - t0, g_car[0].fn ? "at" : "NOT FOUND",
+            ull(g_car[0].fn ? uint64_t(g_car[0].fn) - g_base : 0), g_car[1].fn ? "at" : "NOT FOUND",
+            ull(g_car[1].fn ? uint64_t(g_car[1].fn) - g_base : 0));
+    const MH_STATUS st = MH_Initialize();
+    if (st != MH_OK) { ws::log("native shop: MinHook did not start (%s)", MH_StatusToString(st)); return false; }
+    g_mhInit = true;
+    if (!buildThunks()) { ws::log("native shop: no memory for the carrier thunks"); return false; }
+    for (int i = 0; i < 2; ++i) {
+        Carrier& c = g_car[i];
+        if (!c.fn) continue;
+
+        if (c.fn[0] == 0xE9 || c.fn[0] == 0xFF || c.fn[0] == 0xEB) { ws::log("native shop: %s already hooked by someone, skipped", c.name); continue; }
+        memcpy(c.original, c.fn, sizeof c.original);
+        void* tramp = nullptr;
+        const MH_STATUS s = MH_CreateHook(c.fn, g_code + kCode * i, &tramp);
+        if (s != MH_OK) { ws::log("native shop: %s not hooked (%s)", c.name, MH_StatusToString(s)); continue; }
+        memcpy(g_data + kData * i, &tramp, 8);
+        c.created = true;
+    }
+
+    if (uint8_t* f = g_cash.fn) {
+        void* tramp = nullptr;
+        if (f[0] == 0xE9 || f[0] == 0xFF || f[0] == 0xEB) {
+            ws::log("native shop: cash list guard off: its native is already hooked by someone");
+        } else {
+            memcpy(g_cash.original, f, sizeof g_cash.original);
+            const MH_STATUS s = MH_CreateHook(f, g_code + kCashCode, &tramp);
+            if (s == MH_OK) {
+                memcpy(g_data + kCashOrig, &tramp, 8);
+                g_cash.created = true;
+            } else {
+                ws::log("native shop: cash list guard off: not hooked (%s)", MH_StatusToString(s));
+            }
+        }
+    } else {
+        ws::log("native shop: cash list guard off: its native was not found");
+    }
+    return g_car[0].created || g_car[1].created;
+}
+
+int armHooks(bool on) {
+    bool queued[2] = {};
+    for (int i = 0; i < 2; ++i) {
+        Carrier& c = g_car[i];
+        if (!c.created || c.enabled == on) continue;
+        if (on && memcmp(c.fn, c.original, sizeof c.original) != 0) {
+            ws::log("native shop: %s was patched by someone since it was hooked: not armed", c.name);
+            continue;
+        }
+        queued[i] = (on ? MH_QueueEnableHook(c.fn) : MH_QueueDisableHook(c.fn)) == MH_OK;
+    }
+    bool cashQueued = false;
+    if (g_cash.created && g_cash.enabled != on) {
+        if (on) g_data[kCashFlag] = 0, memset(g_data + kCashSkipped, 0, 4);
+        if (on && memcmp(g_cash.fn, g_cash.original, sizeof g_cash.original) != 0)
+            ws::log("native shop: cash list guard off: its native was patched by someone since");
+        else
+            cashQueued = (on ? MH_QueueEnableHook(g_cash.fn) : MH_QueueDisableHook(g_cash.fn)) == MH_OK;
+    }
+    const MH_STATUS st = MH_ApplyQueued();
+    if (cashQueued && st == MH_OK) g_cash.enabled = on;
+    if (on) {
+        ws::log("native shop: cash list guard %s", g_cash.enabled ? "on" : "OFF");
+    } else if (g_data && g_data[kCashFlag]) {
+        uint32_t skipped = 0;
+        memcpy(&skipped, g_data + kCashSkipped, 4);
+        ws::log("native shop: this save holds its money as more than %u cash items: %u cash list requests answered empty "
+                "while the page was up", unsigned(cashthunk::kCashMax), skipped);
+    }
+    if (st != MH_OK) ws::log("native shop: hooks %s: %s", on ? "on" : "off", MH_StatusToString(st));
+    int n = 0;
+    for (int i = 0; i < 2; ++i) {
+        if (queued[i] && st == MH_OK) g_car[i].enabled = on;
+        n += g_car[i].enabled ? 1 : 0;
+    }
+    ws::log("native shop: carriers %s (PLAYER_PED_ID %s, DOES_ENTITY_EXIST %s)", on ? "armed" : "disarmed",
+            g_car[0].enabled ? "hooked" : "-", g_car[1].enabled ? "hooked" : "-");
+    return n;
+}
+
+uint64_t g_th = 0, g_sh = 0, g_sb = 0;
+uint64_t g_rW = 0, g_rC = 0, g_rB = 0, g_rList = 0, g_rRun = 0;
+uint64_t g_R = 0, g_W = 0;
+int32_t g_idx = -1;
+bool g_madeMale = true;
+int32_t g_stepFrame = -2;
+double g_stepAt = 0;
+int g_polls = 0, g_makeTries = 0;
+uint32_t g_ticks = 0, g_idleRun = 0;
+bool g_pageSeen = false, g_haveSeen = false, g_preloaded = false;
+int g_depthSeen = -1;
+bool g_depthOk = true;
+std::atomic<uint64_t> g_backDownAt{0};
+int g_holdSeen = -2;
+uint64_t g_lastC = 0;
+
+const char* const kKeepVar = "WARDROBESTUDIO_NATIVESHOP_CTL";
+bool g_adopted = false;
+void keep(int32_t idx, bool male) {
+    g_idx = idx;
+    g_madeMale = male;
+    g_adopted = false;
+    if (idx < 0) SetEnvironmentVariableA(kKeepVar, nullptr);
+    else SetEnvironmentVariableA(kKeepVar, ws::fmt("%d %d", idx, male ? 1 : 0).c_str());
+}
+void adopt() {
+    char b[40] = {};
+    const DWORD n = GetEnvironmentVariableA(kKeepVar, b, sizeof b);
+    int idx = -1, male = 1;
+    if (!n || n >= sizeof b || sscanf_s(b, "%d %d", &idx, &male) != 2 || idx < 0) return;
+    g_idx = idx;
+    g_madeMale = male != 0;
+    g_adopted = true;
+    ws::log("native shop: a controller from before the plugin reload is noted at list index %d (%s): checking it", idx,
+            male ? "Jason" : "Lucia");
+}
+
+void finish(int result, const char* fmt, ...) {
+    lagSummary();
+    char m[300];
+    va_list a;
+    va_start(a, fmt);
+    vsnprintf(m, sizeof m, fmt, a);
+    va_end(a);
+    g_result = result;
+    g_state = kFinished;
+    ws::log("native shop: END (%s): %s", result == kResOk ? "page was up" : result == kResCancelled ? "cancelled" : "no page", m);
+}
+
+struct List { uint64_t list = 0, arr = 0; int32_t count = 0; uint32_t esz = 0; };
+
+const char* readList(uint64_t holder, List& L) {
+    if (!isObj(holder, g_rRun)) return "the list holder's header is not type 0x47";
+    L.list = q64(holder + 8);
+    if (!isObj(L.list, g_rList)) return "holder +0x08 is not a List (type 0x187)";
+    L.arr = q64(L.list + 8);
+    L.count = static_cast<int32_t>(q32(L.list + 0x10));
+    L.esz = q32(L.arr + 0x10);
+    if (!L.arr || L.count < 0 || L.count > 65536 || L.esz < 8 || L.esz > 64 || (L.esz & 7)) return "list array / count / element size implausible";
+    return nullptr;
+}
+uint64_t slotOf(const List& L, int32_t i) { return q64(L.arr + 0x28 + uint64_t(L.esz) * uint32_t(i)); }
+
+uint64_t ctl(const char** why) {
+    List L;
+    if (g_idx < 0) { *why = "no controller made yet"; return 0; }
+    if (const char* e = readList(g_R, L)) { *why = e; return 0; }
+    if (g_idx >= L.count) { *why = "the list is shorter than our index"; return 0; }
+    const uint64_t c = slotOf(L, g_idx);
+    if (!isObj(c, g_rC)) { *why = "the list slot no longer holds a type 0x1C4B object"; return 0; }
+    return c;
+}
+
+bool call(uint64_t th, uint64_t prog, uint32_t off, const char* what, const uint64_t* args, uint32_t argc, uint64_t* ret,
+          uint32_t retc, bool quiet = false) {
+    FnRef fn{off, 0, prog};
+    uint64_t r[4] = {};
+    uint8_t before = 0xFF, after = 0xFF;
+    if (!quiet) {
+        std::string s;
+        for (uint32_t k = 0; k < argc; ++k) s += ws::fmt(" %llX", ull(args[k]));
+        ws::log("native shop: call %s = %08X+0x%X, %u cell(s) in, %u out:%s", what, q32(prog + 0x10), off, argc, retc, s.c_str());
+    }
+    const double t0 = msNow();
+    const DWORD x = scriptCall(th, &fn, argc, args, r, retc, &before, &after);
+    memcpy(ret, r, sizeof r);
+    if (!quiet || x)
+        ws::log("native shop: call %s: %s, ret %llX, thread state %u before / %u after (restored), %.2f ms", what,
+                x == 0 ? "returned" : x == kNoResult ? "DID NOT RETURN (VM suspect: every later call refused)"
+                        : x == kVmSuspect ? "refused (VM suspect)" : "FAULTED (VM suspect: every later call refused)",
+                ull(r[0]), before, after, msNow() - t0);
+    if (x && x != kNoResult && x != kVmSuspect) ws::log("native shop:   exception code %08lX", x);
+    return x == 0;
+}
+
+struct Snap { int32_t ret; uint32_t f20; int32_t f40; int32_t fsm; uint8_t set; };
+Snap snap(uint64_t c, int32_t ret) {
+    Snap s{};
+    s.ret = ret;
+    s.f20 = f32(c + 0x20);
+    s.f40 = static_cast<int32_t>(f32(c + 0x40));
+    const uint64_t fsm = f64(c + 0x18);
+    s.fsm = fsm ? f8(fsm + 0x28) : -1;
+    const uint32_t offs[6] = {0x68, 0x70, 0x78, 0x140, 0x148, 0x118};
+    for (int k = 0; k < 6; ++k)
+        if (f64(c + offs[k])) s.set |= uint8_t(1u << k);
+    return s;
+}
+bool differs(const Snap& a, const Snap& b) { return a.ret != b.ret || a.f20 != b.f20 || a.f40 != b.f40 || a.fsm != b.fsm || a.set != b.set; }
+void logSnap(const char* tag, uint32_t n, const Snap& s) {
+    ws::log("native shop: %s %u: ret %d | +0x20 %X | +0x40 %d | FSM state %d | UI app %s | tree %s | menu %s | purchase %s | "
+            "scene %s | request %s", tag, n, s.ret, s.f20, s.f40, s.fsm, (s.set & 1) ? "SET" : "-", (s.set & 2) ? "SET" : "-",
+            (s.set & 4) ? "SET" : "-", (s.set & 8) ? "SET" : "-", (s.set & 16) ? "SET" : "-", (s.set & 32) ? "set" : "0");
+}
+Snap g_seen{};
+
+const char* threadOk(uint64_t th) {
+    const uint64_t root = q64(th + 0x20);
+    if (q32(root + 0x10) != kHostRoot) return "not the story000 host thread";
+    const uint64_t sh = importOf(root, kShared);
+    if (!sh) return "the thread's root program does not import shared 08D17348";
+    uint64_t sb = importOf(root, kScriptbase);
+    if (!sb) sb = importOf(sh, kScriptbase);
+    if (!sb) return "scriptbase E435BF6C not found in the root's or shared's imports";
+    if (!importOf(root, kStoryProg) || !importOf(root, kStoryModes)) return "the root program does not import 17CA1D94 and 0E8E47D1";
+    if ((g_sh && g_sh != sh) || (g_sb && g_sb != sb)) {
+        ws::log("native shop: programs changed (shared %llX -> %llX, scriptbase %llX -> %llX): records looked up again, a new "
+                "controller will be made", ull(g_sh), ull(sh), ull(g_sb), ull(sb));
+        g_rW = 0;
+        g_idx = -1;
+        SetEnvironmentVariableA("WARDROBESTUDIO_NATIVESHOP_CTL", nullptr);
+    }
+    g_sh = sh;
+    g_sb = sb;
+    return nullptr;
+}
+
+const char* find(uint64_t th) {
+    if (const char* e = threadOk(th)) return e;
+    g_th = th;
+    if (!g_rW) {
+        g_rW = typeRecord(g_sh, kTW); g_rC = typeRecord(g_sh, kTC); g_rB = typeRecord(g_sh, kTB);
+        g_rList = typeRecord(g_sb, kTList); g_rRun = typeRecord(g_sb, kTRun);
+        if (!g_rW || !g_rC || !g_rB || !g_rList || !g_rRun) { g_rW = 0; return "a type record did not check out (see above)"; }
+        ws::log("native shop: type records confirmed by hash (W %llX, item shop %llX, barber %llX, List %llX, holder %llX)",
+                ull(g_rW), ull(g_rC), ull(g_rB), ull(g_rList), ull(g_rRun));
+    }
+    std::vector<uint64_t> holders;
+    int nW = 0, nC = 0, nB = 0;
+    const double t0 = msNow();
+    scanHeaps([&](uint64_t obj, uint64_t h) {
+        if (h == g_rRun) { if (holders.size() < 256 && std::find(holders.begin(), holders.end(), obj) == holders.end()) holders.push_back(obj); }
+        else if (h == g_rW) nW++;
+        else if (h == g_rC) nC++;
+        else if (h == g_rB) nB++;
+    });
+    struct Cand { uint64_t r; List L; int w, b; uint64_t wObj; };
+    std::vector<Cand> cands;
+    for (uint64_t r : holders) {
+        List L;
+        if (readList(r, L)) continue;
+        Cand c{r, L, 0, 0, 0};
+        std::vector<uint64_t> el(size_t(L.count) * (L.esz / 8));
+        if (L.count && !readPtr(L.arr + 0x28, el.data(), size_t(L.count) * L.esz)) continue;
+        for (int32_t i = 0; i < L.count; ++i) {
+            const uint64_t o = el[size_t(i) * (L.esz / 8)];
+            const uint64_t h = q64(o) & kHeaderMask;
+            if (h == g_rW) { c.w++; c.wObj = o; }
+            else if (h == g_rB) c.b++;
+        }
+        if (c.w) cands.push_back(c);
+    }
+    ws::log("native shop: heap scan %.0f ms: %zu list holder(s), %d wardrobe, %d item shop, %d barber object(s); %zu list(s) "
+            "hold a wardrobe controller", msNow() - t0, holders.size(), nW, nC, nB, cands.size());
+    if (cands.size() > 1) {
+        std::vector<Cand> keep;
+        for (auto& c : cands)
+            if (c.b) keep.push_back(c);
+        cands.swap(keep);
+    }
+    if (cands.size() != 1) return cands.empty() ? "no runner list holds a wardrobe controller" : "more than one runner list qualifies";
+    if (cands[0].w != 1) return "the runner list holds more than one wardrobe controller";
+    const uint64_t R = cands[0].r, W = cands[0].wObj;
+    for (uint32_t o : {0x98u, 0xA0u, 0xB0u, 0xB8u, 0xC8u, 0xD0u, 0x150u})
+        if (!hasType(q64(W + o))) return "a field of W the factory needs is null or not a script object";
+    ws::log("native shop: R %llX (list %llX, %d items), W %llX", ull(R), ull(cands[0].L.list), cands[0].L.count, ull(W));
+    g_R = R;
+    g_W = W;
+    return nullptr;
+}
+
+const char* make(uint64_t th, uint64_t gc0, bool male, bool* retry) {
+    *retry = false;
+    List L;
+    const char* e = readList(g_R, L);
+    bool wIn = false;
+    for (int32_t i = 0; !e && i < L.count && !wIn; ++i) wIn = slotOf(L, i) == g_W;
+    if (e || !wIn || !isObj(g_W, g_rW)) return "R / W changed since the find: nothing called";
+
+    if (q8(L.list + 0x10) == 0) return "the runner list count's low byte is 0 (stand-in for p0 unusable now): nothing called";
+    const uint64_t W = g_W;
+    const uint64_t a[13] = {g_R, q64(W + 0xA0), q64(W + 0xA8), q64(W + 0xB0), q64(W + 0xB8), 0, q64(W + 0xD0), q64(W + 0xC8),
+                            q64(W + 0x150), 0, 0, 0, q64(W + 0x98)};
+    const uint64_t gc1 = gcCount();
+    if (gc1 != gc0) ws::log("native shop: GC count %llu at the find, %llu before the factory", ull(gc0), ull(gc1));
+    uint64_t r[4];
+    if (!call(th, g_sh, kFnFactory, "FACTORY func_78AAA7", a, 13, r, 1)) return "factory call failed";
+    const uint64_t c = r[0], gc2 = gcCount();
+    ws::log("native shop: factory returned %llX %s; GC count %llu before, %llu after", ull(c), tname(c).c_str(), ull(gc1), ull(gc2));
+    if (!isObj(c, g_rC)) return "the factory result is not a type 0x1C4B object: NOT rooted";
+
+    if (gc2 != gc1) { *retry = true; return "a GC ran inside the factory call: NOT rooted (it will be collected)"; }
+    struct Want { uint32_t off; uint64_t v; const char* what; };
+    const Want want[] = {{0x98, a[1], "p1"}, {0xA0, a[2], "p2"}, {0xA8, a[12], "p12"}, {0xB0, a[3], "p3"}, {0xB8, a[4], "p4"},
+                         {0xC0, 0, "p11"}, {0xC8, a[6], "p6"}, {0xD0, a[8], "p8"}, {0xD8, a[9], "p9"}, {0x160, a[7], "p7"}, {0x60, 0, "listener"}};
+    std::string bad;
+    for (const Want& w : want)
+        if (q64(c + w.off) != w.v) bad += ws::fmt(" +0x%X(%s)", w.off, w.what);
+    if (!q64(c + 0x88)) bad += " +0x88(PLAYER_ID null)";
+    if (!q64(c + 0x10) || !q64(c + 0x18)) bad += " +0x10/+0x18 null";
+    if (q32(c + 0x20) != 0) bad += " +0x20 not 0";
+    if (static_cast<int32_t>(q32(c + 0x40)) != -1) bad += " +0x40 not -1";
+    if (!bad.empty()) { ws::log("native shop: new controller fields differ from the plan:%s", bad.c_str()); return "made, but fields differ from the plan: NOT rooted"; }
+    if (gcCount() != gc2) { *retry = true; return "a GC ran after the factory returned: NOT rooted"; }
+    if ((e = readList(g_R, L)) != nullptr) return "R's list not readable before the Add: NOT rooted";
+    const int32_t n0 = L.count;
+    const uint64_t add[2] = {L.list, c};
+    if (!call(th, g_sb, kFnListAdd, "ROOT List.Add func_022111", add, 2, r, 1)) return "List.Add call failed";
+    const int32_t idx = static_cast<int32_t>(r[0]);
+    const uint64_t gc3 = gcCount();
+    List L2;
+    e = readList(g_R, L2);
+    const uint64_t slot = (!e && idx >= 0 && idx < L2.count) ? slotOf(L2, idx) : 0;
+    ws::log("native shop: List.Add returned index %d; count %d -> %d; slot %llX %s", idx, n0, e ? -1 : L2.count, ull(slot),
+            slot == c ? "== the new controller" : tname(slot).c_str());
+    if (e || idx < 0 || L2.count != n0 + 1 || !isObj(slot, g_rC) || (slot != c && gc3 == gc2))
+        return "List.Add did not leave our controller at the returned index";
+    keep(idx, male);
+    return nullptr;
+}
+
+void release(uint64_t th, uint64_t c) {
+    const uint64_t a[1] = {c};
+    uint64_t r[4];
+    call(th, g_sh, kFnRelease, "release func_16C11B", a, 1, r, 0);
+    g_preloaded = false;
+}
+
+constexpr uint32_t kFnCamPush = 0x3A9A7F;
+constexpr float kPitchMin = -0.30f, kPitchMaxTop = 0.30f, kFloorGap = 0.20f;
+constexpr uint32_t kInputLookLr = 0xA987235Fu;
+std::atomic<int> g_camMode{1};
+std::atomic<float> g_rendZ{0.f}, g_rendPitch{0.f}, g_rendHead{0.f};
+std::atomic<bool> g_rendOk{false};
+std::atomic<uint64_t> g_probeScene{0};
+float g_camOrigLim[2] = {};
+bool g_camHaveOrig = false, g_camOff = false;
+uint64_t g_camPushAt = 0, g_camLogAt = 0;
+float g_camPushed[2] = {9.f, 9.f}, g_camWant = kPitchMaxTop, g_camDistWas = 0.f;
+int g_camLastMode = -1;
+
+float g_camIdleDist = 0.f, g_camDistNow = 0.f;
+uint32_t g_camZfWas = 0;
+
+constexpr uint64_t kStillMs = 300;
+uint64_t g_camMovedAt = 0;
+float g_camPitchWas = 0.f, g_camHeadWas = 0.f, g_camDistWas2 = 0.f;
+uint64_t g_camZoomAt = 0, g_camOverAt = 0;
+bool g_camZoomWas = false;
+bool writeBytes(uint64_t p, const void* in, size_t n) {
+    if (p < 0x10000 || p > 0x7FFFFFFFFFFFull) return false;
+    __try { memcpy(reinterpret_cast<void*>(p), in, n); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+float distAfter(uint64_t cam) { float d = 0.f; fastRead(cam + 0xD0, &d, 4); return d; }
+bool camStep(uint64_t th, uint64_t c) {
+    if (g_camOff) return true;
+    const uint64_t scene = f64(c + 0x148), cam = scene ? f64(scene + 0x248) : 0, shot = scene ? f64(scene + 0x78) : 0;
+    g_probeScene = scene;
+    if (!cam || !shot || f64(scene + 0x68) != cam) {
+        if (g_camLastMode != -2) ws::log("native shop: camera: not reachable (scene %llX, cam %llX, shot %llX)", ull(scene), ull(cam), ull(shot));
+        g_camLastMode = -2;
+        return true;
+    }
+    float lim[2] = {}, blk[2] = {}, dist = 0.f;
+    fastRead(shot + 0x38, lim, 8);
+    fastRead(cam + 0xB8, blk, 8);
+    fastRead(cam + 0xD0, &dist, 4);
+    if (!g_camHaveOrig) {
+        if (!(lim[0] < 0.f && lim[0] > -3.2f && lim[1] > 0.f && lim[1] < 3.2f)) {
+            ws::log("native shop: camera: the shot's pitchLimits read %.3f %.3f: not what was expected, camera limits off", lim[0], lim[1]);
+            g_camOff = true;
+            return true;
+        }
+        g_camOrigLim[0] = lim[0], g_camOrigLim[1] = lim[1];
+        g_camHaveOrig = true;
+        g_camIdleDist = dist;
+        ws::log("native shop: camera: the game's shot pitchLimits %.3f %.3f, orbit distance %.3f (shot %llX, cam %llX)", lim[0], lim[1], dist, ull(shot), ull(cam));
+    }
+    const int mode = g_camMode.load();
+    const float floorZ = g_pos[2] - kFloorBelowCentre;
+    const float z = g_rendZ.load(), pitch = g_rendPitch.load();
+
+    float pivotH = -1.f;
+    if (g_rendOk.load() && dist > 0.5f && dist < 6.f) {
+        pivotH = z + dist * std::sin(pitch) - floorZ;
+        const float sn = std::clamp((pivotH - kFloorGap) / dist, -0.25f, 0.30f);
+        const float want = std::clamp(std::asin(sn), -0.20f, kPitchMaxTop);
+
+        if (std::fabs(dist - g_camDistWas) < 0.002f && dist > g_camIdleDist - 0.03f && !(f32(cam + 0x40) & (32 | 64 | 128)))
+            g_camWant += std::clamp(want - g_camWant, -0.02f, 0.02f);
+    }
+    g_camDistWas = dist;
+    float wantLim[2] = {g_camOrigLim[0], g_camOrigLim[1]};
+    if (mode == 1) wantLim[0] = kPitchMin, wantLim[1] = std::max(g_camWant, kPitchMin + 0.10f);
+
+    const uint32_t zf = f32(cam + 0x40);
+    if (mode == 1 && (zf & 64) && !(g_camZfWas & 64)) {
+        const uint64_t slot = f64(cam + 0x158);
+        float sv[7] = {};
+        if (slot) fastRead(slot + 0x08, sv, sizeof sv);
+        const float sz = sv[2], sp = sv[4], sd = sv[6];
+        const bool safe = !(zf & (32 | 128)) && slot && f64(cam + 0x180) == slot && f8(cam + 0x10) == 1;
+        const bool sane = sd > 0.5f && sd < 6.f && sz > -1.f && sz < 3.f && sp > -1.5f && sp < 1.5f;
+        if (safe && sane) {
+            float zl[2];
+            zl[1] = std::clamp(std::asin(std::clamp((sz - kFloorGap) / sd, -0.9f, 0.9f)), -0.60f, kPitchMaxTop);
+            zl[1] = std::max(zl[1], sp + 0.05f);
+            zl[0] = std::min(kPitchMin, std::min(sp, zl[1]) - 0.15f);
+
+            const bool fits = g_camPushed[1] <= zl[1] + 0.03f && g_camPushed[1] >= sp + 0.05f && g_camPushed[0] <= sp - 0.03f;
+            ws::log("native shop: camera: ZOOM START (flags %X): target pivot %.2f m above the floor, pitch %.3f, distance %.2f -> %s pitchLimits %.3f %.3f (in force %.3f %.3f)",
+                    zf, sz, sp, sd, fits ? "no push needed, wanted" : "push", zl[0], zl[1], g_camPushed[0], g_camPushed[1]);
+            if (!fits) {
+                writeBytes(shot + 0x38, zl, 8);
+                const uint64_t a[2] = {cam, shot};
+                uint64_t r[4];
+                if (!call(th, g_sh, kFnCamPush, "camera push func_3A9A7F (zoom start)", a, 2, r, 0, true)) return false;
+                g_camPushed[0] = zl[0], g_camPushed[1] = zl[1];
+                g_camPushAt = GetTickCount64();
+            }
+        } else {
+            ws::log("native shop: camera: ZOOM START not pushed (flags %X, slot %llX, [cam+0x180] %llX, target z %.2f pitch %.3f distance %.2f): the idle limit stays",
+                    zf, ull(slot), ull(f64(cam + 0x180)), sz, sp, sd);
+        }
+    }
+    g_camZfWas = zf;
+
+    const uint64_t t = GetTickCount64();
+    const bool zoom = (zf & (32 | 64 | 128)) != 0 || dist < g_camIdleDist - 0.03f || std::fabs(dist - g_camDistNow) > 0.002f;
+    g_camDistWas2 = g_camDistNow;
+    g_camDistNow = dist;
+    if (zoom) g_camZoomAt = t;
+    if (zoom != g_camZoomWas) {
+        ws::log("native shop: camera: zoom %s (distance %.2f, idle %.2f, pivot %.2f m above the floor, limit wanted %.3f)",
+                zoom ? "ON: no pushes now" : "off", dist, g_camIdleDist, pivotH, wantLim[1]);
+        g_camZoomWas = zoom;
+    }
+
+    if ((zf & 64) && !(zf & (32 | 128)) && dist < g_camIdleDist - 0.3f && std::fabs(dist - g_camDistWas2) < 0.002f && mode == 1 &&
+        g_rendOk.load() && (pitch > g_camPushed[1] + 0.03f || z < floorZ + 0.10f) && t - g_camOverAt >= 1000) {
+        ws::log("native shop: camera: IN ZOOM the pitch %.3f is over the pushed limit %.3f or the camera is at the floor (camera z %.2f, floor %.2f, distance %.2f)",
+                pitch, g_camPushed[1], z, floorZ, dist);
+        g_camOverAt = t;
+    }
+    const float head = g_rendHead.load();
+    if (std::fabs(pitch - g_camPitchWas) > 0.002f || std::fabs(head - g_camHeadWas) > 0.002f) g_camMovedAt = t;
+    g_camPitchWas = pitch, g_camHeadWas = head;
+    const bool first = g_camPushed[0] > 5.f;
+
+    if (mode == 1 && !first && g_rendOk.load() && pitch < wantLim[0] + 0.02f) wantLim[0] = std::max(pitch - 0.02f, -1.3f);
+    const bool off = !zoom && t - g_camZoomAt >= 400 && (first || t - g_camMovedAt >= kStillMs) &&
+                     (std::fabs(g_camPushed[0] - wantLim[0]) > 0.03f || std::fabs(g_camPushed[1] - wantLim[1]) > 0.03f);
+    if (off && f8(cam + 0x10) == 1 && t - g_camPushAt >= 1200) {
+        writeBytes(shot + 0x38, wantLim, 8);
+        ws::log("native shop: camera mode %d: push pitchLimits %.3f %.3f (shot had %.3f %.3f; pivot %.2f m above the floor, distance %.2f, camera z %.2f pitch %.3f)",
+                mode, wantLim[0], wantLim[1], lim[0], lim[1], pivotH, dist, z, pitch);
+        const uint64_t a[2] = {cam, shot};
+        uint64_t r[4];
+        if (!call(th, g_sh, kFnCamPush, "camera push func_3A9A7F", a, 2, r, 0, g_camPushed[0] < 5.f)) return false;
+        g_camPushed[0] = wantLim[0], g_camPushed[1] = wantLim[1];
+        g_camPushAt = t;
+    }
+    if (mode != g_camLastMode || t - g_camLogAt >= 1000) {
+        ws::log("native shop: camera mode %d: camera z %.2f (floor %.2f) pitch %.3f | distance %.2f pivot %.2f above floor | want max %.3f | shot %.3f %.3f | block %.3f %.3f | rig bits %X",
+                mode, z, floorZ, pitch, dist, pivotH, g_camWant, lim[0], lim[1], blk[0], blk[1], f32(f64(f64(cam + 0x8) + 0x8) + 0xE8));
+        g_camLastMode = mode;
+        g_camLogAt = t;
+    }
+    return true;
+}
+void camFiber() {
+    static bool pgWas = false;
+    const bool pg = (GetAsyncKeyState(VK_PRIOR) & 0x8000) != 0;
+    if (pg && !pgWas) {
+        const int m = g_camMode.load() ? 0 : 1;
+        g_camMode = m;
+        ui::toast(m ? "Camera limits on" : "Camera limits off (the game's own)");
+        ws::log("native shop: camera: Page Up -> mode %d", m);
+    }
+    pgWas = pg;
+    const Vector3 rot = vh::invoke<Vector3>(0x7A22D9359FD97A42ull, 2);
+    const Vector3 pos = vh::invoke<Vector3>(0x13D4BE90ACAD1FDAull);
+    g_rendZ = pos.z;
+    g_rendPitch = rot.x;
+    g_rendHead = rot.z;
+    g_rendOk = true;
+}
+
+std::atomic<bool> g_keyA{false}, g_keyD{false};
+void askTurnKeyBlock() {
+    if (!cfg::turnKeysBlock) return;
+    blockGameKey('A');
+    blockGameKey('D');
+}
+
+struct NavAction { uint32_t hash; const char* name; };
+constexpr NavAction kNavActions[] = {
+    {0xCBBCB0CBu, "SHOP_MENU_LEFT"},       {0x69723D06u, "SHOP_MENU_RIGHT"},
+    {0x31DD5833u, "SHOP_MENU_STICK_LEFT"}, {0x3F8D1351u, "SHOP_MENU_STICK_RIGHT"},
+    {0x06C089D4u, "GAME_MENU_STICK_LEFT"}, {0x5BDBE841u, "GAME_MENU_STICK_RIGHT"},
+    {0xAD7FCC5Bu, "GAME_MENU_LEFT"},       {0x65F9EC5Bu, "GAME_MENU_RIGHT"},
+    {0xF431D57Au, "GAME_MENU_LEFT_AXIS_X"}, {0x4D8FB4C1u, "MOVE_LR"},
+    {0x4685AA33u, "GAME_MENU_RIGHT_AXIS_X"},
+};
+constexpr int kNavCount = int(sizeof kNavActions / sizeof kNavActions[0]);
+
+constexpr uint32_t kGuardActions[] = {0x31DD5833u, 0x3F8D1351u, 0x06C089D4u, 0x5BDBE841u, 0xF431D57Au};
+
+void turnFiber() {
+    static int turnWas = 0;
+
+    const int turn = (g_keyD.load() ? 1 : 0) - (g_keyA.load() ? 1 : 0);
+    static uint64_t turnSince = 0;
+    static int frames = 0, seen0 = 0, seen2 = 0, frameWas = 0;
+    static double msWas = 0;
+    static std::string pat;
+    static float navMax[kNavCount] = {};
+    static int guard = 0;
+    static uint64_t focusWas = 0;
+    static int focusMoves = 0, focusFrames = 0;
+    const uint64_t tNow = GetTickCount64();
+    const int frameNow = turn ? vh::invoke<int>(kGetFrameCount) : 0;
+    const uint64_t scene = g_probeScene.load();
+    const uint64_t focus = scene ? f64(scene + 0x250) : 0;
+    if (turn != turnWas) {
+        if (turnWas) {
+            ws::log("native shop: camera: A / D turn %d released after %llu ms: %d frames fed, read back on the next frame as set: pad 0 %d, pad 2 %d",
+                    turnWas, ull(tNow - turnSince), frames, seen0, seen2);
+            std::string nav;
+            for (int i = 0; i < kNavCount; i++)
+                if (navMax[i] > 0.05f) nav += ws::fmt(" %s %.2f", kNavActions[i].name, navMax[i]);
+            ws::log("native shop: A / D %s from the game, grid guard %s; the game saw while held (before the guard):%s; "
+                    "focused item [scene+0x250] changed %d time(s) in %d frame(s)%s",
+                    cfg::turnKeysBlock ? "kept" : "NOT kept (turn_keys_block = 0)", cfg::turnKeysGuard ? "on" : "off",
+                    nav.empty() ? " none" : nav.c_str(), focusMoves, focusFrames, scene ? "" : " (no scene: not read)");
+        }
+        focusWas = focus;
+        focusMoves = focusFrames = 0;
+
+        if (turnWas && frames >= 30) ws::log("native shop: camera: A / D pattern: %s", pat.c_str());
+        pat.clear();
+        turnSince = tNow;
+        frames = seen0 = seen2 = 0;
+        for (float& m : navMax) m = 0.f;
+    }
+    if (turn || guard > 0) {
+        if (focus != focusWas) ++focusMoves;
+        focusWas = focus;
+        ++focusFrames;
+    }
+    if (turn) {
+        for (int i = 0; i < kNavCount; i++)
+            for (int pad : {0, 2})
+                navMax[i] = std::max(navMax[i], std::fabs(vh::invoke<float>(0xACD84A9C13C36472ull, pad, kNavActions[i].hash)));
+        guard = 1;
+    }
+    if (guard > 0) {
+        if (cfg::turnKeysGuard)
+            for (uint32_t a : kGuardActions)
+                for (int pad : {0, 2}) PAD::DISABLE_CONTROL_ACTION(pad, a, FALSE);
+        if (!turn) --guard;
+    }
+    if (turn) {
+        const float val = float(turn) * (tNow - turnSince >= 1000 ? 1.0f : 0.6f);
+        if (frames) {
+            const bool s0 = std::fabs(vh::invoke<float>(0xACD84A9C13C36472ull, 0, kInputLookLr)) > 0.3f;
+            if (s0) ++seen0;
+            if (pat.size() < 700) {
+                const int d = frameNow - frameWas;
+                if (d != 1) pat += ws::fmt("(%d)", d);
+                if (msNow() - msWas > 30.0) pat += '~';
+                pat += s0 ? '1' : '0';
+            }
+            if (std::fabs(vh::invoke<float>(0xACD84A9C13C36472ull, 2, kInputLookLr)) > 0.3f) ++seen2;
+        }
+        vh::invoke<int>(0x045C4FA1175DA798ull, 0, kInputLookLr, val);
+        vh::invoke<int>(0x045C4FA1175DA798ull, 2, kInputLookLr, val);
+        ++frames;
+        frameWas = frameNow;
+        msWas = msNow();
+    }
+    turnWas = turn;
+}
+
+void step(uint64_t th) {
+    int st = g_state.load();
+    bool male;
+    float pos[3], head;
+    bool posOk;
+    {
+        std::lock_guard<std::mutex> l(g_posLock);
+        male = g_male;
+        memcpy(pos, g_pos, sizeof pos);
+        head = g_head;
+        posOk = g_posOk;
+    }
+    if (g_vmSuspect) return finish(kResFailBeforePage, "an earlier script call failed: refused until the plugin is reloaded");
+    if (st == kTick) {
+        if (g_cancel.exchange(false)) ws::log("native shop: stop asked while the page is up: it ends when you back out of it");
+    } else if (g_cancel.load()) {
+        const char* why = nullptr;
+        const uint64_t c = g_preloaded ? ctl(&why) : 0;
+        if (c) release(th, c);
+        return finish(kResCancelled, "stopped before the page was up%s", c ? " (preload released)" : "");
+    } else if (st <= kPreload && GetTickCount64() - g_openAt > kStartTimeoutMs) {
+        return finish(kResFailBeforePage, "not started within 15 s of the request (game paused?)");
+    }
+    if (st == kArmed) {
+        int expect = kArmed;
+        if (!g_state.compare_exchange_strong(expect, kFind)) return;
+        st = kFind;
+    }
+    switch (st) {
+    case kFind: {
+        const uint64_t gc0 = gcCount();
+        if (const char* e = find(th)) return finish(kResFailBeforePage, "find: %s", e);
+        if (g_idx < 0) adopt();
+        if (g_idx >= 0) {
+            const char* why = nullptr;
+            uint64_t c = ctl(&why);
+            if (c && g_adopted) {
+                const Snap s = snap(c, 0);
+                if (s.f40 != -1 || (s.fsm != 0 && s.fsm != 255) || (s.set & (1 | 32))) {
+                    logSnap("the controller from before the reload is not idle", 0, s);
+                    why = "it is not idle";
+                    c = 0;
+                }
+            }
+            if (c && q64(c + 0x98) == q64(g_W + 0xA0) && q64(c + 0x60) == 0 && male == g_madeMale) {
+                ws::log("native shop: reusing our controller at list index %d (%llX)%s", g_idx, ull(c),
+                        g_adopted ? " (taken over from before the plugin reload)" : "");
+                g_adopted = false;
+                g_state = kPreload;
+                return;
+            }
+            ws::log("native shop: our controller at index %d is not usable (%s): making a new one%s", g_idx,
+                    why ? why : male != g_madeMale ? "the character changed" : "the slot holds another 0x1C4B object",
+                    c ? " (the old one stays in the list)" : "");
+            keep(-1, true);
+        }
+        bool retry = false;
+        if (const char* e = make(th, gc0, male, &retry)) {
+            if (retry && ++g_makeTries < kMakeTries) {
+                ws::log("native shop: make: %s; trying again next frame (%d of %d)", e, g_makeTries + 1, kMakeTries);
+                g_state = kFind;
+                return;
+            }
+            return finish(kResFailBeforePage, "make: %s", e);
+        }
+        ws::log("native shop: made + rooted at index %d (%s)", g_idx, male ? "Jason" : "Lucia");
+        g_state = kPreload;
+        return;
+    }
+    case kPreload: {
+        const char* why = nullptr;
+        const uint64_t c = ctl(&why);
+        if (!c) return finish(kResFailBeforePage, "controller not found (%s)", why);
+        g_lastC = c;
+        const Snap s = snap(c, 0);
+        logSnap("before the open", 0, s);
+        if (s.f40 != -1 || (s.fsm != 0 && s.fsm != 255) || (s.set & (1 | 32))) {
+            keep(-1, true);
+            return finish(kResFailBeforePage, "our controller is not idle (see the line above): nothing called");
+        }
+        const uint64_t a[1] = {c};
+        uint64_t r[4];
+        if (!call(th, g_sh, kFnPreload, "preload func_65F0D0", a, 1, r, 1)) return finish(kResFailBeforePage, "preload call failed");
+        g_preloaded = true;
+        g_polls = 0;
+        g_state = kPoll;
+        return;
+    }
+    case kPoll: {
+        const char* why = nullptr;
+        const uint64_t c = ctl(&why);
+        if (!c) return finish(kResFailBeforePage, "controller lost while waiting for the preload (%s)", why);
+        const uint64_t a[1] = {c};
+        uint64_t r[4];
+        ++g_polls;
+        if (!call(th, g_sh, kFnLoaded, "loaded? func_16C142", a, 1, r, 1, g_polls > 1)) return finish(kResFailBeforePage, "loaded? call failed");
+        if ((r[0] & 0xFF) == 1) {
+            ws::log("native shop: preload ready after %d frame(s)", g_polls);
+            g_state = kOpen;
+        } else if (g_polls >= kPollFrames) {
+            release(th, c);
+            finish(kResFailBeforePage, "preload not ready after %d frames: open NOT called, preload released", kPollFrames);
+        }
+        return;
+    }
+    case kOpen: {
+        const char* why = nullptr;
+        const uint64_t c = ctl(&why);
+        if (!c) return finish(kResFailBeforePage, "controller lost before the open (%s)", why);
+        if (male != g_madeMale || !posOk || (pos[0] == 0.f && pos[1] == 0.f && pos[2] == 0.f)) {
+            release(th, c);
+            return finish(kResFailBeforePage, "%s: open NOT called, preload released",
+                          male != g_madeMale ? "the character changed" : "no player position");
+        }
+        uint32_t lr[8] = {male ? kStoreMale : kStoreFemale, kNode, kHeader, kTypeMale, kTypeFemale, 0, 0, kArea};
+        uint32_t ls[12] = {};
+        const float z = pos[2] - kFloorBelowCentre;
+        memcpy(&ls[0], &pos[0], 4);
+        memcpy(&ls[1], &pos[1], 4);
+        memcpy(&ls[2], &z, 4);
+        memcpy(&ls[4], &head, 4);
+        ls[5] = kSceneFlags;
+        ls[6] = male ? ws::kJason : ws::kLucia;
+        uint64_t a[11];
+        a[0] = c;
+        memcpy(a + 1, lr, 32);
+        memcpy(a + 5, ls, 48);
+        ws::log("native shop: open at %.3f %.3f %.3f (floor; ped centre z %.3f), heading %.4f, %s", double(pos[0]), double(pos[1]),
+                double(z), double(pos[2]), double(head), male ? "Jason" : "Lucia");
+        uint64_t r[4];
+        if (!call(th, g_sh, kFnOpen, "OPEN func_16C08E", a, 11, r, 1)) return finish(kResFailBeforePage, "open call failed");
+        const Snap s = snap(c, 0);
+        logSnap("after the open", 0, s);
+        if ((s.f20 & 1) || s.f40 == -2) ws::log("native shop: open started the controller: ticking from the next frame");
+        else ws::log("native shop: the open did NOT start the controller (pause menu or map still open?): ticking it to idle, then release");
+        g_ticks = g_idleRun = 0;
+        g_holdSeen = -2;
+        g_camHaveOrig = g_camOff = false;
+        g_camLastMode = -1;
+        g_camMode = 1;
+        g_camPushed[0] = g_camPushed[1] = 9.f;
+        g_camWant = kPitchMaxTop;
+        g_camZoomWas = false;
+        g_camZfWas = 0;
+        g_camZoomAt = g_camOverAt = 0;
+        g_rendOk = false;
+        g_depthSeen = -1;
+        g_depthOk = true;
+        g_pageSeen = g_haveSeen = false;
+        g_state = kTick;
+        return;
+    }
+    case kTick: {
+        const char* why = nullptr;
+        const uint64_t c = ctl(&why);
+        if (!c) return finish(g_pageSeen ? kResOk : kResFailBeforePage, "controller lost from the list slot (%s): ticking stopped", why);
+        if (c != g_lastC) {
+            ws::log("native shop: controller moved %llX -> %llX (the list slot followed)", ull(g_lastC), ull(c));
+            g_lastC = c;
+        }
+        const uint64_t a[1] = {c};
+        uint64_t r[4];
+        const double tickT0 = msNow();
+        if (!call(th, g_sh, kFnTick, "tick func_05B0F7", a, 1, r, 1, g_ticks > 0))
+            return finish(g_pageSeen ? kResOk : kResFailBeforePage, "tick call failed: ticking stopped");
+        lagProbe(c, msNow() - tickT0);
+        g_ticks++;
+        const Snap s = snap(c, static_cast<int32_t>(r[0]));
+        if (!g_haveSeen || differs(s, g_seen)) {
+            logSnap("tick", g_ticks, s);
+            g_seen = s;
+            g_haveSeen = true;
+        }
+        if (!g_pageSeen && ((s.fsm >= 2 && s.fsm != 255) || (s.set & 1))) {
+            g_pageSeen = true;
+            g_upFlag = true;
+            ws::log("native shop: PAGE UP at tick %u", g_ticks);
+        }
+        if (g_pageSeen && s.ret == -2 && s.fsm == 3) {
+            const char* w2 = nullptr;
+            const uint64_t c2 = ctl(&w2);
+            const uint64_t model = c2 ? f64(c2 + 0x70) : 0, menu = c2 ? f64(c2 + 0x78) : 0;
+            const uint64_t page = menu ? f64(menu + 0x48) : 0;
+            const uint64_t ds = page ? f64(page + 0xC8) : 0;
+            const uint64_t hist = model ? f64(model + 0x28) : 0;
+            const int depth = hist ? int(f32(hist + 0x10)) : -1;
+            const uint64_t downAt = g_backDownAt.load();
+            const uint64_t heldMs = downAt ? GetTickCount64() - downAt : 0;
+            const uint64_t kOne = 0x200000001ull;
+            int now = -1;
+            uint64_t hr[4];
+            if (ds && model && f64(page + 0xB8) == model) {
+                const bool quiet = g_holdSeen != -2;
+
+                if (depth != g_depthSeen || !g_depthOk || depth <= 0) {
+                    const uint64_t h[4] = {ds, model, kOne, kOne};
+                    if (!call(th, g_sh, kFnBackMode, "hold-to-close func_68D984", h, 4, hr, 0, quiet))
+                        return finish(kResOk, "hold-to-close call failed: ticking stopped");
+                    const bool lower = (f8(ds + 0x31) & 1) != 0;
+                    if (lower != (depth > 0) && g_depthOk) {
+                        g_depthOk = false;
+                        ws::log("native shop: hold to close: depth %d disagrees with the game's helper (single Back %s): depth not used, "
+                                "hold Exit at the top level only", depth, lower ? "ON" : "off");
+                    }
+                }
+                if (g_depthOk && depth > 0) {
+                    const uint64_t e[2] = {ds, kOne};
+                    if (!call(th, g_sh, kFnShowExit, "show hold Exit func_29A99B", e, 2, hr, 0, quiet))
+                        return finish(kResOk, "show-exit call failed: ticking stopped");
+                }
+                now = int(f8(ds + 0x31) & 1) | int(f8(ds + 0x38) & 1) << 1;
+
+                if (g_depthOk && g_depthSeen > 0 && depth >= 0 && depth < g_depthSeen) {
+                    ws::log("native shop: level %d -> %d with back held %llu ms", g_depthSeen, depth, ull(heldMs));
+                    if (heldMs >= kHoldCloseMs) {
+                        const uint64_t x[2] = {page, kOne};
+                        ws::log("native shop: hold completed below the top level: closing the page (store page func_6D3673)");
+                        if (!call(th, g_sh, kFnPageClose, "page close func_6D3673", x, 2, hr, 0))
+                            return finish(kResOk, "page close call failed: ticking stopped");
+                    }
+                }
+                g_depthSeen = depth;
+            }
+            if (now != g_holdSeen) {
+                if (now < 0) ws::log("native shop: hold to close: page / data source not reachable (menu %llX page %llX ds %llX)", ull(menu), ull(page), ull(ds));
+                else ws::log("native shop: hold to close at tick %u: level %d, single Back %s, hold Exit %s (ds %llX)", g_ticks, depth, (now & 1) ? "ON" : "off", (now & 2) ? "ON" : "off", ull(ds));
+                g_holdSeen = now;
+            }
+        }
+        if (g_pageSeen && s.ret == -2 && s.fsm == 3) {
+            const char* w3 = nullptr;
+            if (const uint64_t c3 = ctl(&w3))
+                if (!camStep(th, c3)) return finish(kResOk, "camera push call failed: ticking stopped");
+        }
+        g_idleRun = (s.ret == -1 && s.fsm == 0) ? g_idleRun + 1 : 0;
+        if (g_pageSeen && g_idleRun == 1) ui::blackNow();
+        if (g_pageSeen && g_idleRun > 0) g_closingFlag = true;
+        if (g_idleRun < uint32_t(kIdleFrames)) return;
+        release(th, c);
+        return finish(g_pageSeen ? kResOk : kResFailBeforePage, "page %s, idle %d frames, released after %u ticks",
+                      g_pageSeen ? "closed" : "NEVER seen", kIdleFrames, g_ticks);
+    }
+    default: return;
+    }
+}
+
+void stepGuarded(uint64_t th) {
+    __try {
+        step(th);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_result = g_pageSeen ? kResOk : kResFailBeforePage;
+        g_state = kFinished;
+        ws::log("native shop: FAULT %08lX inside the step: stopped (carriers are disarmed next frame)", GetExceptionCode());
+    }
+}
+
+uint64_t gate() {
+    const int32_t fr = g_frame.load(std::memory_order_relaxed);
+    const double t = msNow();
+    if (fr == g_stepFrame && t - g_stepAt < 100) return 0;
+    const uint64_t th = curThread();
+    if (!th) return 0;
+    uint64_t root = 0;
+    uint32_t name = 0;
+    if (!fastRead(th + 0x20, &root, 8) || !fastRead(root + 0x10, &name, 4) || name != kHostRoot) return 0;
+    const int st = g_state.load();
+    if (st != kArmed && st != kFind && th != g_th) return 0;
+    g_stepFrame = fr;
+    g_stepAt = t;
+    return th;
+}
+uint64_t gateGuarded() {
+    __try { return gate(); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+
+HMODULE carrierBody(void*) {
+    const int st = g_state.load(std::memory_order_relaxed);
+    if (st == kIdle || st == kFinished) return nullptr;
+    const void* f = GetCurrentFiber();
+    if (f == g_fiber[0] || f == g_fiber[1]) return nullptr;
+    bool expected = false;
+    if (!g_inStep.compare_exchange_strong(expected, true)) return nullptr;
+    HMODULE held = nullptr;
+    if (const uint64_t th = gateGuarded()) {
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&carrierBody), &held);
+        stepGuarded(th);
+    }
+    g_inStep = false;
+    return held;
+}
+
+void readPlayer() {
+    const Ped p = ws::me();
+    if (!ws::exists(p)) return;
+    const Vector3 c = ENTITY::GET_ENTITY_COORDS(p, FALSE);
+    const float h = ENTITY::GET_ENTITY_HEADING(p);
+    const std::string w = ws::who(p);
+    std::lock_guard<std::mutex> l(g_posLock);
+    g_pos[0] = c.x;
+    g_pos[1] = c.y;
+    g_pos[2] = c.z;
+    g_head = h;
+    if (w != "Other") g_male = w == "Jason";
+    g_posOk = true;
+}
+}
+
+void noteFiber() {
+    void* f = GetCurrentFiber();
+    if (!g_fiber[0]) g_fiber[0] = f;
+    else if (!g_fiber[1] && f != g_fiber[0]) g_fiber[1] = f;
+}
+
+bool busy() { return g_state.load() != kIdle; }
+
+bool open() {
+    auto no = [](const char* why) {
+        ws::log("native shop: open refused: %s", why);
+        return false;
+    };
+    if (busy()) return no("already running");
+    if (g_vmSuspect) return no("an earlier script call failed (reload the plugin with Insert)");
+    if (!g_base) {
+        g_base = reinterpret_cast<uint64_t>(getGameBase());
+        if (!g_base) return no("no game image");
+    }
+    auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(g_base + reinterpret_cast<IMAGE_DOS_HEADER*>(g_base)->e_lfanew);
+    if (getGameVersion() != ws::kGameBuild || nt->OptionalHeader.SizeOfImage != kImageSize) return no("not game build 1.0.2.1");
+    const Ped p = ws::me();
+    if (!ws::exists(p) || ENTITY::IS_ENTITY_DEAD(p)) return no("no live player ped");
+    const std::string w = ws::who(p);
+    if (w == "Other") return no("the player is not Jason or Lucia");
+    if (PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE)) return no("the player is in a vehicle");
+    if (!createHooks()) return no("no carrier native could be hooked (see above)");
+    g_frame = vh::invoke<int>(kGetFrameCount);
+    readPlayer();
+    g_cancel = false;
+    g_upFlag = false;
+    g_closingFlag = false;
+    g_preloaded = false;
+    g_makeTries = 0;
+    g_stepFrame = -2;
+    g_stepAt = 0;
+    g_openAt = GetTickCount64();
+    g_state = kArmed;
+    if (armHooks(true) == 0) {
+        g_state = kIdle;
+        return no("no carrier armed");
+    }
+    goalOn();
+    ws::log("native shop: open requested (%s); the chain runs on the story000 host thread from here", w.c_str());
+    autoadd::checkPage();
+    return true;
+}
+
+void stop() {
+    if (!busy()) return;
+    ws::log("native shop: stop asked");
+    g_cancel = true;
+}
+
+bool takeFallback() { return g_fallback.exchange(false); }
+
+void onTurnKey(DWORD vk, bool down) {
+    if (vk == 'A') g_keyA = down;
+    else if (vk == 'D') g_keyD = down;
+}
+bool pageUp() { return g_upFlag.load(); }
+bool closing() { return g_closingFlag.load(); }
+
+void tick() {
+    if (!g_inStep.load()) frameGap(g_state.load() == kTick && g_upFlag.load());
+    if (g_state.load() == kIdle) return;
+    if (g_inStep.load()) {
+
+        if (g_state.load() == kTick && g_upFlag.load() && !g_closingFlag.load()) {
+            askTurnKeyBlock();
+            turnFiber();
+        }
+        return;
+    }
+    g_frame = vh::invoke<int>(kGetFrameCount);
+    {
+        VhPadState pad{};
+        const bool down = (GetAsyncKeyState(VK_BACK) & 0x8000) || (getPadState(&pad) && (pad.buttons & 0x2000  ));
+        if (!down) g_backDownAt = 0;
+        else if (!g_backDownAt.load()) g_backDownAt = GetTickCount64();
+    }
+    if (g_state.load() == kTick && g_upFlag.load() && !g_closingFlag.load()) {
+        askTurnKeyBlock();
+        camFiber();
+        turnFiber();
+    }
+    if (g_state.load() < kTick) readPlayer();
+    int expect = kArmed;
+    if (GetTickCount64() - g_openAt > kStartTimeoutMs && g_state.compare_exchange_strong(expect, kFinished)) {
+        g_result = kResFailBeforePage;
+        ws::log("native shop: END (no page): no story000 host thread call within 15 s (game paused?)");
+    }
+    if (g_state.load() != kFinished) return;
+    armHooks(false);
+    goalOff();
+    if (g_result.load() == kResFailBeforePage) g_fallback = true;
+    g_state = kIdle;
+}
+
+void onUnload(bool processExit) {
+    if (processExit || !g_mhInit) return;
+    const int st = g_state.load();
+    if (st == kTick && g_pageSeen)
+        ws::log("native shop: unloaded with the page up: nothing ticks it now (the page and its preview character stay "
+                "until the game drops them)");
+    if (g_goalId)
+        ws::log("native shop: unloaded holding goal context id %d: phone calls stay held", g_goalId);
+    g_state = kFinished;
+    if (g_data) g_data[kAlive] = 0;
+    const MH_STATUS s = MH_Uninitialize();
+    g_mhInit = false;
+    ws::log("native shop: unload: hooks removed (%s)", MH_StatusToString(s));
+}
+}
