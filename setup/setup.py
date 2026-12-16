@@ -47,7 +47,7 @@ VICERPF = os.path.join(HERE, 'tools', 'vicerpf', 'vicerpf.exe')
 RECIPE = os.path.join(HERE, 'recipe')
 SUPPORTED = os.path.join(HERE, 'supported.json')
 EXE = 'game_scarlett_master.exe'
-SETUP_VERSION = 'ws-setup 5.2 (pack round 9 recipe)'
+SETUP_VERSION = 'ws-setup 5.3 (pack round 9 recipe)'
 LANGS = ['american', 'brazilian', 'chinesesimp', 'chinesetrad', 'french', 'german', 'italian', 'japanese', 'korean',
          'mexican', 'polish', 'russian', 'spanish']
 
@@ -460,9 +460,27 @@ def layer_row_for(c):
     return has, f'auto: larp.exe {"has" if has else "lacks"} the LARP settings row ({ver})'
 
 
+def vise_row_for(c, rows, larp):
+    """True when VISE makes our row itself (ROW_PLUGIN in its plugins folder). VISE only adds rows to the game's own list
+    of 7, so then no row of any kind may be in the layout: with another mod's row in it, ours stays there too."""
+    if c.pause_rows_arg is not None or c.layer_row_arg != 'auto': return False, 'rows named by hand'
+    if not c.mods: return False, 'no mods folder named'
+    if larp: return False, 'the LARP settings row needs the layout file'
+    others = [w for w in rows if w != 'Wardrobe']
+    if others: return False, 'rows of other mods are in the layout file: ' + ', '.join(others)
+    if not vise_rows_dir(c.mods): return False, 'not loaded by a VISE that can add rows (0.6.0 or newer)'
+    return True, 'VISE adds it when the game starts'
+
+
 def step_pause(c):
     rows = pause_rows_for(c)
     larp, why = layer_row_for(c)
+    by_vise, why_v = vise_row_for(c, rows, larp)
+    log(f'  Wardrobe row: {"from VISE" if by_vise else "in the layout file"} ({why_v})')
+    if by_vise:      # the game's layout stays as it is; step_pack puts ROW_PLUGIN in instead
+        json.dump(rows, open(c.B('pause_rows.json'), 'w'))
+        json.dump({'rows': [], 'larp_row': False, 'vise': True}, open(c.B('pause_layout.json'), 'w'))
+        return
     log('  pause-menu rows: ' + ', '.join(rows) + f'; LARP settings row: {"yes" if larp else "no"} ({why})')
     py('pause_rows.py', c.g['pause_xml'], c.B('pause_menu_main.xml'), PAUSE_ROWS, ','.join(rows), *(['--larp-row'] if larp else []), out=c.L('datarpf'))
     json.dump(rows, open(c.B('pause_rows.json'), 'w'))
@@ -512,7 +530,11 @@ def step_pack(c):
         shutil.copy(R('pack', *rel.split('/')), os.path.join(P, *rel.split('/')))
     # mods\rpf\data.rpf: the game's data.rpf + pause rows + pool size + tiles (one rebuild)
     dm = os.path.join(work, 'datamod'); shutil.rmtree(dm, ignore_errors=True)
-    for rel, src in (('data.rpf/7586dd004de05e68.rpf/5e9d2ab23d800c3a.zmt.xml', B('pause_menu_main.xml')),
+    by_vise = json.load(open(B('pause_layout.json'))).get('vise')
+    tgt = os.path.join(M, ROW_PLUGIN)
+    if os.path.exists(tgt): os.remove(tgt)
+    if by_vise: shutil.copy(R('pause', ROW_PLUGIN), tgt)
+    for rel, src in (*([] if by_vise else [('data.rpf/7586dd004de05e68.rpf/5e9d2ab23d800c3a.zmt.xml', B('pause_menu_main.xml'))]),
                      ('data.rpf/2a226ee66a346dc0.zmt', B('gameconfig_final.zmt')), ('data.rpf/6ab81b1b19b674e2.zmt', B('swatches_final.zmt'))):
         os.makedirs(os.path.dirname(os.path.join(dm, rel)), exist_ok=True); shutil.copy(src, os.path.join(dm, rel))
     dout = os.path.join(work, 'datarpf'); shutil.rmtree(dout, ignore_errors=True)
@@ -594,7 +616,7 @@ STEPS = [
     ('prices',  'prices and outfit bundles (catalog_price_sp)',       step_prices,  ['price_final.zmt']),
     ('text',    'text tables (our names and menu labels)',            step_text,    ['names_final.zldbmt', 'menu_final.zldbmt', 'list_final.zmt']),
     ('kits',    'kits (character_kits_wardrobe000), outfit twins',    step_kits,    ['kits_final.zmt', 'kits_fox.zmt', 'kits_retag1.zmt', 'kits_r3.zmt', 'kits_r4.zmt', 'kits_r9.zmt']),
-    ('pause',   'pause-menu rows (one per installed mod)',            step_pause,   ['pause_menu_main.xml']),
+    ('pause',   'pause-menu rows (one per installed mod)',            step_pause,   ['pause_layout.json']),
     ('pool',    'pool sizes (clothing items, unlock flags)',          step_pool,    ['gameconfig_final.zmt']),
     ('checks',  'checks (each written file, limits, runtime pools)',  step_checks,  []),
     ('pack',    'pack',                                               step_pack,    []),
@@ -713,7 +735,8 @@ def verify_packed(out, wb, g):
         t = last(r.stdout)
         log(f'  verify {os.path.basename(a)}: {t}'); bad += [] if r.returncode == 0 and ' 0 problems' in t else [os.path.basename(a)]
     # every archive we rebuilt differs from the game's only in the entries we meant
-    for game_rel, ours, want in (('data.rpf', f'{M}/rpf/data.rpf', 3), ('common.rpf', f'{M}/rpf/common.rpf', 1)):
+    by_vise = os.path.isfile(f'{M}/{ROW_PLUGIN}')      # then the pause menu is the game's own
+    for game_rel, ours, want in (('data.rpf', f'{M}/rpf/data.rpf', 2 if by_vise else 3), ('common.rpf', f'{M}/rpf/common.rpf', 1)):
         r = subprocess.run([VICERPF, 'diff', '--exe', exe, os.path.join(os.path.dirname(exe), game_rel), ours], capture_output=True, text=True)
         t = [l for l in r.stdout.splitlines() if l.strip()]
         n = sum(1 for l in t if l[:1] in '~+-' and '.rpf (' not in l)
@@ -724,8 +747,13 @@ def verify_packed(out, wb, g):
     ent = 'data.rpf/7586dd004de05e68.rpf/5e9d2ab23d800c3a.zmt'
     a = subprocess.run([VICERPF, 'cat', '--exe', exe, os.path.join(os.path.dirname(exe), ent)], capture_output=True).stdout
     b = subprocess.run([VICERPF, 'cat', '--exe', exe, f'{M}/rpf/{ent}'], capture_output=True).stdout
-    ok4 = len(a) > 4096 and len(b) > 4096 and a[:4096] != b[:4096]
-    log(f'  pause menu first 4 KiB differ from the game\'s: {"yes" if ok4 else "NO"}'); bad += [] if ok4 else ['pause menu first 4 KiB']
+    if by_vise:
+        ok4 = len(a) > 4096 and a == b
+        log(f'  pause menu is the game\'s own (VISE adds the row): {"yes" if ok4 else "NO"}')
+    else:
+        ok4 = len(a) > 4096 and len(b) > 4096 and a[:4096] != b[:4096]
+        log(f'  pause menu first 4 KiB differ from the game\'s: {"yes" if ok4 else "NO"}')
+    bad += [] if ok4 else ['pause menu']
     if bad: raise Fail('packed files failed: ' + ', '.join(bad))
     log('  packed files read back and verify')
 
@@ -748,16 +776,19 @@ def targets(game, mods, src):
     return out
 
 
-# the game runs under one of these layers; the VODKA launcher is included (it may be installing / starting the game)
-RUNNERS = ['larp.exe', 'vodka.exe', 'vodka-launcher.exe', 'victory.exe', 'darner.exe', EXE]
+# the game runs under one of these layers; their launchers are included (they may be installing / starting the game), and so are
+# the builds for one processor, such as vodka-znver5.exe and larp-znver5.exe
+RUNNERS = re.compile(r'(?:larp|vodka|victory|darner)[\w.-]*\.exe|' + re.escape(EXE), re.I)
+chosen_program = None       # file name of the program the player pointed at (easy.py): also counts as the game running
 
 
 def game_running():
     try:
-        t = subprocess.run(['tasklist'], capture_output=True, text=True).stdout.lower()
+        t = subprocess.run(['tasklist', '/fo', 'csv', '/nh'], capture_output=True, text=True, errors='replace').stdout
     except OSError:
         return False
-    return [r for r in RUNNERS if r in t]
+    names = {l.split('","')[0].strip('"') for l in t.splitlines() if l.startswith('"')}
+    return sorted(n for n in names if RUNNERS.fullmatch(n) or (chosen_program and n.lower() == chosen_program.lower()))
 
 
 # ------------------------------------------------------------------------------------- find the mods and game folders
@@ -828,7 +859,8 @@ def layer_root(mods):
 def layer_of(mods):
     """The layer a mods folder belongs to, also when the folder is empty or not made yet; None when it is not one."""
     up = os.path.dirname(os.path.abspath(mods))
-    if os.path.isfile(os.path.join(up, 'vodka.exe')): return 'VODKA'
+    if any(os.path.isfile(os.path.join(up, n)) for n in ('vodka.exe', 'vodka-znver5.exe')): return 'VODKA'
+    if os.path.isfile(os.path.join(layer_root(mods), 'larp-launcher.exe')) and (mods_in_bin(up) or os.path.isfile(os.path.join(up, 'bin', 'larp.exe'))): return 'LMB (LARP More Better)'
     if mods_in_bin(up): return 'LarpCity (mods folder inside bin)'
     if os.path.isfile(os.path.join(up, 'bin', 'larp.exe')) and not mods_in_bin(os.path.join(up, 'bin')): return 'LarpCity'
     own = vodka_config().get('modsDir')
@@ -840,7 +872,8 @@ VISE_FILES = ('xinput1_4.dll', 'vise_core.dll', 'ViceHook.dll')
 
 
 def vise_bridge(path):
-    """True when this ViceHook.dll is VISE's own copy (VISE 0.6.0 and newer ship it beside the layer's exe)."""
+    """True when this ViceHook.dll is VISE's own copy (it ships beside the layer's exe). Says nothing about the
+    version: 0.5.2 has the same export, see vise_old."""
     try:
         with open(path, 'rb') as f: return b'vise_compat_vicehook_init' in f.read()
     except OSError:
@@ -852,48 +885,110 @@ def vise_dir(mods):
     without a ViceHook.dll there. Or its own folder `vise` beside the exe, started by mods\\vise_loader.dll: see plugin_dir."""
     mods = os.path.abspath(mods); up = os.path.dirname(mods); own = vodka_config().get('modsDir')
     v = os.path.join(up, 'vise')
-    if os.path.isfile(os.path.join(mods, 'vise_loader.dll')) and layer_of(mods) and vise_bridge(os.path.join(v, 'ViceHook.dll')): return v
-    dirs = [(up, 'vodka.exe'), (os.path.join(up, 'bin'), 'larp.exe')]
-    if own and os.path.normcase(os.path.abspath(own)) == os.path.normcase(mods): dirs += [(d, 'vodka.exe') for d in vodka_dirs()]
-    for d, exe in dirs:
-        if all(os.path.isfile(os.path.join(d, n)) for n in (exe,) + VISE_FILES) and vise_bridge(os.path.join(d, 'ViceHook.dll')): return d
+    if os.path.isfile(os.path.join(mods, 'vise_loader.dll')) and vise_bridge(os.path.join(v, 'ViceHook.dll')): return v
+    dirs = [up, os.path.join(up, 'bin')]
+    if own and os.path.normcase(os.path.abspath(own)) == os.path.normcase(mods): dirs += vodka_dirs()
+    for d in dirs:
+        if all(os.path.isfile(os.path.join(d, n)) for n in VISE_FILES) and has_exe(d) and vise_bridge(os.path.join(d, 'ViceHook.dll')): return d
     return None
+
+
+def has_exe(d):
+    """True when a program is in this folder: VISE is loaded by the program it sits beside, whatever its name."""
+    try: return any(n.lower().endswith('.exe') for n in os.listdir(d))
+    except OSError: return False
+
+
+VISE_MIN = '0.6.0'
+
+
+def vise_old(mods):
+    """The version text of this layer's VISE when it is older than VISE_MIN, else None. Also None when there is no VISE, or its
+    vise-bundle.json is missing or names no version: an install without that file is not held back."""
+    d = vise_dir(mods)
+    try:
+        with open(os.path.join(d or '', 'vise-bundle.json'), encoding='utf-8-sig') as f: v = json.load(f)['version']
+        n = re.match(r'v?(\d+)\.(\d+)(?:\.(\d+))?', v)
+        return v if d and n and [int(x or 0) for x in n.groups()] < [int(x) for x in VISE_MIN.split('.')] else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 def plugin_dir(mods):
     """Where the plugin and its own files go: vise\\plugins when VISE has its own folder and is the only loader, else mods."""
     mods = os.path.abspath(mods); v = vise_dir(mods)
-    if v and v == os.path.join(os.path.dirname(mods), 'vise') and loader_of(mods) == 'VISE': return os.path.join(v, 'plugins')
+    if v and v == os.path.join(os.path.dirname(mods), 'vise') and loader_of(mods) != 'ViceHook': return os.path.join(v, 'plugins')
     return mods
+
+
+# our pause-menu row on VISE: a small VISE plugin for VISE's own plugins folder (the digit makes it the first row)
+ROW_PLUGIN = '0-WardrobeStudioRow.asi'
+
+
+def vise_rows_dir(mods):
+    """VISE's plugins folder, as a path from the mods folder with /, when VISE is what loads our plugin and can make a
+    pause-menu row for a plugin; else None. Decided by two messages in its vise_core.dll: the row one, and the one of plugin
+    hooks, which came after the start crash of plugin rows was mended."""
+    v = vise_dir(mods)
+    if not v or loader_of(mods) != 'VISE' or not os.path.isdir(os.path.join(v, 'plugins')): return None
+    try:
+        with open(os.path.join(v, 'vise_core.dll'), 'rb') as f: d = f.read()
+        if b'game ui pause row (plugin)' not in d or b'hook at image+0x%llx' not in d: return None
+        return os.path.relpath(os.path.join(v, 'plugins'), os.path.abspath(mods)).replace('\\', '/')
+    except (OSError, ValueError):       # ValueError: on another drive than the mods folder
+        return None
 
 
 def place(mods, rel):
     """The path from the mods folder, with /, of a file this mod ships as mods/<rel>: ../vise/plugins/<rel> for the plugin's own
     files when plugin_dir is not the mods folder. UiKit.dll, fonts, the archive DLL and rpf are always in mods."""
+    if rel == ROW_PLUGIN:
+        d = vise_rows_dir(mods)
+        if not d: raise Fail('these files were built for VISE 0.6.0 or newer, which does not load this mods folder: build them again for it')
+        return d + '/' + rel
     if not rel.startswith('WardrobeStudio') or rel == 'WardrobeStudioArchives.dll': return rel
     d = os.path.relpath(plugin_dir(mods), os.path.abspath(mods)).replace('\\', '/')
     return rel if d == '.' else d + '/' + rel
 
 
+def vise_copy(mods):
+    """The ViceHook.dll in the mods folder when it is a copy of VISE's own file, else None. It is no loader there: with VISE
+    running it loads a second time, and the Wardrobe row of the pause menu then only resumes the game."""
+    p = os.path.join(mods, 'ViceHook.dll')
+    return p if vise_bridge(p) else None
+
+
 def loader_of(mods):
-    """'ViceHook', 'VISE' or None: what will load the plugin from this mods folder."""
-    if os.path.isfile(os.path.join(mods, 'ViceHook.dll')): return 'ViceHook'
-    return 'VISE' if vise_dir(mods) else None
+    """'ViceHook', 'VISE' or None: what will load the plugin from this mods folder. A VISE older than VISE_MIN does not count."""
+    if os.path.isfile(os.path.join(mods, 'ViceHook.dll')) and not vise_copy(mods): return 'ViceHook'
+    return 'VISE' if vise_dir(mods) and not vise_old(mods) else None
 
 
 def mods_of_file(path):
-    """The mods folder that goes with vodka.exe, vodka-launcher.exe, larp.exe or ViceHook.dll; None for another file."""
-    if not path or not os.path.isfile(path): return None
-    d, name = os.path.split(os.path.abspath(path)); name = name.lower()
+    """The mods folder that goes with a file the player points at: the program the game is started with, or ViceHook.dll. None
+    when there is none."""
+    return mods_look(path)[0]
+
+
+def mods_look(path):
+    """(mods folder or None, the folders that were looked at). Any program is taken: the known ones beside it count first (a
+    launcher or a processor build sits beside vodka.exe, or above bin\\larp.exe); for an unknown one, the mods folder beside it,
+    above its bin, or in its bin; of these the one with a mod loader, else the first there is."""
+    if not path or not os.path.isfile(path): return None, []
+    d, name = os.path.split(os.path.abspath(path)); name = name.lower(); up = os.path.dirname(d)
+    beside = [os.path.join(d, 'mods'), os.path.join(up, 'mods')]
     if name == 'vicehook.dll':
-        if not vise_bridge(path): return d
-        for m in (os.path.join(d, 'mods'), os.path.join(os.path.dirname(d), 'mods')):     # VISE's copy is beside the exe
-            if layer_of(m): return m
-        return None
-    if name in ('vodka.exe', 'vodka-launcher.exe'): m = os.path.join(d, 'mods')
-    elif name == 'larp.exe': m = larp_mods(d)
-    else: return None
-    return m if layer_of(m) else None
+        if not vise_bridge(path): return d, [d]
+        for m in beside:                            # VISE's copy is beside the exe, or in a folder vise there
+            if layer_of(m) or vise_dir(m) in (d,): return m, beside
+        return None, beside
+    if not name.endswith('.exe'): return None, []
+    if os.path.isfile(os.path.join(d, 'vodka.exe')): return beside[0], beside[:1]
+    for b in (d, os.path.join(d, 'bin')):
+        if os.path.isfile(os.path.join(b, 'larp.exe')): return larp_mods(b), [larp_mods(b)]
+    look = beside[:1] + (beside[1:] if os.path.basename(d).lower() == 'bin' else []) + [os.path.join(d, 'bin', 'mods')]
+    there = [m for m in look if os.path.isdir(m)]
+    return next((m for m in there if loader_of(m) or vise_old(m)), there[0] if there else None), look
 
 
 _seen = None
@@ -940,9 +1035,9 @@ def mods_candidates(search=False):
     c = []
     for d in (HERE, os.path.dirname(HERE), os.path.dirname(os.path.dirname(HERE))):       # the setup was unzipped into the mods folder (or a folder in it)
         c.append(('setup folder', d))
-    for p in running_paths(['larp.exe', 'vodka.exe', 'vodka-launcher.exe']):
+    for p in running_paths(['larp.exe', 'larp-znver5.exe', 'vodka.exe', 'vodka-znver5.exe', 'vodka-launcher.exe']):
         d = os.path.dirname(p)
-        if os.path.basename(p).lower() == 'larp.exe':
+        if os.path.basename(p).lower().startswith('larp'):
             c.append(('running larp.exe', larp_mods(d)))
         else:
             c.append(('running vodka.exe', os.path.join(d, 'mods')))

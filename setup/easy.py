@@ -13,6 +13,7 @@ LOADER, PLUGIN = 'ViceHook.dll', 'WardrobeStudio.asi'
 SET = ('Reborn.asi', 'AnimMenu.asi', 'WorldBuilder.asi')        # they share UiKit.dll and fonts with us
 SHARED = ('UiKit.dll', 'fonts')
 NEED_GB = 2.5
+OFF = '.vise-copy'                                                # no .dll at the end: the layer does not load it
 
 
 def say(t=''): print(t, flush=True)
@@ -39,33 +40,56 @@ def pick(title):
 
 
 def pick_program(title):
-    """A mods folder, found from a FILE the player points at. The window opens in %LOCALAPPDATA%: the launchers live
-    there, and Windows hides that folder, so a folder window would not show it."""
+    """A mods folder, found from a FILE the player points at; None when there is none (it then says where it looked). The window
+    opens in %LOCALAPPDATA%: the launchers live there, and Windows hides that folder, so a folder window would not show it."""
     ps = ('Add-Type -AssemblyName System.Windows.Forms; [Console]::OutputEncoding=[Text.Encoding]::UTF8; '
           '$o=New-Object Windows.Forms.Form -Property @{TopMost=$true}; $d=New-Object Windows.Forms.OpenFileDialog; '
           f"$d.Title='{title}'; $d.InitialDirectory=$env:LOCALAPPDATA; $d.RestoreDirectory=$true; "
-          "$d.Filter='VODKA, LarpCity or ViceHook|vodka.exe;vodka-launcher.exe;larp.exe;ViceHook.dll|All files|*.*'; "
+          "$d.Filter='Programs and ViceHook.dll|*.exe;ViceHook.dll|All files|*.*'; "
           "if($d.ShowDialog($o) -eq 'OK'){$d.FileName}")
+    f = None
     try:
         r = subprocess.run(['powershell', '-NoProfile', '-STA', '-Command', ps], capture_output=True, text=True, encoding='utf-8')
-        if r.returncode == 0: return S.mods_of_file(r.stdout.strip())
+        if r.returncode == 0: f = r.stdout.strip()
     except OSError:
         pass
-    return S.mods_of_file(input(f'{title}\nPaste its full path here: ').strip().strip('"'))
+    if f is None: f = input(f'{title}\nPaste its full path here: ').strip().strip('"')
+    d, looked = S.mods_look(f)
+    if f.lower().endswith('.exe') and d: S.chosen_program = os.path.basename(f)
+    if not d:
+        if not f: say('  Nothing was chosen.')
+        elif looked:
+            say(f'  {os.path.basename(f)} has no mods folder. These folders are not there:')
+            for m in looked: say(f'    {m}')
+            say('  If that program only opens another one, choose the one that runs the game. If it is the right one, its mods folder')
+            say('  is made when you install VISE or ViceHook for it: do that first.')
+        else: say('  That file is not a program. Choose the .exe you start the game with.')
+    return d
 
 
 def add_loader(d):
     """The mods folder is known but has no loader: open it for the player and wait. False: the player gave up."""
+    if S.vise_old(d):
+        say(f'\nThis folder has VISE {S.vise_old(d)}:\n  {S.vise_dir(d)}')
+        say(f'Wardrobe Studio needs VISE {S.VISE_MIN} or newer. Update VISE with its own installer (github.com/letilav0/VISE), then come back here.')
+        while not has_loader(d):
+            if input('Press Enter when VISE is updated, or type n to stop. ').strip().lower() in ('n', 'no'): return False
+            if S.vise_old(d): say(f'  It is still VISE {S.vise_old(d)}.')
+            elif not has_loader(d): say('  No VISE was found there. Run its installer again.')
+        say('  Mod loader found.')
+        return True
     say(f'\nThere is no mod loader in this folder yet:\n  {d}')
-    say(f'Wardrobe Studio needs one: the file {LOADER}, or VISE 0.6.0 or newer beside vodka.exe or larp.exe.')
+    say(f'Wardrobe Studio needs one to load: the file {LOADER}, or VISE 0.6.0 or newer beside the program that runs the game.')
     say('It is not part of this download; get it from your mod loader\'s page.')
+    say(f'Do not copy the {LOADER} that is beside the program that runs the game, or in a folder named vise: it belongs to VISE and does not work in the mods folder.')
     if not yes('Open this folder now, so you can put it in?' + ('' if os.path.isdir(d) else ' (The folder is created first.)')): return False
     os.makedirs(d, exist_ok=True)
     os.startfile(d)
     say(f'The folder is open in a window. Copy {LOADER} into it.')
     while not has_loader(d):
         if input('Press Enter when it is in, or type n to stop. ').strip().lower() in ('n', 'no'): return False
-        if not has_loader(d): say(f'  {LOADER} is not there yet. It must be directly in that folder, not in a folder inside it.')
+        if S.vise_copy(d): say(f'  This {LOADER} belongs to VISE and does not work here. Delete it, then put in the one from the ViceHook page, or install VISE completely.')
+        elif not has_loader(d): say(f'  {LOADER} is not there yet. It must be directly in that folder, not in a folder inside it.')
     say('  Mod loader found.')
     return True
 
@@ -73,31 +97,38 @@ def add_loader(d):
 def mods_folder():
     """Every layer on this PC, also one that has no loader yet (named as such), then "somewhere else"."""
     found = []
-    say('Looking for VODKA and LarpCity on this PC (up to 15 seconds)...')
+    say('Looking for the program you play GTA VI with, such as VODKA, LarpCity or LMB (up to 15 seconds)...')
     for w, d in S.mods_candidates(search=True):
         d = os.path.abspath(d)
         if (has_loader(d) or S.layer_of(d)) and d.lower() not in [x.lower() for x in found]: found.append(d)
     if found: say('Which one do you play with?' if len(found) > 1 else 'Found:')
-    else: say('VODKA or LarpCity was not found by itself.')
+    else: say('It was not found by itself.')
     for i, d in enumerate(found, 1):
-        say(f'  {i}. {S.layer_of(d) or "Mods folder"}{"" if has_loader(d) else "  (no mod loader in it yet)"}\n     {d}')
+        say(f'  {i}. {S.layer_of(d) or "Another program"}{"" if has_loader(d) else f"  (VISE {S.vise_old(d)}: needs an update)" if S.vise_old(d) else "  (no mod loader in it yet)"}\n     {d}')
     n = len(found) + 1
     d = None
     if found:
-        say(f'  {n}. Somewhere else')
+        say(f'  {n}. Somewhere else, or another program')
         while True:
             a = input('Type the number: ').strip()
             if a.isdigit() and 1 <= int(a) <= n: break
         if int(a) < n: d = found[int(a) - 1]
     while not d:
-        say('In the window that opens, choose the program you start the game with: vodka.exe or larp.exe.')
+        say('In the window that opens, choose the program (.exe) that runs the game, for example vodka.exe or larp.exe.')
         say('It is fine to choose ViceHook.dll instead, if you know where it is.')
-        d = pick_program('Choose vodka.exe, larp.exe or ViceHook.dll')
+        d = pick_program('Choose the program that runs the game')
         if not d:
-            say('  No mods folder belongs to that choice.')
             if not yes('Choose again?'): raise S.Fail('no mods folder was chosen')
-    if not has_loader(d) and not add_loader(d): raise S.Fail(f'there is no mod loader ({LOADER}) in the mods folder, and no VISE 0.6.0 or newer. Put one in, then run this again')
+    if not has_loader(d) and not add_loader(d):
+        if S.vise_old(d): raise S.Fail(f'your VISE is version {S.vise_old(d)}, and Wardrobe Studio needs {S.VISE_MIN} or newer. Update VISE, then run this again')
+        raise S.Fail(f'there is no mod loader ({LOADER}) in the mods folder, and no VISE 0.6.0 or newer. Install one of them for the program you play with, then run this again. Do not copy the files of Wardrobe Studio by hand: without this setup the wardrobe page stays empty')
     say(f'Mod loader: {S.loader_of(d)}')
+    if not S.layer_of(d):
+        say('\nWardrobe Studio was not tested with this program. It has a mod loader, so it should work.')
+        accept('Install for it anyway?')
+    if S.vise_copy(d):
+        say(f'The {LOADER} in your mods folder is a copy of VISE\'s own file. With it there, the Wardrobe row in the pause menu')
+        say('only resumes the game. Stage 3 takes it out; VISE keeps its own.')
     v = S.vise_dir(d); to = S.plugin_dir(d)
     if to != os.path.abspath(d): say(f'The plugin itself goes into the plugins folder of VISE:\n  {to}')
     for o in [d] + ([os.path.join(v, 'plugins')] if v else []):
@@ -286,14 +317,18 @@ def install():
         show('New files', [t for _, t, _ in plan if not os.path.exists(t)] + [b for _, b, _, old in plug if not old])
         show('Files of an earlier Wardrobe Studio, updated', [t for t, _ in there if t not in foreign] + [b for _, b, _, old in plug if old])
         show('Files of an earlier Wardrobe Studio that this version no longer has, removed (or the file they replaced put back)', gone + old_plug)
+        extra = S.vise_copy(mods)
+        show(f'Extra copy of VISE\'s file, renamed to {LOADER}{OFF} so that it does not load', [extra] if extra else [])
         show('Files of ANOTHER MOD or an install by hand, backed up and then replaced', foreign)
         if foreign: say('    Until you run Uninstall.bat, whatever put those files there may not work.')
         say(f'\n  Also written: {S.STATE} (what was installed) and the backups, both in your mods folder.')
         accept('Put these files in place?')
         closed()
         to = S.plugin_dir(mods)
-        can_write(mods, os.path.join(game, 'pack'), to if os.path.isdir(to) else os.path.dirname(to))
+        row = S.vise_rows_dir(mods)
+        can_write(mods, os.path.join(game, 'pack'), to if os.path.isdir(to) else os.path.dirname(to), *([at(mods, row)] if row else []))
         S.install(game, mods, built, bool(foreign))
+        if extra: os.replace(extra, extra + OFF); S.log(f'{LOADER} in mods was a copy of VISE\'s file: renamed to {LOADER}{OFF}')
         for a, b, _, _ in plug:
             os.makedirs(os.path.dirname(b), exist_ok=True); shutil.copyfile(a, b)
         for b in old_plug: os.remove(b)
@@ -304,7 +339,9 @@ def install():
     finally:
         S.log.echo = say
         shutil.rmtree(built, ignore_errors=True)
-    say('\nDONE. Wardrobe Studio is installed. Start the game and open Pause menu > Wardrobe.')
+    say(f'\nDONE. Wardrobe Studio is installed for {S.layer_of(mods) or S.chosen_program or "the program of this mods folder"}:\n  {S.layer_root(mods)}')
+    say('Start the game with that one and open Pause menu > Wardrobe. If you also play with another one, run Install.bat again and')
+    say('choose it there: the wardrobe works only where it was installed.')
     say('Keep this folder: Uninstall.bat in it removes Wardrobe Studio again.')
 
 
@@ -316,7 +353,7 @@ def uninstall():
     accept('Have you done that?')
     closed()
     state = lambda d: os.path.join(d, S.STATE)
-    mods = choose('Mods folder', S.mods_candidates(search=True), 'Choose vodka.exe, larp.exe or ViceHook.dll', lambda d: os.path.isfile(state(d)),
+    mods = choose('Mods folder', S.mods_candidates(search=True), 'Choose the program that runs the game', lambda d: os.path.isfile(state(d)),
                   'Wardrobe Studio was not installed here by this setup.', pick_program)
     st = S.json.load(open(state(mods))); game = st.get('game')
     if not game or not os.path.isfile(os.path.join(game, S.EXE)): game = game_folder(mods)

@@ -169,14 +169,16 @@ void onGetItem(void* call) {
 
 void hookGetItem() {
     auto* fn = reinterpret_cast<uint8_t*>(g_base + kGetItem);
-    const char* why = memcmp(fn, kGetItemGame, sizeof kGetItemGame) != 0 ? "its code is not as expected" : nullptr;
+
+    const bool hooked = fn[0] == 0xE9 || (fn[0] == 0xFF && fn[1] == 0x25);
+    const char* why = !hooked && memcmp(fn, kGetItemGame, sizeof kGetItemGame) != 0 ? "its code is not as expected" : nullptr;
     if (!why) {
         MH_STATUS st = MH_Initialize();
         if (st == MH_OK || st == MH_ERROR_ALREADY_INITIALIZED) st = MH_CreateHook(fn, reinterpret_cast<void*>(&onGetItem), reinterpret_cast<void**>(&g_getItem));
         if (st == MH_OK) st = MH_EnableHook(fn);
         if (st != MH_OK) why = MH_StatusToString(st);
     }
-    ws::log("take off: several pieces in one slot: %s%s", why ? "NOT on: " : "on", why ? why : "");
+    ws::log("take off: several pieces in one slot: %s%s", why ? "NOT on: " : "on", why ? why : hooked ? " (after another mod's hook)" : "");
 }
 
 void findUnmarked(const Ped& p, const std::vector<uint32_t>& items) {

@@ -23,6 +23,7 @@ The setup has no network code.
 | `plugin/` | `WardrobeStudio.asi`: the Wardrobe row in the pause menu, opens the wardrobe page, your studio spots |
 | `uikit/` | `UiKit.dll`: draws messages on the screen and reads keyboard and pad |
 | `wsarchives/` | `WardrobeStudioArchives.dll`: lets the game load the files the setup built |
+| `viserow/` | `0-WardrobeStudioRow.asi`: the Wardrobe row in the pause menu when you use VISE |
 | `shared/` | The ViceHook plugin SDK and the header of UiKit |
 
 ## Files in the zip you cannot read as text
@@ -32,6 +33,7 @@ The setup has no network code.
 | `setup/python/` | The official Python 3.12.10 embeddable package (64-bit) from python.org, unchanged. SHA-256 of their zip: `4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3` |
 | `setup/tools/vicerpf/vicerpf.exe` | [vicerpf](https://github.com/0x000NULL/vicerpf) by Ethan Aldrich (MIT), commit `144a3d80cf8a8468e50ae70cc5b759322af81def`, with `setup/tools/vicerpf/wardrobe-studio.patch` |
 | `mods/WardrobeStudio.asi`, `mods/UiKit.dll`, `mods/WardrobeStudioArchives.dll` | Built from this source |
+| `setup/recipe/pause/0-WardrobeStudioRow.asi` | Built from `viserow/` |
 | `setup/recipe/pack/data/ttdb/ui/ttdb_ui.ttpf` | Our own picture: the pink WS tile |
 
 ## What is left out
@@ -41,7 +43,7 @@ The setup has no network code.
 - Game files. There are none here or in the zip.
 
 ## Check the download
-- The release page shows the SHA-256 of the zip. In PowerShell: `Get-FileHash wardrobe-studio-1.0.3.zip`
+- The release page shows the SHA-256 of the zip. In PowerShell: `Get-FileHash wardrobe-studio-1.0.4.zip`
 - `SHA256SUMS.txt` in the zip lists every file. The installer scripts there are the same files as here.
 
 ## Build it yourself
@@ -53,7 +55,7 @@ cmake -S plugin -B plugin\build -G "Visual Studio 17 2022" -A x64 -DRELEASE_BUIL
 cmake --build plugin\build --config Release
 ```
 
-`uikit` and `wsarchives` build the same way, without the first line and without `-DRELEASE_BUILD=ON`.
+`uikit`, `wsarchives` and `viserow` build the same way, without the first line and without `-DRELEASE_BUILD=ON`.
 
 A file you build yourself will not have the same SHA-256 as the one in the zip: the result also depends on the folder
 it is built in.

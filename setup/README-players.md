@@ -45,6 +45,11 @@ save without Wardrobe Studio, the added pieces leave that save. The game's own c
 can take the pieces again for free.
 
 ## After you add or remove one of our other mods, or update LarpCity
+With VISE, the Wardrobe row is added by VISE each time the game starts, so it stands beside the rows of other VISE mods: the
+setup puts `0-WardrobeStudioRow.asi` into VISE's `plugins` folder for that. If you add VISE later, or take it out, run
+the setup again, so that the row is there. If another mod of this set has a row in the pause menu too, all of its rows
+and Wardrobe are made the usual way instead.
+
 The pause-menu rows are made by this setup. Build only the rows again (minutes, needs the kept work folder):
 `python setup.py build --game "<your game folder>" --mods "<your mods folder>" --out "<the folder of step 3>" --keep-work --only pause,pack,verify,manifest`
 then step 4 again. Until then a removed mod's row stays in the menu and does nothing but close it.

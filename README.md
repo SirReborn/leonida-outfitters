@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/badge-version.png" height="28" alt="Version 1.0.3">
+  <img src="docs/images/badge-version.png" height="28" alt="Version 1.0.4">
   <img src="docs/images/badge-game.png" height="28" alt="GTA VI 1.0.2.1 only">
   <img src="docs/images/badge-layers.png" height="28" alt="Runs on LarpCity and VODKA">
   <img src="docs/images/badge-mode.png" height="28" alt="Story mode only">
@@ -75,7 +75,10 @@
   Kerosene. Both are a file named `ViceHook.dll` in your `mods` folder, and only one may be there. The loader is not in
   the download. If it is missing, Install.bat opens the right folder so you can put it in.
   **[VISE](https://github.com/letilav0/VISE) 0.6.0 or newer works too**, without ViceHook. If you have both, both can stay.
-  LMB is supported too (`mods` and `vise` inside its `bin` folder).
+  Do not copy VISE's own `ViceHook.dll` (the one beside `vodka.exe` or `larp.exe`) into `mods`.
+  LMB is supported too.
+- **Another program**, for example an AMD version of VODKA: it works when it has a `mods` folder and one of these loaders. You
+  choose its `.exe` in the installer.
 - About 2.5 GB of free disk space during the install. About 520 MB stays in use.
 
 This project does not say where to get the game and does not answer questions about it.
@@ -83,17 +86,20 @@ This project does not say where to get the game and does not answer questions ab
 ## Install
 
 1. Close the game.
-2. Download `wardrobe-studio-1.0.3.zip` from [Releases](../../releases/latest).
+2. Download `wardrobe-studio-1.0.4.zip` from [Releases](../../releases/latest).
 3. Extract the whole zip to any folder: right-click it, **Extract All**.
 4. Double-click **Install.bat**. Windows may say the publisher is unknown, because the file is not signed. If you
    downloaded it from this page, click **Run**. If you get a blue window instead, click **More info**, then
    **Run anyway**.
 5. The installer works in three stages. Each one says what it will do and waits for your yes.
-   - **Folders:** it looks for VODKA and LarpCity on your PC and shows what it found. Type the number of the one you
-     play with. If yours is not in the list, choose **Somewhere else** and point at `vodka.exe` or `larp.exe`.
+   - **Folders:** it looks for VODKA, LarpCity and LMB on your PC and shows what it found. Type the number of the one you
+     play with. If yours is not in the list, choose **Somewhere else, or another program** and point at the `.exe` that
+     runs the game. It can have any name. If we have not tested that program, the installer says so and asks first.
    - **Build:** it makes the wardrobe files in a temporary folder, about 5 minutes. Your game files are only read.
    - **Install:** it lists every file it will add or replace, then puts them in place. Replaced files are backed up.
-6. When the window says DONE, start the game and load your story save.
+6. When the window says DONE, it names the program it installed for. Start the game with that one and load your story save.
+
+Do not copy the files into place by hand: without the build the wardrobe page stays empty.
 
 **It worked when** the pause menu has a **Wardrobe** row that opens the Wardrobe Studio page.
 
@@ -126,6 +132,10 @@ sales and other payouts pay far too much.
   up, and that mod may not work until you run Uninstall.bat.
 - It cannot see a clash when the other mod keeps its clothing or shop lists in a different place.
 - **Villain Wear:** dress with one of the two mods at a time.
+- **ExtendedShops and GyroVI** each add their own row to the pause menu. With VISE all the rows work side by side. With
+  LarpCity, or with `ViceHook.dll` in the `mods` folder, the Wardrobe row can still open the other mod instead. If you
+  use one of those two on VODKA or LMB, run VISE without ViceHook: take `ViceHook.dll` out of `mods` (keep the one beside the
+  program) and run Install.bat again. Added or removed VISE? Run Install.bat again.
 - **TrueKeys with VODKA:** both change the keyboard. Set `Enabled = 0` in `bindings.ini`, beside `vodka.exe`, so that only
   TrueKeys does it.
 - VODKA and LarpCity can share one game folder. If you have both, run Uninstall.bat before you play with the other one.
@@ -138,6 +148,11 @@ sales and other payouts pay far too much.
 - **The first open after starting the game** has failed once in testing; open it again and it comes up.
 - No shop in the world yet: it comes in a later version.
 - Bugs we know about and have not fixed yet are in the [changelog](CHANGELOG.md), under **Known issues**.
+
+## The Wardrobe row only resumes the game
+
+If you use VISE, look for a `ViceHook.dll` in your `mods` folder. If you copied it there from the folder with `vodka.exe` or
+`larp.exe`, close the game and delete the copy in `mods`. Keep the one beside the program: VISE needs it.
 
 ## Report a problem
 

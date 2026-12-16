@@ -51,6 +51,15 @@ void setAvailable(bool on) {
     if (g_available != -1 || !on) ws::log("pause entry: Wardrobe row %s", on ? "available again" : "unavailable while pieces are added");
     g_available = int(on);
 }
+
+bool pickedOnVise() {
+    static const HANDLE h = []() {
+        wchar_t name[64];
+        swprintf(name, 64, L"Local\\WardrobeStudioPausePick.%lu", GetCurrentProcessId());
+        return CreateEventW(nullptr, FALSE, FALSE, name);
+    }();
+    return h && WaitForSingleObject(h, 0) == WAIT_OBJECT_0;
+}
 }
 
 void tick() {
@@ -61,6 +70,7 @@ void tick() {
         vh::invoke<void>(EVENTS_UI_POP_MESSAGE, kChannel);
         open = true;
     }
+    if (pickedOnVise()) open = true;
     if (!open) return;
     if (nativeshop::busy()) {
         ws::log("pause entry: row picked while the game's shop page is being opened / is up: ignored");

@@ -16,18 +16,19 @@ body:
     id: mod-version
     attributes:
       label: Mod version
-      description: The version of the zip you downloaded, for example 1.0.3.
-      placeholder: "1.0.3"
+      description: The version of the zip you downloaded, for example 1.0.4.
+      placeholder: "1.0.4"
     validations:
       required: true
   - type: dropdown
     id: layer
     attributes:
-      label: VODKA or LarpCity
-      description: What you start the game with.
+      label: The program you start the game with
+      description: For another program, write its name and where you got it under "What happened".
       options:
         - LarpCity
         - VODKA
+        - LMB (LARP More Better)
         - Another (name it under "What happened")
     validations:
       required: true
@@ -35,7 +36,7 @@ body:
     id: layer-version
     attributes:
       label: Its version
-      description: The version or build of VODKA or LarpCity, as it shows it.
+      description: The version or build of that program, as it shows it.
     validations:
       required: true
   - type: input
@@ -43,7 +44,7 @@ body:
     attributes:
       label: Loader version
       description: >-
-        The ViceHook build in your mods folder (its version is near the top of ViceHook.log).
+        The ViceHook build in your mods folder (its version is near the top of ViceHook.log), or your VISE version (near the top of vise.log).
     validations:
       required: true
   - type: dropdown

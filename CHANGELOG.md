@@ -9,6 +9,29 @@ them here, under "Fixed" ("these pieces can now be worn properly"), with each pi
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-16
+
+The clothes are the same as in 1.0.3.
+
+### Added
+- The installer works with other programs than VODKA, LarpCity and LMB. Choose the `.exe` that runs the game, whatever its name
+  is; the installer finds the `mods` folder and the mod loader from there. If we have not tested the program, it says so
+  and asks first. If something is missing, it names the folders it looked in.
+- At the end the installer names the program it installed for.
+
+### Fixed
+- With VISE, Pause menu > Wardrobe has its own row beside the rows of other VISE mods, such as ExtendedShops and GyroVI, and
+  each row opens its own menu. Run `Install.bat` again after you add or remove VISE.
+- With ExtendedShops installed, patches, belts and holsters worn together can be taken off again.
+- The installer finds a copy of VISE's own `ViceHook.dll` in the `mods` folder and takes it out of use. With that copy there,
+  the Wardrobe row in the pause menu only resumed the game.
+- The installer checks the version of VISE. If it is older than 0.6.0, it names your version and asks you to update VISE.
+- The installer recognizes the Ryzen 9000 versions of VODKA and LMB, also when it checks that the game is closed.
+
+### Known issues
+- With LarpCity, or with ViceHook in the `mods` folder, the Wardrobe row in the pause menu can still open ExtendedShops or
+  GyroVI instead.
+
 ## [1.0.3] - 2026-12-16
 
 ### Fixed
