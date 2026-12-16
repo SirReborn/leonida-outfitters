@@ -1,0 +1,307 @@
+// Wardrobe Studio: every worn piece can be taken off, in the wardrobe and in the store; owned outfits with a vest can be
+// worn; saved outfits are kept.
+// All rights reserved.
+
+#include "takeoff.h"
+
+#include <algorithm>
+#include <atomic>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "third_party/minhook/include/MinHook.h"
+
+#include "autoadd.h"
+#include "common.h"
+#include "config.h"
+#include "nativeshop.h"
+#include "scriptcode.h"
+
+namespace takeoff {
+namespace {
+constexpr uint64_t INV_ID_FROM_PED = 0x5C09919CEC2DCB5Dull;
+constexpr uint64_t INV_COUNT_ITEMID = 0x0368842118780FA2ull;
+constexpr uint64_t UNLOCK_VISIBLE = 0x8A50F6947A775EB4ull;
+constexpr uint64_t UNLOCK_VALID = 0xA690DB2A8556E584ull;
+constexpr uint64_t ITEM_INFO = 0x4023EC4D016F5443ull;
+constexpr uint64_t ACTIVE_OUTFIT = 0x191BF9A5317725A0ull;
+constexpr uint32_t kImageSize = 0x0B06D000u;
+constexpr uint64_t kResolve = 0x526E340;
+constexpr uint64_t kMetaPed = 0xFE83B0;
+
+scriptcode::Patch g_rule{0x5E6CB0, 4, {0xB7, 0x8C, 0x68, 0x40}};
+constexpr uint8_t kYes[4] = {0x1A, 0x90, 0x8D, 0xE6};
+
+scriptcode::Patch g_armour{0x2DE7A8, 4, {0xD7, 0x32, 0x03, 0x56}};
+constexpr uint8_t kNoJump[4] = {0xD7, 0x32, scriptcode::operand(1, 0), 0x56};
+static_assert(scriptcode::operand(14, 0) == 0x03);
+
+scriptcode::Patch g_savedJump{0x76BD28, 4, {0x69, 0x19, 0xAA, 0xDD}};
+scriptcode::Patch g_savedPush{0x76BD24, 4, {0xA7, 0xB6, 0x1A, 0x90}};
+constexpr uint8_t kJumpIfNot[4] = {0x20, 0xA6, scriptcode::operand(10, 0), 0xDD};
+constexpr uint8_t kPushArgument[4] = {0xA7, 0xB6, 0x31, 0x95};
+static_assert(scriptcode::operand(3, 0) == 0xAA && scriptcode::operand(10, 0) == 0x77);
+uint64_t g_savedIn = 0;
+int g_savedTold = 0;
+
+uint64_t g_base = 0;
+bool g_checked = false;
+bool ready() {
+    if (g_checked) return g_base != 0;
+    const uint64_t base = reinterpret_cast<uint64_t>(getGameBase());
+    if (!base) return false;
+    g_checked = true;
+    auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    if (getGameVersion() == ws::kGameBuild && nt->OptionalHeader.SizeOfImage == kImageSize) g_base = base;
+    else ws::log("take off, saved outfits: off, not game build 1.0.2.1");
+    return g_base != 0;
+}
+
+struct Rule {
+    scriptcode::Patch& code;
+    const uint8_t* ours;
+    const char* name;
+    int told = 0;
+};
+Rule g_takeOffRule{g_rule, kYes, "take off: any worn piece"};
+Rule g_armourRule{g_armour, kNoJump, "owned outfits with a vest: can be worn"};
+
+bool keepRule(Rule& r) {
+    const uint64_t program = scriptcode::shared();
+    if (!program) {
+        static const uint64_t since = ws::now();
+        if (!r.told && ws::now() - since > 15000) {
+            ws::log("%s: NOT on yet, the wardrobe script is not found", r.name);
+            r.told = 3;
+        }
+        return false;
+    }
+    if (r.code.on && !scriptcode::isGame(program, r.code)) return true;
+    const bool ok = scriptcode::put(program, r.code, r.ours);
+    if (r.told != (ok ? 1 : 2)) ws::log("%s: %s", r.name, ok ? "on" : "NOT on, the script is not as expected");
+    r.told = ok ? 1 : 2;
+    return true;
+}
+
+bool savedBack() {
+    const bool push = scriptcode::restore(g_savedIn, g_savedPush);
+    return scriptcode::restore(g_savedIn, g_savedJump) && push;
+}
+
+void keepSaved() {
+    static const uint64_t since = ws::now();
+    static uint64_t next = 0;
+    if (ws::now() >= next) {
+        next = ws::now() + (g_savedIn ? 1000 : 0);
+        if (const uint64_t program = nativeshop::programOf(scriptcode::kShared)) g_savedIn = program;
+    }
+    if (!g_savedIn) {
+        if (!g_savedTold && ws::now() - since > 15000) {
+            ws::log("saved outfits: NOT kept yet, the wardrobe script is not found");
+            g_savedTold = 3;
+        }
+        return;
+    }
+    const bool jump = scriptcode::isGame(g_savedIn, g_savedJump), push = scriptcode::isGame(g_savedIn, g_savedPush);
+    if (g_savedJump.on && g_savedPush.on && !jump && !push) return;
+    if (g_savedTold == 2 && !(jump && push)) return;
+    const bool ok = jump && push && scriptcode::put(g_savedIn, g_savedJump, kJumpIfNot) && scriptcode::put(g_savedIn, g_savedPush, kPushArgument);
+    if (!ok && (g_savedJump.on || g_savedPush.on)) savedBack();
+    if (g_savedTold != (ok ? 1 : 2))
+        ws::log("saved outfits: %s", ok ? "kept: on" : "NOT kept, the script is not as expected: the game can empty them");
+    g_savedTold = ok ? 1 : 2;
+}
+
+struct Worn { uint32_t item, category; };
+int readWorn(const Ped& p, Worn* out, int most) {
+    alignas(16) uint64_t handle[2];
+    static_assert(sizeof(Ped) == 16);
+    memcpy(handle, &p, sizeof handle);
+    int n = 0;
+    __try {
+        const uint64_t ped = reinterpret_cast<uint64_t (*)(const void*)>(g_base + kResolve)(handle);
+        if (!ped) return 0;
+        const uint32_t ecs = *reinterpret_cast<const uint32_t*>(ped + 0x9C);
+        const uint64_t meta = ecs ? reinterpret_cast<uint64_t (*)(uint32_t)>(g_base + kMetaPed)(ecs) : 0;
+        if (!meta) return 0;
+        const uint32_t count = *reinterpret_cast<const uint32_t*>(meta + 0x160);
+        if (count > 512) return 0;
+        for (uint32_t i = 0; i < count && n < most; i++) {
+            const uint64_t block = *reinterpret_cast<const uint64_t*>(meta + 0x168 + uint64_t(i / 3) * 8);
+            const uint64_t kit = *reinterpret_cast<const uint64_t*>(block + uint64_t(i % 3) * 0x28);
+            out[n++] = {*reinterpret_cast<const uint32_t*>(kit + 0x50), *reinterpret_cast<const uint32_t*>(kit + 0x54)};
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return n;
+}
+
+constexpr uint64_t kGetItem = 0x3E8A4B0;
+constexpr uint8_t kGetItemGame[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x83, 0x79, 0x10, 0x00};
+constexpr uint32_t kTattoos = 0x81DA4472, kVests = 0x1D2C5001;
+constexpr int kMostUnmarked = 64;
+using GetItem = void (*)(void*);
+GetItem g_getItem = nullptr;
+std::atomic<uint32_t> g_unmarked[kMostUnmarked];
+std::atomic<int32_t> g_unmarkedInv{0};
+Ped g_unmarkedPed{};
+thread_local bool t_trueMark = false;
+
+void onGetItem(void* call) {
+    g_getItem(call);
+    if (t_trueMark) return;
+    const int32_t inv = g_unmarkedInv.load(std::memory_order_acquire);
+    if (!inv) return;
+    __try {
+        auto** c = static_cast<uint64_t**>(call);
+        if (!(*c[1] & 0xFF) || static_cast<int32_t>(c[0][0]) != inv) return;
+        auto* out = reinterpret_cast<uint8_t*>(c[0][2]);
+        if (!out || out[0x28]) return;
+        const uint32_t item = *reinterpret_cast<const uint32_t*>(out + 0x10);
+        bool ours = false;
+        for (auto& u : g_unmarked) if (item && u.load(std::memory_order_relaxed) == item) { ours = true; break; }
+        if (!ours) return;
+        Worn worn[512];
+        const int n = readWorn(g_unmarkedPed, worn, 512);
+        for (int i = 0; i < n; i++) if (worn[i].item == item) { out[0x28] = 1; return; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+void hookGetItem() {
+    auto* fn = reinterpret_cast<uint8_t*>(g_base + kGetItem);
+    const char* why = memcmp(fn, kGetItemGame, sizeof kGetItemGame) != 0 ? "its code is not as expected" : nullptr;
+    if (!why) {
+        MH_STATUS st = MH_Initialize();
+        if (st == MH_OK || st == MH_ERROR_ALREADY_INITIALIZED) st = MH_CreateHook(fn, reinterpret_cast<void*>(&onGetItem), reinterpret_cast<void**>(&g_getItem));
+        if (st == MH_OK) st = MH_EnableHook(fn);
+        if (st != MH_OK) why = MH_StatusToString(st);
+    }
+    ws::log("take off: several pieces in one slot: %s%s", why ? "NOT on: " : "on", why ? why : "");
+}
+
+void findUnmarked(const Ped& p, const std::vector<uint32_t>& items) {
+    static bool tried = false;
+    if (!tried) { tried = true; hookGetItem(); }
+    if (!g_getItem) return;
+    static std::vector<uint32_t> before, told;
+    std::vector<uint32_t> now;
+    const int32_t inv = vh::invoke<int32_t>(INV_ID_FROM_PED, p);
+    t_trueMark = true;
+    for (uint32_t item : items) {
+        alignas(16) uint8_t info[0x40] = {};
+        if (!vh::invoke<bool>(ITEM_INFO, (uint64_t)item, reinterpret_cast<uint64_t>(info), (uint64_t)0)) continue;
+        uint32_t cls; memcpy(&cls, info + 4, 4);
+        unsigned slot = 0;
+        if (cls != kTattoos && cls != kVests && autoadd::markedWorn(inv, item, &slot) == 0) now.push_back(item);
+    }
+    t_trueMark = false;
+    std::vector<uint32_t> both;
+    for (uint32_t item : now)
+        if (std::find(before.begin(), before.end(), item) != before.end() && both.size() < kMostUnmarked) both.push_back(item);
+    before = now;
+    if (memcmp(&g_unmarkedPed, &p, sizeof p) != 0) {
+        g_unmarkedInv.store(0, std::memory_order_release);
+        g_unmarkedPed = p;
+    }
+    for (size_t i = 0; i < kMostUnmarked; i++) g_unmarked[i].store(i < both.size() ? both[i] : 0, std::memory_order_relaxed);
+    g_unmarkedInv.store(both.empty() || inv == -1 ? 0 : inv, std::memory_order_release);
+    if (both != told) {
+        told = both;
+        std::string list;
+        char one[12];
+        for (uint32_t item : both) { snprintf(one, sizeof one, " %08X", item); list += one; }
+        ws::log("take off: on the body without the game's mark:%s", both.empty() ? " none" : list.c_str());
+    }
+}
+
+std::vector<uint32_t> g_pageWorn, g_fresh;
+bool g_pageOn = false;
+
+void chosen(const std::vector<uint32_t>& items) {
+    std::vector<uint32_t> still;
+    for (uint32_t item : g_fresh) if (std::find(items.begin(), items.end(), item) != items.end()) still.push_back(item);
+    if (!still.empty()) autoadd::wearing(still.data(), int(still.size()), "came with a choice on the page");
+    g_fresh.clear();
+    for (uint32_t item : items)
+        if (std::find(g_pageWorn.begin(), g_pageWorn.end(), item) == g_pageWorn.end()) g_pageWorn.push_back(item), g_fresh.push_back(item);
+}
+
+void logWorn() {
+    static uint64_t next = 0;
+    static std::vector<uint32_t> was;
+    if (ws::now() < next) return;
+    next = ws::now() + 1000;
+    const Ped p = ws::me();
+    if (!ws::exists(p) || ENTITY::IS_ENTITY_DEAD(p)) return;
+    const std::string name = ws::who(p);
+    if (name == "Other") return;
+    static Worn worn[512];
+    const int n = readWorn(p, worn, 512);
+    std::vector<uint32_t> items;
+    for (int i = 0; i < n; i++) items.push_back(worn[i].item);
+    if (cfg::takeOffAny) findUnmarked(p, items);
+
+    const bool busy = nativeshop::busy();
+    if (g_pageOn && !items.empty()) {
+        chosen(items);
+        if (!busy && g_fresh.empty()) g_pageOn = false;
+    }
+    if (cfg::ownWorn && !busy && INTERIOR::GET_INTERIOR_FROM_ENTITY(p) != 0) autoadd::wearing(items.data(), n, "indoors");
+    if (!cfg::ownedLog || items.empty() || items == was) return;
+    was = items;
+    const uint64_t inv = (uint64_t)(int64_t)vh::invoke<int32_t>(INV_ID_FROM_PED, p);
+    const uint32_t outfit = (uint32_t)vh::invoke<int32_t>(ACTIVE_OUTFIT, (uint64_t)(name == "Lucia" ? ws::kLucia : ws::kJason), (uint64_t)0);
+    ws::log("worn: %s, %d pieces, stored outfit %08X", name.c_str(), n, outfit);
+    for (int i = 0; i < n; i++) {
+        const uint64_t item = worn[i].item;
+        alignas(16) uint8_t info[0x40] = {};
+        uint32_t cls = 0;
+        const bool known = vh::invoke<bool>(ITEM_INFO, item, reinterpret_cast<uint64_t>(info), (uint64_t)0);
+        if (known) memcpy(&cls, info + 4, 4);
+        const int32_t a = vh::invoke<int32_t>(INV_COUNT_ITEMID, inv, item, (uint64_t)0), b = vh::invoke<int32_t>(INV_COUNT_ITEMID, inv, item, (uint64_t)1);
+        const bool entry = vh::invoke<bool>(UNLOCK_VALID, item, (uint64_t)0), visible = vh::invoke<bool>(UNLOCK_VISIBLE, item, (uint64_t)0);
+        const bool owned = a > 0 || b > 0;
+        unsigned slot = 0;
+        t_trueMark = true;
+        const int marked = known && owned ? autoadd::markedWorn((int)(int32_t)inv, worn[i].item, &slot) : -1;
+        t_trueMark = false;
+        ws::log("worn:   %08X category %08X class %08X slot %08X marked worn %s | item record %s, unlock entry %s, visible %s, owned %s (%d / %d)%s",
+                worn[i].item, worn[i].category, cls, slot, marked < 0 ? "?" : marked ? "yes" : "NO", known ? "yes" : "NO", entry ? "yes" : "NO", visible ? "yes" : "NO", owned ? "yes" : "NO", a, b,
+                known && (!visible || !owned) ? "  <- blocks saving, unless a hat or glasses" : "");
+    }
+}
+}
+
+void tick() {
+    if (!ready()) return;
+    if (cfg::keepSaved) keepSaved();
+    static uint64_t next = 0;
+    if (ws::now() >= next) {
+        const bool found = keepRule(g_armourRule);
+        if (cfg::takeOffAny) keepRule(g_takeOffRule);
+        if (found) next = ws::now() + 1000;
+    }
+    logWorn();
+}
+
+void pageOpens() {
+    g_pageOn = false;
+    if (!ready()) return;
+    static Worn worn[512];
+    const int n = readWorn(ws::me(), worn, 512);
+    if (n <= 0) return;
+    g_pageWorn.clear(), g_fresh.clear();
+    for (int i = 0; i < n; i++) g_pageWorn.push_back(worn[i].item);
+    g_pageOn = true;
+    if (cfg::ownWorn) autoadd::wearing(g_pageWorn.data(), n, "the page opens");
+}
+
+void onUnload(bool processExit) {
+    if (processExit) return;
+    g_unmarkedInv = 0;
+    if (g_savedJump.on || g_savedPush.on)
+        ws::log("saved outfits: unload: the game's check %s", savedBack() ? "put back" : "NOT put back");
+    for (Rule* r : {&g_takeOffRule, &g_armourRule})
+        if (r->code.on) ws::log("%s: unload: the game's rule %s", r->name, scriptcode::restore(scriptcode::shared(), r->code) ? "put back" : "NOT put back");
+}
+}

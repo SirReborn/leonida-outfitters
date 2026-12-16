@@ -8,8 +8,15 @@ namespace cfg {
 bool nativeShopTeleport = true;
 bool turnKeysBlock = true;
 bool turnKeysGuard = true;
+int truekeysArrows = 1;
 int autoAddPerSecond = 20;
 bool autoAddEnabled = false;
+bool keepVest = true;
+bool takeOffAny = true;
+bool ownWorn = true;
+bool keepSaved = true;
+bool wearStyle = false;
+bool ownedLog = true;
 
 namespace {
 
@@ -27,10 +34,17 @@ void load() {
     nativeShopTeleport = setting(L"Shop", L"native_shop_teleport", 1) != 0;
     turnKeysBlock = setting(L"Shop", L"turn_keys_block", 1) != 0;
     turnKeysGuard = setting(L"Shop", L"turn_keys_guard", 1) != 0;
+    truekeysArrows = setting(L"Shop", L"truekeys_arrows", 1);
     const int pace = setting(L"AutoAdd", L"per_second", 20);
     autoAddPerSecond = pace > 0 ? std::min(pace, 1000) : 20;
 
     autoAddEnabled = setting(L"AutoAdd", L"enabled", 0) == 1;
+    keepVest = setting(L"Vest", L"keep_worn", 1) != 0;
+    takeOffAny = setting(L"Wardrobe", L"take_off_any", 1) != 0;
+    ownWorn = setting(L"Wardrobe", L"own_worn", 1) != 0;
+    wearStyle = setting(L"Shop", L"wear_style", 0) != 0;
+    keepSaved = setting(L"Outfits", L"keep_saved", 1) != 0;
+    ownedLog = setting(L"Log", L"owned_log", 1) != 0;
     ws::log("pause row opens the game's shop page %s", nativeShopTeleport ? "at the studio spot" : "where you stand");
 }
 }

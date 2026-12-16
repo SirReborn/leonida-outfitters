@@ -1,5 +1,5 @@
-"""Wardrobe Studio Setup (version 4, 2026-12-15): builds the Wardrobe Studio content pack from YOUR game files.
-Pack content: round 8 (16,816 added pieces and 2,386 outfits in the game's own wardrobe pages, reviewed names and
+"""Wardrobe Studio Setup (version 5, 2026-12-15): builds the Wardrobe Studio content pack from YOUR game files.
+Pack content: round 9 (16,815 added pieces and 2,386 outfits in the game's own wardrobe pages, reviewed names and
 sections, camera tags, pools CClothingItem 40,000 / unlock flags 65,000).
 
 Nothing of the game is shipped with Wardrobe Studio. This script reads the files it needs out of your own game,
@@ -47,7 +47,7 @@ VICERPF = os.path.join(HERE, 'tools', 'vicerpf', 'vicerpf.exe')
 RECIPE = os.path.join(HERE, 'recipe')
 SUPPORTED = os.path.join(HERE, 'supported.json')
 EXE = 'game_scarlett_master.exe'
-SETUP_VERSION = 'ws-setup 4.4 (pack round 8 recipe)'
+SETUP_VERSION = 'ws-setup 5.1 (pack round 9 recipe)'
 LANGS = ['american', 'brazilian', 'chinesesimp', 'chinesetrad', 'french', 'german', 'italian', 'japanese', 'korean',
          'mexican', 'polish', 'russian', 'spanish']
 
@@ -283,7 +283,7 @@ class Ctx:
     @property
     def ROBES(c): return c.R('records', 'robes_records.json')
     @property
-    def R4(c): return c.R('records', 'r4_records.json')          # round 4: 16,816 reviewed pieces + colour variants
+    def R4(c): return c.R('records', 'r4_records.json')          # round 4: 16,815 reviewed pieces + colour variants
     @property
     def OUTF(c): return c.R('records', 'outfit_records.json')    # the 2,386 outfit keys (award / unlock / tile ids)
 
@@ -422,7 +422,8 @@ def step_kits(c):
     py('kitretag.py', B('kits_fox.zmt'), g['kits_zmt'], B('kits_retag1.zmt'), '8B39C3FD=gorehead', out=L('kits'))
     py('kitretag.py', B('kits_retag1.zmt'), g['kits_zmt'], B('kits_r3.zmt'), '21E21155=bras', out=L('kits'))
     py('kitretag.py', B('kits_r3.zmt'), g['kits_zmt'], B('kits_r4.zmt'), *r4_retags(c), out=L('kits'))   # mannequin parts
-    py('kitbundle_append.py', B('kits_r4.zmt'), g['kits_zmt'], B('kits_final.zmt'), R('kits', 'outfit_twins.tsv'), out=L('kits'))  # outfit kit twins
+    py('kitstate.py', B('kits_r4.zmt'), g['kits_zmt'], B('kits_r9.zmt'), R('kits', 'r9_kitstate.tsv'), out=L('kits'))   # round 9: wear states, body masks
+    py('kitbundle_append.py', B('kits_r9.zmt'), g['kits_zmt'], B('kits_final.zmt'), R('kits', 'outfit_twins.tsv'), out=L('kits'))  # outfit kit twins
 
 
 def r4_retags(c):
@@ -592,7 +593,7 @@ STEPS = [
     ('awards',  'awards, unlocks, tiles',                             step_awards,  ['awards_final.zmt', 'unlocks_final.zmt', 'swatches_final.zmt']),
     ('prices',  'prices and outfit bundles (catalog_price_sp)',       step_prices,  ['price_final.zmt']),
     ('text',    'text tables (our names and menu labels)',            step_text,    ['names_final.zldbmt', 'menu_final.zldbmt', 'list_final.zmt']),
-    ('kits',    'kits (character_kits_wardrobe000), outfit twins',    step_kits,    ['kits_final.zmt', 'kits_fox.zmt', 'kits_retag1.zmt', 'kits_r3.zmt', 'kits_r4.zmt']),
+    ('kits',    'kits (character_kits_wardrobe000), outfit twins',    step_kits,    ['kits_final.zmt', 'kits_fox.zmt', 'kits_retag1.zmt', 'kits_r3.zmt', 'kits_r4.zmt', 'kits_r9.zmt']),
     ('pause',   'pause-menu rows (one per installed mod)',            step_pause,   ['pause_menu_main.xml']),
     ('pool',    'pool sizes (clothing items, unlock flags)',          step_pool,    ['gameconfig_final.zmt']),
     ('checks',  'checks (each written file, limits, runtime pools)',  step_checks,  []),
@@ -657,7 +658,9 @@ def verify_built(wb, g, c):
                        ('kits_r3.zmt', 'kits_r4.zmt', r4_retags(c))):
         t = last(py('kitretag.py', '--check', B(a), B(b), g['kits_zmt'], *what, out=L, ok=(0, 1)))
         log(f'  kitretag {what[0]}{" + %d more" % (len(what) - 1) if len(what) > 1 else ""}: {t}'); bad += [] if t.strip() == 'CHECK OK' else ['kit retag']
-    t = py('kitbundlewrite.py', '--same', B('kits_r4.zmt'), B('kits_final.zmt'), out=L, ok=(0, 1))
+    t = last(py('kitstate.py', '--check', B('kits_r4.zmt'), B('kits_r9.zmt'), g['kits_zmt'], c.R('kits', 'r9_kitstate.tsv'), out=L, ok=(0, 1)))
+    log(f'  kitstate: {t}'); bad += [] if t.strip() == 'CHECK OK' else ['kit states']
+    t = py('kitbundlewrite.py', '--same', B('kits_r9.zmt'), B('kits_final.zmt'), out=L, ok=(0, 1))
     log('  outfit twins (kitbundlewrite --same): ' + ' / '.join(t.strip().splitlines()[-2:])); bad += [] if last(t).strip() == 'LSCH identical' else ['kit twins']
     t = py('buycheck.py', B('awards_final.zmt'), B('added_final.txt'), '--locked=' + c.R('records', 'game_locked.txt'), *c.R3, c.ROBES, c.R4, c.OUTF, out=L, ok=(0, 1))
     log('  can be bought: ' + ' / '.join(t.strip().splitlines()[-2:])); bad += [] if last(t).strip() == 'BUY OK' else ['items that cannot be bought']
@@ -813,11 +816,43 @@ def layer_of(mods):
     return None
 
 
+VISE_FILES = ('xinput1_4.dll', 'vise_core.dll', 'ViceHook.dll')
+
+
+def vise_bridge(path):
+    """True when this ViceHook.dll is VISE's own copy (VISE 0.6.0 and newer ship it beside the layer's exe)."""
+    try:
+        with open(path, 'rb') as f: return b'vise_compat_vicehook_init' in f.read()
+    except OSError:
+        return False
+
+
+def vise_dir(mods):
+    """The folder of the layer's exe when a complete VISE sits in it: the layer then loads our plugin from `mods`
+    without a ViceHook.dll there. None otherwise."""
+    mods = os.path.abspath(mods); up = os.path.dirname(mods); own = vodka_config().get('modsDir')
+    dirs = [(up, 'vodka.exe'), (os.path.join(up, 'bin'), 'larp.exe')]
+    if own and os.path.normcase(os.path.abspath(own)) == os.path.normcase(mods): dirs += [(d, 'vodka.exe') for d in vodka_dirs()]
+    for d, exe in dirs:
+        if all(os.path.isfile(os.path.join(d, n)) for n in (exe,) + VISE_FILES) and vise_bridge(os.path.join(d, 'ViceHook.dll')): return d
+    return None
+
+
+def loader_of(mods):
+    """'ViceHook', 'VISE' or None: what will load the plugin from this mods folder."""
+    if os.path.isfile(os.path.join(mods, 'ViceHook.dll')): return 'ViceHook'
+    return 'VISE' if vise_dir(mods) else None
+
+
 def mods_of_file(path):
     """The mods folder that goes with vodka.exe, vodka-launcher.exe, larp.exe or ViceHook.dll; None for another file."""
     if not path or not os.path.isfile(path): return None
     d, name = os.path.split(os.path.abspath(path)); name = name.lower()
-    if name == 'vicehook.dll': return d
+    if name == 'vicehook.dll':
+        if not vise_bridge(path): return d
+        for m in (os.path.join(d, 'mods'), os.path.join(os.path.dirname(d), 'mods')):     # VISE's copy is beside the exe
+            if layer_of(m): return m
+        return None
     if name in ('vodka.exe', 'vodka-launcher.exe'): m = os.path.join(d, 'mods')
     elif name == 'larp.exe': m = os.path.join(os.path.dirname(d), 'mods')
     else: return None
@@ -896,14 +931,16 @@ def mods_candidates(search=False):
 
 
 def find_mods():
-    """The mods folder: the first candidate holding ViceHook.dll (that is the one that runs); else None (ask)."""
-    seen = []
+    """The mods folder: the first candidate with ViceHook.dll, else the first one VISE loads from; else None (ask)."""
+    seen = []; vise = None
     for where, d in mods_candidates():
         d = os.path.abspath(d)
         if d in seen: continue
         seen.append(d)
-        if os.path.isfile(os.path.join(d, 'ViceHook.dll')): return where, d
-    return None
+        by = loader_of(d)
+        if by == 'ViceHook': return where, d
+        if by == 'VISE' and not vise: vise = (where, d)
+    return vise
 
 
 def find_game(mods):
@@ -1069,7 +1106,7 @@ def main():
     if not a.mods and a.command in ('install', 'uninstall', 'build'):
         m = find_mods()
         if m: confirm('mods', m[0], m[1], a.yes); a.mods = m[1]
-        elif a.command != 'build': ap.error('no mods folder found (one with ViceHook.dll): name it with --mods')
+        elif a.command != 'build': ap.error('no mods folder found (one with ViceHook.dll, or one of a layer with VISE 0.6.0 or newer): name it with --mods')
     if not a.game:
         gm = find_game(a.mods and os.path.abspath(a.mods))
         if not gm: ap.error('no game folder found: name it with --game')

@@ -7,7 +7,10 @@
 #include "pauseentry.h"
 #include "store.h"
 #include "studio.h"
+#include "takeoff.h"
+#include "payoutfix.h"
 #include "ui.h"
+#include "vest.h"
 
 namespace {
 void scriptMain() {
@@ -18,10 +21,13 @@ void scriptMain() {
     autoadd::load();
     ws::log("ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
     for (;;) {
+        payoutfix::tick();
         ui::tick();
         nativeshop::tick();
         pauseentry::tick();
         studio::tick();
+        vest::tick();
+        takeoff::tick();
         if (!nativeshop::busy()) autoadd::tick();
         WAIT(0);
     }
@@ -37,12 +43,15 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
             logLine("WardrobeStudio: UiKit.dll (UiKit " UIKIT_NEEDED_STRING " or newer) is not in the mods folder: WardrobeStudio does not start");
             break;
         }
+        vest::early();
         scriptRegister(module, scriptMain);
         scriptRegister(module, ws::jobs::workerMain);
         keyboardHandlerRegister(ui::onKey);
         break;
     case DLL_PROCESS_DETACH:
         nativeshop::onUnload(reserved != nullptr);
+        vest::onUnload(reserved != nullptr);
+        takeoff::onUnload(reserved != nullptr);
         keyboardHandlerUnregister(ui::onKey);
         scriptUnregister(module);
         break;

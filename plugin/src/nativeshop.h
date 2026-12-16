@@ -14,5 +14,7 @@ bool closing();
 bool takeFallback();
 void tick();
 void onTurnKey(DWORD vk, bool down);
+uint64_t programOf(uint32_t name);
+uint64_t scriptThread();
 void onUnload(bool processExit);
 }

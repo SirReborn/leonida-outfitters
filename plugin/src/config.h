@@ -9,9 +9,19 @@ extern bool turnKeysBlock;
 
 extern bool turnKeysGuard;
 
+extern int truekeysArrows;
+
 extern int autoAddPerSecond;
 
 extern bool autoAddEnabled;
 
+extern bool keepVest;
+extern bool takeOffAny;
+extern bool ownWorn;
+extern bool keepSaved;
+
+extern bool wearStyle;
+
+extern bool ownedLog;
 void load();
 }

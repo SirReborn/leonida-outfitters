@@ -7,6 +7,62 @@ How versions after 1.0.0 work: 1.0.0 has every reviewed piece. Pieces that do no
 **Experimental** section. Each later version moves a batch of fixed pieces to their proper place and names
 them here, under "Fixed" ("these pieces can now be worn properly"), with each piece's new menu path.
 
+## [Unreleased]
+
+## [1.0.2] - 2026-12-16
+
+### Fixed
+- Tops that showed nothing at all, or hid parts of the chest, stomach or forearms, now use a version that fits the
+  player. About 880 pieces for Jason and Lucia, most of them in Tops > Polo Shirts, Tops > Shirts > Casual,
+  Tops > Shirts > Hawaiian, Tops > Hoodies, Tops > Tank Tops and Tops > T-Shirts.
+- Outfits that were missing pieces are complete again, among them Police Officer (VC 1) and (VC 2) for both
+  characters, SWAT Officer (2), Prison Guard, Dirtycop 01 (2), Dirtycop 02 (1), Bar Aviator2 and Rosebud (1).
+- Nate Bozer (2): the vest no longer clips through the jacket.
+- Sweat Juicy (3) has shorts.
+- The installer accepts VISE 0.6.0 or newer as the mod loader. ViceHook is no longer needed next to it.
+- Car sales and other payouts pay the game's normal amount again. They could pay thousands of times too much.
+- Saved outfits should no longer be emptied when they hold a piece you do not own. We had no save with this problem to
+  test on: if it still happens to you, please open an issue.
+- Every piece that comes with an outfit you choose in the wardrobe page is added to your wardrobe, so the outfit can be
+  saved.
+- Holsters, duty belts, patches and badges worn together can each be taken off, without putting them on again first.
+- Bulletproof vests stay on when you come home, when you get wasted and when you load a save while playing. A vest with no armor left is
+  filled again when you respawn or put it on.
+- Outfits with a bulletproof vest that you already own can be worn again from the wardrobe. Choosing one did nothing.
+- With the TrueKeys mod, the left and right arrow keys move through the wardrobe page again, and holding Control closes
+  the whole page.
+- The mermaid tail and the mannequin body parts show again. The player's own body still shows through them.
+
+### Added
+- Worn pieces can be taken off on the Wardrobe Studio page and in the home wardrobe, tops and footwear too.
+- 81 baseball caps can be worn backwards (28 for Jason, 53 for Lucia). Choose it under Wear Style in the home wardrobe.
+
+### Changed
+- Seven rolled sleeve shirts are now in Tops > Shirts > Tactical.
+- Three sleeveless denim-style shirts are now in Tops > Shirts > Costume.
+- Seven low-detail camp shirts are now in Accessories > Experimental.
+- Outfits made of a single piece or only shoes (Easter Eggs Outfit 1-11, Boat Shoes, Flip Flops, Uniforms Outfit 2-4) are
+  now in Outfits > Experimental. The three uniforms are named Outfit (12), (13) and (14) there.
+- The outfit "Costume Suit" is now named "Merman".
+
+### Removed
+- One of two identical Velvet Robes.
+
+### Known issues
+Not fixed in this version. They are next on the list.
+- Nails from Wardrobe Studio do not show if you have had your nails done at a salon.
+- A bulletproof vest can be gone after you close and restart the game, and vests are not saved with an outfit. Armor put
+  on in the weapon wheel can be a different vest from the one you wore.
+- Some helmets come off by themselves, because the game treats them as motorcycle helmets.
+- The camera can sit too close behind the player when the Wardrobe Studio page opens. Leave the page and open it again.
+- Taking footwear off puts on a plain pair of shoes instead of showing bare feet.
+- With the TrueKeys mod, A and D do not turn the player in the home wardrobe.
+- Two players reported crashes. The cause is not known yet: if it happens to you, please open an issue and attach
+  `ViceHook.log` from the mods folder, or `vise.log` from the folder with `vodka.exe`.
+- Saved outfits that an earlier version emptied cannot be brought back. A save from before that still has them.
+- If the clothing pack is installed but the plugin does not run, payouts are far too high. Keep ViceHook or VISE
+  installed, and remove Wardrobe Studio with its uninstaller, not by deleting files.
+
 ## [1.0.1] - 2026-12-15
 
 ### Fixed
@@ -36,5 +92,6 @@ First public release.
 - Loading a save without Wardrobe Studio removes the added pieces from the inventory.
 - No shop in the world yet.
 
+[1.0.2]: https://github.com/SirReborn/wardrobe-studio/releases/tag/v1.0.2
 [1.0.1]: https://github.com/SirReborn/wardrobe-studio/releases/tag/v1.0.1
 [1.0.0]: https://github.com/SirReborn/wardrobe-studio/releases/tag/v1.0.0

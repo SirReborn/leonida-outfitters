@@ -2,7 +2,7 @@
     easy.py install | uninstall
 Finds the folders, asks, then checks, builds and installs. Everything it does is written to Install.log beside the
 .bat files (folders only as <game>, <mods>). It ships no mod loader and does not care which one is there: ViceHook
-and the copy that comes with Kerosene are both a file named ViceHook.dll in the mods folder. (VISE: not supported yet.)"""
+and the copy that comes with Kerosene are both a file named ViceHook.dll in the mods folder; VISE 0.6.0 and newer has its own beside vodka.exe or larp.exe."""
 import datetime, os, shutil, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE); sys.dont_write_bytecode = True
@@ -56,7 +56,8 @@ def pick_program(title):
 def add_loader(d):
     """The mods folder is known but has no loader: open it for the player and wait. False: the player gave up."""
     say(f'\nThere is no mod loader in this folder yet:\n  {d}')
-    say(f'Wardrobe Studio needs one: the file {LOADER}. It is not part of this download; get it from your mod loader\'s page.')
+    say(f'Wardrobe Studio needs one: the file {LOADER}, or VISE 0.6.0 or newer beside vodka.exe or larp.exe.')
+    say('It is not part of this download; get it from your mod loader\'s page.')
     if not yes('Open this folder now, so you can put it in?' + ('' if os.path.isdir(d) else ' (The folder is created first.)')): return False
     os.makedirs(d, exist_ok=True)
     os.startfile(d)
@@ -94,7 +95,10 @@ def mods_folder():
         if not d:
             say('  No mods folder belongs to that choice.')
             if not yes('Choose again?'): raise S.Fail('no mods folder was chosen')
-    if not has_loader(d) and not add_loader(d): raise S.Fail(f'there is no mod loader ({LOADER}) in the mods folder. Put one in, then run this again')
+    if not has_loader(d) and not add_loader(d): raise S.Fail(f'there is no mod loader ({LOADER}) in the mods folder, and no VISE 0.6.0 or newer. Put one in, then run this again')
+    say(f'Mod loader: {S.loader_of(d)}')
+    v = S.vise_dir(d); twice = v and os.path.join(v, 'plugins', PLUGIN)
+    if twice and os.path.isfile(twice): raise S.Fail(f'{PLUGIN} is also in the plugins folder of VISE, so it would load twice. Delete this file, then run this again:\n  {twice}')
     return d
 
 
@@ -128,7 +132,7 @@ def choose(what, found, title, good, wrong, pick=None):
         if not yes('Choose another folder?'): raise S.Fail('no usable folder was chosen')
 
 
-def has_loader(d): return os.path.isfile(os.path.join(d, LOADER))
+def has_loader(d): return S.loader_of(d) is not None
 
 
 def game_folder(mods, given=None):

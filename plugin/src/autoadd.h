@@ -2,6 +2,10 @@
 #pragma once
 namespace autoadd {
 void load();
+
+void wearing(const unsigned* items, int n, const char* why);
+
+int markedWorn(int inventory, unsigned item, unsigned* slot);
 void tick();
 bool running();
 int percent();

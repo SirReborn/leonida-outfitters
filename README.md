@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/badge-version.png" height="28" alt="Version 1.0.1">
+  <img src="docs/images/badge-version.png" height="28" alt="Version 1.0.2">
   <img src="docs/images/badge-game.png" height="28" alt="GTA VI 1.0.2.1 only">
   <img src="docs/images/badge-layers.png" height="28" alt="Runs on LarpCity and VODKA">
   <img src="docs/images/badge-mode.png" height="28" alt="Story mode only">
@@ -74,7 +74,7 @@
 - **A mod loader, already installed:** [ViceHook](https://github.com/0x000NULL/vicehook), or the copy that comes with
   Kerosene. Both are a file named `ViceHook.dll` in your `mods` folder, and only one may be there. The loader is not in
   the download. If it is missing, Install.bat opens the right folder so you can put it in.
-  VISE alone is not enough. VISE 0.6.0 can stay installed next to ViceHook.
+  **[VISE](https://github.com/letilav0/VISE) 0.6.0 or newer works too**, without ViceHook. If you have both, both can stay.
 - About 2.5 GB of free disk space during the install. About 520 MB stays in use.
 
 This project does not say where to get the game and does not answer questions about it.
@@ -82,7 +82,7 @@ This project does not say where to get the game and does not answer questions ab
 ## Install
 
 1. Close the game.
-2. Download `wardrobe-studio-1.0.1.zip` from [Releases](../../releases/latest).
+2. Download `wardrobe-studio-1.0.2.zip` from [Releases](../../releases/latest).
 3. Extract the whole zip to any folder: right-click it, **Extract All**.
 4. Double-click **Install.bat**. Windows may say the publisher is unknown, because the file is not signed. If you
    downloaded it from this page, click **Run**. If you get a blue window instead, click **More info**, then
@@ -113,6 +113,9 @@ outfits stay.
    pieces again for free.
 2. Close the game and double-click **Uninstall.bat**. It lists the files, asks, and puts back every file it replaced.
 
+Always remove it this way. If you only delete the plugin or the mod loader, the clothing files stay in the game, and car
+sales and other payouts pay far too much.
+
 ## Works with other mods
 
 - Mods that only add their own plugin, such as trainers, should work beside it.
@@ -121,6 +124,9 @@ outfits stay.
 - Install.bat lists files of another mod under **ANOTHER MOD** before it replaces them. If you say yes they are backed
   up, and that mod may not work until you run Uninstall.bat.
 - It cannot see a clash when the other mod keeps its clothing or shop lists in a different place.
+- **Villain Wear:** dress with one of the two mods at a time.
+- **TrueKeys with VODKA:** both change the keyboard. Set `Enabled = 0` in `bindings.ini`, beside `vodka.exe`, so that only
+  TrueKeys does it.
 - VODKA and LarpCity can share one game folder. If you have both, run Uninstall.bat before you play with the other one.
 
 ## Known limits
@@ -130,11 +136,12 @@ outfits stay.
   don't sit right yet are in **Experimental**, where you can still wear them.
 - **The first open after starting the game** has failed once in testing; open it again and it comes up.
 - No shop in the world yet: it comes in a later version.
+- Bugs we know about and have not fixed yet are in the [changelog](CHANGELOG.md), under **Known issues**.
 
 ## Report a problem
 
 [Open an issue](../../issues/new/choose) and pick **Bug report**, or **Suggestion** for an idea. The bug form asks for
-VODKA or LarpCity, the loader version and the lines from `ViceHook.log` (in the `mods` folder). Wardrobe Studio writes
+VODKA or LarpCity, the loader version and the lines from `ViceHook.log` (in the `mods` folder; with only VISE: `vise.log`, beside `vodka.exe` or `larp.exe`). Wardrobe Studio writes
 only file names into that log, but other programs may write your Windows user name there: **replace it before you
 paste**. If the install stopped, add `Install.log` from the extracted folder.
 For a piece that looks wrong, give its full menu path: category, sub-category and its place in the list.

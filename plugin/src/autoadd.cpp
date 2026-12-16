@@ -41,7 +41,7 @@ constexpr int kLogFirst = 20;
 constexpr int kMaxFails = 4;
 
 struct alignas(16) Guid { uint64_t a = 0, b = 0; bool null() const { return !a && !b; } };
-struct Piece { uint32_t id; char who; uint64_t tried = 0; int fails = 0; int sent = 0; bool reported = false; };
+struct Piece { uint32_t id; char who; bool game = false; uint64_t tried = 0; int fails = 0; int sent = 0; bool reported = false; };
 std::vector<Piece> g_pieces;
 std::vector<size_t> g_queue, g_found;
 size_t g_scanAt = 0;
@@ -244,7 +244,7 @@ void auditSlice(int32_t inv, char w) {
 constexpr uint64_t kUnlockMgrPtr = 0xA922F90;
 constexpr uint64_t kUnlockFindRva = 0x93E950;
 constexpr uint8_t kUnlockFindSig[] = {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8D, 0x71, 0x28, 0x48, 0x89, 0xCB, 0x89, 0xD7};
-constexpr uint8_t kUnlockBits = 0x0E, kUnlockDefault = 0x80;
+constexpr uint8_t kUnlockVisible = 0x04, kUnlockBits = 0x0E, kUnlockDefault = 0x80;
 constexpr size_t kUnlockPerTick = 1000;
 constexpr uint64_t kUnlockEvery = 2000;
 int g_unlockState = 0;
@@ -258,16 +258,16 @@ bool unlockCodeOk(uint64_t base) {
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
-int unlockOne(uint64_t base, uint32_t id, uint8_t* before) {
+int unlockOne(uint64_t base, uint32_t id, uint8_t* before, uint8_t bits = kUnlockBits) {
     __try {
         const uint64_t mgr = *reinterpret_cast<const uint64_t*>(base + kUnlockMgrPtr);
         if (!mgr) return 0;
         volatile uint8_t* flag = reinterpret_cast<uint8_t* (*)(uint64_t, uint32_t)>(base + kUnlockFindRva)(mgr, id);
         if (!flag) return 0;
         const uint8_t old = *flag;
-        if ((old & kUnlockBits) == kUnlockBits) return 0;
+        if ((old & bits) == bits) return 0;
         *before = old;
-        *flag = uint8_t(old | kUnlockBits | ((old & kUnlockBits) ? 0 : kUnlockDefault));
+        *flag = uint8_t(old | bits | ((old & kUnlockBits) ? 0 : kUnlockDefault));
         return 1;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
 }
@@ -329,11 +329,12 @@ void load() {
     char line[128];
     std::unordered_set<uint32_t> seen;
     while (fgets(line, sizeof line, f)) {
-        unsigned id = 0, like = 0; char c = '?';
-        if (sscanf(line, "%x %x %c", &id, &like, &c) < 1 || !id) continue;
-        if (seen.insert(id).second) g_pieces.push_back({id, c});
+        unsigned id = 0, like = 0; char c = '?', tag = 0;
+        if (sscanf(line, "%x %x %c %c", &id, &like, &c, &tag) < 1 || !id) continue;
+        if (seen.insert(id).second) g_pieces.push_back({id, c, tag == 'g'});
     }
     fclose(f);
+    const int games = (int)std::count_if(g_pieces.begin(), g_pieces.end(), [](const Piece& p) { return p.game; });
 
     int given = 0;
     if (FILE* nk = _wfopen((ws::moduleDir() + L"WardrobeStudio_notkept.txt").c_str(), L"r")) {
@@ -342,7 +343,8 @@ void load() {
         fclose(nk);
         for (Piece& p : g_pieces) if (no.count(p.id)) { p.sent = 2; p.reported = true; given++; }
     }
-    ws::log("autoadd: %d pieces listed, %d of them given up earlier (not kept by the game)", (int)g_pieces.size(), given);
+    ws::log("autoadd: %d pieces listed, %d of them the game's own (never given), %d given up earlier (not kept by the game)",
+            (int)g_pieces.size(), games, given);
     g_nextScan = ws::now() + 8000;
     QueryPerformanceFrequency(&g_qpf);
     g_run = Run{};
@@ -352,6 +354,37 @@ void load() {
     else
         ws::log("autoadd: off ([AutoAdd] enabled = 0): nothing is added; pieces are taken for $0 on the Wardrobe page");
     g_ownedLogged = -1; g_ownedLoggedWho = 0;
+}
+
+void wearing(const unsigned* items, int n, const char* why) {
+    const Ped me = ws::me();
+    if (g_off || g_pieces.empty() || !g_queue.empty() || !ws::exists(me)) return;
+    const std::string who = ws::who(me);
+    const char w = who == "Jason" ? 'j' : who == "Lucia" ? 'l' : 0;
+    const int32_t inv = vh::invoke<int32_t>(INV_ID_FROM_PED, me);
+    if (!w || inv == -1 || inv == 0) return;
+    const uint64_t base = reinterpret_cast<uint64_t>(getGameBase()), t = ws::now();
+    for (int i = 0; i < n && !g_off; i++) {
+        const uint32_t item = items[i];
+        alignas(16) uint8_t info[0x40] = {};
+        if (!vh::invoke<bool>(ITEM_INFO, (uint64_t)item, reinterpret_cast<uint64_t>(info), (uint64_t)0)) continue;
+        if (count(inv, item) > 0) {
+            if (g_unlockState != 1 || vh::invoke<bool>(UNLOCK_VISIBLE, (uint64_t)item, (uint64_t)0)) continue;
+            uint8_t before = 0;
+            if (unlockOne(base, item, &before, kUnlockVisible) == 1)
+                ws::log("own worn: %08X is owned but hidden (flags %02X): made visible, so the outfit can be saved", item, before);
+            continue;
+        }
+        for (Piece& p : g_pieces) {
+            if (p.id != item) continue;
+            if (!p.game && (p.who == w || p.who == '?') && p.sent < 2 && p.fails < kMaxFails && t - p.tried > 10000) {
+                addOne(inv, p);
+                g_addedInRun = 0;
+                ws::log("own worn: %08X is worn but was not owned (%s): added to the wardrobe", item, why);
+            }
+            break;
+        }
+    }
 }
 
 bool running() { return !g_queue.empty() && g_run.total > 0; }
@@ -437,7 +470,7 @@ void tick() {
         checked++;
         g_listedInPass++;
         if (count(inv, p.id) > 0) { p.fails = 0; p.tried = 0; p.sent = 0; g_ownedInPass++; continue; }
-        if (!cfg::autoAddEnabled) continue;
+        if (!cfg::autoAddEnabled || p.game) continue;
 
         if (p.sent >= 2) {
             if (!p.reported) {
@@ -474,5 +507,17 @@ void tick() {
     if (!g_found.empty()) g_slotsLogged = false;
     g_queue.swap(g_found);
     g_found.clear();
+}
+int markedWorn(int inventory, unsigned item, unsigned* slot) {
+    constexpr uint64_t INV_GET_ITEM = 0x3B546F7668FF1710ull;
+    *slot = slotFor(item);
+    const Guid parent = wardrobeParent(inventory);
+    if (parent.null() || !*slot) return -1;
+    Guid in = parent, out;
+    if (!vh::invoke<bool>(INV_GUID_FROM_ITEMID, (uint64_t)(int64_t)inventory, reinterpret_cast<uint64_t>(&in), (uint64_t)item,
+                          (uint64_t)*slot, reinterpret_cast<uint64_t>(&out)) || out.null()) return -1;
+    alignas(16) uint8_t data[0x80] = {};
+    if (!vh::invoke<bool>(INV_GET_ITEM, (uint64_t)(int64_t)inventory, reinterpret_cast<uint64_t>(&out), reinterpret_cast<uint64_t>(data), (uint64_t)0)) return -1;
+    return data[0x28] ? 1 : 0;
 }
 }
