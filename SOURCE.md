@@ -41,7 +41,7 @@ The setup has no network code.
 - Game files. There are none here or in the zip.
 
 ## Check the download
-- The release page shows the SHA-256 of the zip. In PowerShell: `Get-FileHash wardrobe-studio-1.0.2.zip`
+- The release page shows the SHA-256 of the zip. In PowerShell: `Get-FileHash wardrobe-studio-1.0.3.zip`
 - `SHA256SUMS.txt` in the zip lists every file. The installer scripts there are the same files as here.
 
 ## Build it yourself

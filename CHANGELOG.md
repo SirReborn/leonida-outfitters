@@ -9,6 +9,16 @@ them here, under "Fixed" ("these pieces can now be worn properly"), with each pi
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-16
+
+### Fixed
+- The installer works with LMB, where `larp.exe` and the `mods` folder are both inside `bin`. With VISE in `bin\vise`, the
+  plugin goes into `bin\vise\plugins`.
+
+### Known issues
+- With ExtendedShops installed, the Wardrobe row in the pause menu can open ExtendedShops instead, and the ExtendedShops
+  row is missing.
+
 ## [1.0.2] - 2026-12-16
 
 ### Fixed
@@ -92,6 +102,7 @@ First public release.
 - Loading a save without Wardrobe Studio removes the added pieces from the inventory.
 - No shop in the world yet.
 
+[1.0.3]: https://github.com/SirReborn/wardrobe-studio/releases/tag/v1.0.3
 [1.0.2]: https://github.com/SirReborn/wardrobe-studio/releases/tag/v1.0.2
 [1.0.1]: https://github.com/SirReborn/wardrobe-studio/releases/tag/v1.0.1
 [1.0.0]: https://github.com/SirReborn/wardrobe-studio/releases/tag/v1.0.0

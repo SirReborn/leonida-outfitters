@@ -47,7 +47,7 @@ VICERPF = os.path.join(HERE, 'tools', 'vicerpf', 'vicerpf.exe')
 RECIPE = os.path.join(HERE, 'recipe')
 SUPPORTED = os.path.join(HERE, 'supported.json')
 EXE = 'game_scarlett_master.exe'
-SETUP_VERSION = 'ws-setup 5.1 (pack round 9 recipe)'
+SETUP_VERSION = 'ws-setup 5.2 (pack round 9 recipe)'
 LANGS = ['american', 'brazilian', 'chinesesimp', 'chinesetrad', 'french', 'german', 'italian', 'japanese', 'korean',
          'mexican', 'polish', 'russian', 'spanish']
 
@@ -441,7 +441,7 @@ def pause_rows_for(c):
     if c.pause_rows_arg is not None:
         return [w for w in c.pause_rows_arg.split(',') if w]
     if c.mods:
-        return [r['row'] for r in rows if r.get('always') or os.path.isfile(os.path.join(c.mods, r['plugin']))]
+        return [r['row'] for r in rows if r.get('always') or any(os.path.isfile(os.path.join(d, r['plugin'])) for d in {c.mods, plugin_dir(c.mods)})]
     return DEFAULT_ROWS
 
 
@@ -451,11 +451,11 @@ def layer_row_for(c):
     where the row would have nothing behind it."""
     if c.layer_row_arg in ('on', 'off'): return c.layer_row_arg == 'on', f'--layer-row {c.layer_row_arg}'
     if not c.mods: return False, 'auto: no mods folder named'
-    exe = os.path.join(os.path.dirname(c.mods), 'bin', 'larp.exe')
+    root = layer_root(c.mods); exe = os.path.join(root, 'bin', 'larp.exe')
     if not os.path.isfile(exe): return False, 'auto: no LarpCity larp.exe beside the mods folder'
     data = open(exe, 'rb').read()
     has = b'LARP_PAUSE_SETTINGS' in data and b'larp_hle::settings::pause' in data
-    bt = os.path.join(os.path.dirname(c.mods), 'BUILD.txt')
+    bt = os.path.join(root, 'BUILD.txt')
     ver = open(bt, encoding='utf-8', errors='replace').readline().strip() if os.path.isfile(bt) else 'no BUILD.txt'
     return has, f'auto: larp.exe {"has" if has else "lacks"} the LARP settings row ({ver})'
 
@@ -743,8 +743,8 @@ def targets(game, mods, src):
             out.append((p, os.path.join(game, 'pack', 'wardrobe000', rel), '<game>/pack/wardrobe000/' + rel.replace('\\', '/')))
     for r_, _, fs in os.walk(os.path.join(src, 'mods')):
         for f in fs:
-            p = os.path.join(r_, f); rel = os.path.relpath(p, os.path.join(src, 'mods'))
-            out.append((p, os.path.join(mods, rel), '<mods>/' + rel.replace('\\', '/')))
+            p = os.path.join(r_, f); rel = place(mods, os.path.relpath(p, os.path.join(src, 'mods')).replace('\\', '/'))
+            out.append((p, lab_path(game, mods, '<mods>/' + rel), '<mods>/' + rel))
     return out
 
 
@@ -806,11 +806,31 @@ def americas_config():
         return {}
 
 
+def mods_in_bin(d):
+    """True when this folder holds larp.exe AND the mods folder it uses (the LMB layout: bin\\larp.exe, bin\\mods).
+    LarpCity itself has its mods folder beside bin; that one wins unless bin\\mods holds a loader."""
+    m = os.path.join(d, 'mods')
+    if not (os.path.isfile(os.path.join(d, 'larp.exe')) and os.path.isdir(m)): return False
+    return any(os.path.isfile(os.path.join(m, n)) for n in ('vise_loader.dll', 'ViceHook.dll')) or not os.path.isdir(os.path.join(os.path.dirname(d), 'mods'))
+
+
+def larp_mods(d):
+    """The mods folder of the larp.exe in folder d."""
+    return os.path.join(d if mods_in_bin(d) else os.path.dirname(d), 'mods')
+
+
+def layer_root(mods):
+    """The layer's top folder: the one above mods, or above bin when mods is inside bin."""
+    up = os.path.dirname(os.path.abspath(mods))
+    return os.path.dirname(up) if mods_in_bin(up) else up
+
+
 def layer_of(mods):
     """The layer a mods folder belongs to, also when the folder is empty or not made yet; None when it is not one."""
     up = os.path.dirname(os.path.abspath(mods))
     if os.path.isfile(os.path.join(up, 'vodka.exe')): return 'VODKA'
-    if os.path.isfile(os.path.join(up, 'bin', 'larp.exe')): return 'LarpCity'
+    if mods_in_bin(up): return 'LarpCity (mods folder inside bin)'
+    if os.path.isfile(os.path.join(up, 'bin', 'larp.exe')) and not mods_in_bin(os.path.join(up, 'bin')): return 'LarpCity'
     own = vodka_config().get('modsDir')
     if own and os.path.normcase(os.path.abspath(own)) == os.path.normcase(os.path.abspath(mods)): return 'VODKA (the mods folder set in its launcher)'
     return None
@@ -828,14 +848,31 @@ def vise_bridge(path):
 
 
 def vise_dir(mods):
-    """The folder of the layer's exe when a complete VISE sits in it: the layer then loads our plugin from `mods`
-    without a ViceHook.dll there. None otherwise."""
+    """The folder VISE sits in, None without one. Beside the layer's exe: the layer then loads our plugin from `mods`
+    without a ViceHook.dll there. Or its own folder `vise` beside the exe, started by mods\\vise_loader.dll: see plugin_dir."""
     mods = os.path.abspath(mods); up = os.path.dirname(mods); own = vodka_config().get('modsDir')
+    v = os.path.join(up, 'vise')
+    if os.path.isfile(os.path.join(mods, 'vise_loader.dll')) and layer_of(mods) and vise_bridge(os.path.join(v, 'ViceHook.dll')): return v
     dirs = [(up, 'vodka.exe'), (os.path.join(up, 'bin'), 'larp.exe')]
     if own and os.path.normcase(os.path.abspath(own)) == os.path.normcase(mods): dirs += [(d, 'vodka.exe') for d in vodka_dirs()]
     for d, exe in dirs:
         if all(os.path.isfile(os.path.join(d, n)) for n in (exe,) + VISE_FILES) and vise_bridge(os.path.join(d, 'ViceHook.dll')): return d
     return None
+
+
+def plugin_dir(mods):
+    """Where the plugin and its own files go: vise\\plugins when VISE has its own folder and is the only loader, else mods."""
+    mods = os.path.abspath(mods); v = vise_dir(mods)
+    if v and v == os.path.join(os.path.dirname(mods), 'vise') and loader_of(mods) == 'VISE': return os.path.join(v, 'plugins')
+    return mods
+
+
+def place(mods, rel):
+    """The path from the mods folder, with /, of a file this mod ships as mods/<rel>: ../vise/plugins/<rel> for the plugin's own
+    files when plugin_dir is not the mods folder. UiKit.dll, fonts, the archive DLL and rpf are always in mods."""
+    if not rel.startswith('WardrobeStudio') or rel == 'WardrobeStudioArchives.dll': return rel
+    d = os.path.relpath(plugin_dir(mods), os.path.abspath(mods)).replace('\\', '/')
+    return rel if d == '.' else d + '/' + rel
 
 
 def loader_of(mods):
@@ -854,7 +891,7 @@ def mods_of_file(path):
             if layer_of(m): return m
         return None
     if name in ('vodka.exe', 'vodka-launcher.exe'): m = os.path.join(d, 'mods')
-    elif name == 'larp.exe': m = os.path.join(os.path.dirname(d), 'mods')
+    elif name == 'larp.exe': m = larp_mods(d)
     else: return None
     return m if layer_of(m) else None
 
@@ -906,7 +943,7 @@ def mods_candidates(search=False):
     for p in running_paths(['larp.exe', 'vodka.exe', 'vodka-launcher.exe']):
         d = os.path.dirname(p)
         if os.path.basename(p).lower() == 'larp.exe':
-            c.append(('running larp.exe', os.path.join(os.path.dirname(d), 'mods')))
+            c.append(('running larp.exe', larp_mods(d)))
         else:
             c.append(('running vodka.exe', os.path.join(d, 'mods')))
     for d in vodka_dirs(): c.append(('VODKA InstallDir (registry)', os.path.join(d, 'mods')))
@@ -927,7 +964,8 @@ def mods_candidates(search=False):
             for p in search_pc()[n]:
                 m = mods_of_file(p)
                 if m: c.append((f'found {n}', m))
-    return c
+    # a layer named above by the mods folder beside bin, while that one has it inside bin
+    return [(w, larp_mods(b) if mods_in_bin(b) else d) for w, d in c for b in [os.path.join(os.path.dirname(os.path.abspath(d)), 'bin')]]
 
 
 def find_mods():
@@ -947,8 +985,8 @@ def find_game(mods):
     """The game folder: LarpCity's game-dir.txt beside the mods folder, or VODKA's paths.gameDir; else None (ask)."""
     tries = []
     if mods:
-        p = os.path.join(os.path.dirname(mods), 'game-dir.txt')
-        if os.path.isfile(p): tries.append(('LarpCity game-dir.txt', open(p, encoding='utf-8-sig').read().strip().strip('"')))
+        for p in {os.path.join(d, 'game-dir.txt'): 0 for d in (os.path.dirname(mods), layer_root(mods))}:
+            if os.path.isfile(p): tries.append(('LarpCity game-dir.txt', open(p, encoding='utf-8-sig').read().strip().strip('"')))
     gd = vodka_config().get('gameDir')
     if gd: tries.append(('VODKA launcher-config paths.gameDir', gd))
     if americas_config().get('GameFolder'): tries.append(('AmericasLauncher GameFolder', americas_config()['GameFolder']))
@@ -1034,6 +1072,8 @@ def lab_of(game, mods, path):
         try: r = os.path.relpath(path, root)
         except ValueError: continue      # on another drive than this root
         if not r.startswith('..'): return tag + '/' + r.replace('\\', '/')
+    r = os.path.relpath(path, mods).replace('\\', '/') if os.path.splitdrive(path)[0].lower() == os.path.splitdrive(mods)[0].lower() else ''
+    if (r + '/').startswith('../vise/plugins/'): return '<mods>/' + r      # place()
     raise Fail('outside the game and mods folders: ' + log.redact(path))
 
 
@@ -1046,7 +1086,7 @@ def remove_empty_dirs(game, mods, dirs):
 
 def lab_path(game, mods, lab):
     if lab.startswith('<game>/'): return os.path.join(game, *lab[len('<game>/'):].split('/'))
-    return os.path.join(mods, *lab[len('<mods>/'):].split('/'))
+    return os.path.normpath(os.path.join(mods, *lab[len('<mods>/'):].split('/')))
 
 
 def restore_one(game, mods, lab, bdir, backed, created, our_hash):

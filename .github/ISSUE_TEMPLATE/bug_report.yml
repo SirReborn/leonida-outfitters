@@ -16,8 +16,8 @@ body:
     id: mod-version
     attributes:
       label: Mod version
-      description: The version of the zip you downloaded, for example 1.0.2.
-      placeholder: "1.0.2"
+      description: The version of the zip you downloaded, for example 1.0.3.
+      placeholder: "1.0.3"
     validations:
       required: true
   - type: dropdown

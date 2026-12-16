@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/badge-version.png" height="28" alt="Version 1.0.2">
+  <img src="docs/images/badge-version.png" height="28" alt="Version 1.0.3">
   <img src="docs/images/badge-game.png" height="28" alt="GTA VI 1.0.2.1 only">
   <img src="docs/images/badge-layers.png" height="28" alt="Runs on LarpCity and VODKA">
   <img src="docs/images/badge-mode.png" height="28" alt="Story mode only">
@@ -75,6 +75,7 @@
   Kerosene. Both are a file named `ViceHook.dll` in your `mods` folder, and only one may be there. The loader is not in
   the download. If it is missing, Install.bat opens the right folder so you can put it in.
   **[VISE](https://github.com/letilav0/VISE) 0.6.0 or newer works too**, without ViceHook. If you have both, both can stay.
+  LMB is supported too (`mods` and `vise` inside its `bin` folder).
 - About 2.5 GB of free disk space during the install. About 520 MB stays in use.
 
 This project does not say where to get the game and does not answer questions about it.
@@ -82,7 +83,7 @@ This project does not say where to get the game and does not answer questions ab
 ## Install
 
 1. Close the game.
-2. Download `wardrobe-studio-1.0.2.zip` from [Releases](../../releases/latest).
+2. Download `wardrobe-studio-1.0.3.zip` from [Releases](../../releases/latest).
 3. Extract the whole zip to any folder: right-click it, **Extract All**.
 4. Double-click **Install.bat**. Windows may say the publisher is unknown, because the file is not signed. If you
    downloaded it from this page, click **Run**. If you get a blue window instead, click **More info**, then

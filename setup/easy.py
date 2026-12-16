@@ -2,7 +2,8 @@
     easy.py install | uninstall
 Finds the folders, asks, then checks, builds and installs. Everything it does is written to Install.log beside the
 .bat files (folders only as <game>, <mods>). It ships no mod loader and does not care which one is there: ViceHook
-and the copy that comes with Kerosene are both a file named ViceHook.dll in the mods folder; VISE 0.6.0 and newer has its own beside vodka.exe or larp.exe."""
+and the copy that comes with Kerosene are both a file named ViceHook.dll in the mods folder; VISE 0.6.0 and newer has its own beside vodka.exe or
+larp.exe, or in a folder `vise` there; in that last case the plugin goes to vise\\plugins (setup.py plugin_dir)."""
 import datetime, os, shutil, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE); sys.dont_write_bytecode = True
@@ -97,9 +98,33 @@ def mods_folder():
             if not yes('Choose again?'): raise S.Fail('no mods folder was chosen')
     if not has_loader(d) and not add_loader(d): raise S.Fail(f'there is no mod loader ({LOADER}) in the mods folder, and no VISE 0.6.0 or newer. Put one in, then run this again')
     say(f'Mod loader: {S.loader_of(d)}')
-    v = S.vise_dir(d); twice = v and os.path.join(v, 'plugins', PLUGIN)
-    if twice and os.path.isfile(twice): raise S.Fail(f'{PLUGIN} is also in the plugins folder of VISE, so it would load twice. Delete this file, then run this again:\n  {twice}')
+    v = S.vise_dir(d); to = S.plugin_dir(d)
+    if to != os.path.abspath(d): say(f'The plugin itself goes into the plugins folder of VISE:\n  {to}')
+    for o in [d] + ([os.path.join(v, 'plugins')] if v else []):
+        twice = os.path.join(o, PLUGIN)
+        if os.path.normcase(os.path.abspath(o)) == os.path.normcase(to) or not os.path.isfile(twice) or recorded(d, twice): continue
+        raise S.Fail(f'{PLUGIN} is also in another folder that is loaded, so it would load twice. Delete this file, then run this again:\n  {twice}')
     return d
+
+
+def at(mods, rel): return os.path.normpath(os.path.join(mods, *rel.split('/')))
+
+
+def shipped(mods):
+    """(source, path from the mods folder with /, target) of every plugin file of the zip."""
+    src = os.path.join(ROOT, 'mods')
+    for r, _, fs in os.walk(src):
+        for f in fs:
+            a = os.path.join(r, f); rel = S.place(mods, os.path.relpath(a, src).replace(os.sep, '/'))
+            yield a, rel, at(mods, rel)
+
+
+def recorded(mods, path):
+    """True when an earlier setup put this file there and it is unchanged: this setup then removes it itself."""
+    p = os.path.join(mods, S.STATE)
+    if not os.path.isfile(p): return False
+    with open(p) as f: st = S.json.load(f)
+    return any(os.path.normcase(at(mods, rel)) == os.path.normcase(os.path.abspath(path)) and S.sha256(path) == h for rel, h in st.get('plugin', {}).items())
 
 
 def choose(what, found, title, good, wrong, pick=None):
@@ -165,36 +190,38 @@ def accept(q):
 def plugin_plan(mods):
     """(source, target, path inside mods, is there already) of the zip's mods files that have to be copied. A UiKit.dll
     of a newer mod of the set stays; fonts only when missing."""
-    src = os.path.join(ROOT, 'mods'); plan = []
-    for r, _, fs in os.walk(src):
-        for f in fs:
-            a = os.path.join(r, f); rel = os.path.relpath(a, src); b = os.path.join(mods, rel); there = os.path.exists(b)
-            if there:
-                if S.sha256(a) == S.sha256(b): continue
-                if rel.startswith('fonts'): continue
-                if rel == 'UiKit.dll' and S.pe_timestamp(b) > S.pe_timestamp(a): continue
-            plan.append((a, b, rel, there))
+    plan = []
+    for a, rel, b in shipped(mods):
+        there = os.path.exists(b)
+        if there:
+            if S.sha256(a) == S.sha256(b): continue
+            if rel.startswith('fonts'): continue
+            if rel == 'UiKit.dll' and S.pe_timestamp(b) > S.pe_timestamp(a): continue
+        plan.append((a, b, rel, there))
     return plan
 
 
 def plugin_old(mods, st):
-    """Plugin files an earlier version put there, still unchanged, that this version no longer has."""
-    out = []
+    """Plugin files an earlier version put there, still unchanged, that this version no longer has there."""
+    out = []; now = {rel for _, rel, _ in shipped(mods)}
     for rel, h in st.get('plugin', {}).items():
-        b = os.path.join(mods, *rel.split('/'))
-        if rel.split('/')[0] in SHARED or os.path.exists(os.path.join(ROOT, 'mods', *rel.split('/'))): continue
+        b = at(mods, rel)
+        if rel.split('/')[0] in SHARED or rel in now: continue
         if os.path.isfile(b) and S.sha256(b) == h: out.append(b)
     return out
 
 
 def plugin_record(mods):
     """{path inside mods: sha256} of the zip's plugin files in place, so that any later version can update or remove them."""
-    src = os.path.join(ROOT, 'mods'); rec = {}
-    for r, _, fs in os.walk(src):
-        for f in fs:
-            a = os.path.join(r, f); rel = os.path.relpath(a, src); b = os.path.join(mods, rel)
-            if os.path.isfile(b) and S.sha256(a) == S.sha256(b): rec[rel.replace(os.sep, '/')] = S.sha256(b)
-    return rec
+    return {rel: S.sha256(b) for a, rel, b in shipped(mods) if os.path.isfile(b) and S.sha256(a) == S.sha256(b)}
+
+
+def drop_empty(mods):
+    """The folders of our pictures and fonts, when nothing is left in them."""
+    for top in {mods, S.plugin_dir(mods), at(mods, '../vise/plugins')}:
+        for d in ('WardrobeStudio/logos', 'WardrobeStudio', 'fonts'):
+            d = os.path.join(top, d)
+            if os.path.isdir(d) and not os.listdir(d): os.rmdir(d)
 
 
 def show(title, paths):
@@ -264,11 +291,13 @@ def install():
         say(f'\n  Also written: {S.STATE} (what was installed) and the backups, both in your mods folder.')
         accept('Put these files in place?')
         closed()
-        can_write(mods, os.path.join(game, 'pack'))
+        to = S.plugin_dir(mods)
+        can_write(mods, os.path.join(game, 'pack'), to if os.path.isdir(to) else os.path.dirname(to))
         S.install(game, mods, built, bool(foreign))
         for a, b, _, _ in plug:
             os.makedirs(os.path.dirname(b), exist_ok=True); shutil.copyfile(a, b)
         for b in old_plug: os.remove(b)
+        if old_plug: drop_empty(mods)
         st = S.json.load(open(state_p)); st['plugin'] = plugin_record(mods)
         with open(state_p, 'w') as f: S.json.dump(st, f, indent=1)
         S.log(f'plugin files copied: {len(plug)}, old ones removed: {len(old_plug)}')
@@ -294,15 +323,14 @@ def uninstall():
     S.setup_subst(game=game, mods=mods)
     S.log(f'{S.SETUP_VERSION}: easy uninstall')
     # plugin files: only those that are still exactly ours; settings and studio spots stay
-    others = [m for m in SET if os.path.isfile(os.path.join(mods, m))]
-    src = os.path.join(ROOT, 'mods'); mine = []
-    for r, _, fs in os.walk(src):
-        for f in fs:
-            a = os.path.join(r, f); rel = os.path.relpath(a, src); b = os.path.join(mods, rel)
-            if rel.split(os.sep)[0] in SHARED and others: continue
-            if os.path.isfile(b) and S.sha256(a) == S.sha256(b): mine.append(b)
+    tops = {mods, S.plugin_dir(mods), at(mods, '../vise/plugins')}
+    others = [m for m in SET if any(os.path.isfile(os.path.join(d, m)) for d in tops)]
+    mine = []
+    for a, rel, b in shipped(mods):
+        if rel.split('/')[0] in SHARED and others: continue
+        if os.path.isfile(b) and S.sha256(a) == S.sha256(b): mine.append(b)
     for rel, h in st.get('plugin', {}).items():       # installed by another version than this zip
-        b = os.path.join(mods, *rel.split('/'))
+        b = at(mods, rel)
         if rel.split('/')[0] in SHARED and others: continue
         if os.path.isfile(b) and S.sha256(b) == h and b not in mine: mine.append(b)
     path = lambda lab: os.path.normpath(S.lab_path(game, mods, lab))
@@ -317,10 +345,9 @@ def uninstall():
     S.uninstall(game, mods)
     S.log.echo = say
     for b in mine: os.remove(b)
-    for d in ('WardrobeStudio/logos', 'WardrobeStudio', 'fonts'):
-        d = os.path.join(mods, d)
-        if os.path.isdir(d) and not os.listdir(d): os.rmdir(d)
-    if os.path.isfile(os.path.join(mods, PLUGIN)): say(f'{PLUGIN} is from another version and was left in the mods folder: delete it by hand.')
+    drop_empty(mods)
+    for d in tops:
+        if os.path.isfile(os.path.join(d, PLUGIN)): say(f'{PLUGIN} is from another version and was left in {d}: delete it by hand.')
     if os.path.exists(state(mods)):
         say('\nDONE, but some files were changed by something else after the install and were left alone. They are named in Install.log.')
     else: say('\nDONE. Wardrobe Studio is removed and the files it replaced are back.')
