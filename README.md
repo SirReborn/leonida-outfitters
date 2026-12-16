@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.png" width="100%" alt="Wardrobe Studio: every clothing piece, in the game's own wardrobe. Part of the Reborn set.">
+  <img src="docs/images/banner.png" width="100%" alt="Wardrobe Studio: over 24,000 added pieces, in the game's own wardrobe. Part of the Reborn set.">
 </p>
 
 <p align="center">
