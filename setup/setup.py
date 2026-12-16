@@ -47,7 +47,7 @@ VICERPF = os.path.join(HERE, 'tools', 'vicerpf', 'vicerpf.exe')
 RECIPE = os.path.join(HERE, 'recipe')
 SUPPORTED = os.path.join(HERE, 'supported.json')
 EXE = 'game_scarlett_master.exe'
-SETUP_VERSION = 'ws-setup 4.3 (pack round 8 recipe)'
+SETUP_VERSION = 'ws-setup 4.4 (pack round 8 recipe)'
 LANGS = ['american', 'brazilian', 'chinesesimp', 'chinesetrad', 'french', 'german', 'italian', 'japanese', 'korean',
          'mexican', 'polish', 'russian', 'spanish']
 
@@ -994,7 +994,8 @@ def install(game, mods, src, force, check_running=True):
 def lab_of(game, mods, path):
     """<game>/... or <mods>/... label of a path inside the game or mods folder."""
     for root, tag in ((mods, '<mods>'), (game, '<game>')):
-        r = os.path.relpath(path, root)
+        try: r = os.path.relpath(path, root)
+        except ValueError: continue      # on another drive than this root
         if not r.startswith('..'): return tag + '/' + r.replace('\\', '/')
     raise Fail('outside the game and mods folders: ' + log.redact(path))
 

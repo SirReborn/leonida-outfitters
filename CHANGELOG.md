@@ -7,6 +7,11 @@ How versions after 1.0.0 work: 1.0.0 has every reviewed piece. Pieces that do no
 **Experimental** section. Each later version moves a batch of fixed pieces to their proper place and names
 them here, under "Fixed" ("these pieces can now be worn properly"), with each piece's new menu path.
 
+## [1.0.1] - 2026-12-15
+
+### Fixed
+- Install.bat stopped with an error at the last stage when the game and the mods folder are on different drives.
+
 ## [1.0.0] - 2026-12-15
 
 First public release.
@@ -31,4 +36,5 @@ First public release.
 - Loading a save without Wardrobe Studio removes the added pieces from the inventory.
 - No shop in the world yet.
 
+[1.0.1]: https://github.com/SirReborn/wardrobe-studio/releases/tag/v1.0.1
 [1.0.0]: https://github.com/SirReborn/wardrobe-studio/releases/tag/v1.0.0
