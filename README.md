@@ -8,6 +8,7 @@
   <img src="docs/images/badge-layers.png" height="28" alt="Runs on LarpCity and VODKA">
   <img src="docs/images/badge-mode.png" height="28" alt="Story mode only">
   <img src="docs/images/badge-price.png" height="28" alt="Free">
+  <img src="https://img.shields.io/github/downloads/SirReborn/wardrobe-studio/total?style=for-the-badge&label=downloads&labelColor=1c1530&color=352b52" height="28" alt="Total downloads">
 </p>
 
 <p align="center">
