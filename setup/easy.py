@@ -343,6 +343,7 @@ def install():
     say('Start the game with that one and open Pause menu > Wardrobe. If you also play with another one, run Install.bat again and')
     say('choose it there: the wardrobe works only where it was installed.')
     say('Keep this folder: Uninstall.bat in it removes Wardrobe Studio again.')
+    for n in S.pause_notes: say(f'\nNote: {n}')
 
 
 def uninstall():

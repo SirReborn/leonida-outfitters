@@ -138,6 +138,10 @@ sales and other payouts pay far too much.
   with 1.0.5, take `ViceHook.dll` out of `mods` (keep the one beside the program) and run Install.bat again. On a LarpCity version that has its own settings row in the
   pause menu, the other mod's row can still be missing and the Wardrobe row can open that mod instead. Added, updated or removed
   VISE? Run Install.bat again.
+- **Homestead** adds its own **Homestead** row below Settings, but up to Homestead 0.2.0-rc.13 only when no other mod
+  has added a row to the pause menu. With the Wardrobe row there, the Homestead row is missing; pause and press **H** to
+  open Homestead. Install.bat says so when it finds Homestead. Once Homestead puts its row beside other rows, both rows
+  show, with no need to run Install.bat again.
 - **TrueKeys with VODKA:** both change the keyboard. Set `Enabled = 0` in `bindings.ini`, beside `vodka.exe`, so that only
   TrueKeys does it.
 - VODKA and LarpCity can share one game folder. If you have both, run Uninstall.bat before you play with the other one.

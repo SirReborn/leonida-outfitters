@@ -9,6 +9,12 @@ them here, under "Fixed" ("these pieces can now be worn properly"), with each pi
 
 ## [Unreleased]
 
+### Changed
+- The installer finds Homestead and says what happens to its pause-menu row. Up to Homestead 0.2.0-rc.13, Homestead
+  adds its row only to the game's own pause menu, so beside the Wardrobe row it is missing: pause and press H to open
+  Homestead. The installer also counts the Homestead row in the 11 rows the pause menu shows, and names any row that
+  no longer fits.
+
 ## [1.0.6-beta.3] - 2026-12-17
 
 A test version: 1.0.6-beta.2 with one fix in the installer. The mod itself is the same as in 1.0.6-beta.2.

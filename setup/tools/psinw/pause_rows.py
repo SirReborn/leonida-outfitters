@@ -12,11 +12,14 @@
 #  - --larp-row: also the layer's own "LARP settings" row right after Settings (a copy of the game's Settings row with
 #    the 5 strings LarpCity's patch swaps). Only when the layer is LarpCity v1.4+ (setup.py decides; see the note).
 #  - at most 11 rows in the root list (the list does not scroll; 11 fit the panel): stops above that.
+#  - --reserve=N: N rows that another mod adds after Settings while the game runs (Homestead: 1). They push the last rows
+#    of this list down, so with more than 11 rows in all a NOTE: line names the rows that no longer fit.
 import copy, json, sys
 import xml.etree.ElementTree as ET
 
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 larp = '--larp-row' in sys.argv
+reserve = next((int(a.split('=', 1)[1]) for a in sys.argv[1:] if a.startswith('--reserve=')), 0)
 src, dst, table, wanted = args[0], args[1], args[2], [w for w in args[3].split(',') if w]
 ROWS = json.load(open(table, encoding='utf-8'))['rows']
 PARAM = "OPEN"
@@ -98,6 +101,11 @@ for r in ROWS:
 after = [r.find("Name").text for r in rows]
 n_list = sum(1 for n in after if n.startswith("PREFAB_List_Item_"))
 if n_list > MAX_ROWS: raise SystemExit(f"{n_list} rows: the pause list shows at most {MAX_ROWS} (it does not scroll)")
+if n_list + reserve > MAX_ROWS:
+    labels = {"PREFAB_List_Item_" + r['row']: r['label'] for r in ROWS}
+    cut = [labels.get(n, n) for n in after if n.startswith("PREFAB_List_Item_")][MAX_ROWS - reserve:]
+    print(f"NOTE: another mod adds {reserve} row{'s' if reserve > 1 else ''} to the pause menu, so it has {n_list + reserve} rows "
+          f"and shows {MAX_ROWS}: {', '.join(cut)} {'is' if len(cut) == 1 else 'are'} below the last row shown.")
 print("rows after:", after)
 ET.indent(tree, space="  ")
 with open(dst, "wb") as f:
