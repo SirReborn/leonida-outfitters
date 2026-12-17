@@ -24,17 +24,21 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/photos/00-split.jpg" width="100%" alt="Four looks side by side: a county sheriff, a zookeeper sweeping, a rodeo cowboy, a gang member in a junkyard">
+  <img src="docs/images/framed/00-split.jpg" width="100%" alt="Four looks side by side: a county sheriff, a zookeeper sweeping, a rodeo cowboy, a gang member in a junkyard">
 </p>
 
-## What you get
+<a name="what-you-get"></a>
+<p><img src="docs/images/heads/what-you-get.png" width="100%" alt="What you get"></p>
+
 - **Over 24,000 added pieces**, colour variants included. Many were only ever worn by NPCs.
 - **More than 2,300 complete outfits**, ready to wear: uniforms, costumes, character looks and more.
 - **Keep what you like.** Grab a piece and it'll be waiting in your safehouse wardrobe.
 - **Everything is free.**
 - **Uses the game's own wardrobe page.** Open it from the new **Wardrobe** row in the pause menu, on keyboard or pad. There is no extra key to learn.
 
-## What we did to the clothes
+<a name="what-we-did-to-the-clothes"></a>
+<p><img src="docs/images/heads/what-we-did-to-the-clothes.png" width="100%" alt="What we did to the clothes"></p>
+
 - **Reviewed:** we went through the clothes by hand, for both Jason and Lucia.
 - **Renamed:** all added pieces now have proper names, like "Washed Baseball Cap", with the colour listed.
 - **Re-sorted:** thousands of pieces were moved to the right category.
@@ -43,42 +47,47 @@
 - **Reslotted:** pieces in the wrong slot were moved. Putting on a badge no longer takes off your shirt and pants.
 - **Camera fixed:** over 400 pieces, such as belts, holsters and leg armor, now get the right camera view.
 
-## Looks
+<a name="looks"></a>
+<p><img src="docs/images/heads/looks.png" width="100%" alt="Looks"></p>
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="docs/images/photos/11-gallery-1.jpg" alt="Jason and Lucia as firefighters at the station"><br><sub>Firefighters at the station</sub></td>
-<td width="33%" valign="top"><img src="docs/images/photos/13-gallery-3.jpg" alt="Lucia in scrubs at the clinic"><br><sub>Scrubs at the clinic</sub></td>
-<td width="33%" valign="top"><img src="docs/images/photos/14-gallery-4.jpg" alt="Jason as a mechanic at the garage"><br><sub>Mechanic at the garage</sub></td>
+<td width="33%" valign="top"><img src="docs/images/framed/11-gallery-1.jpg" alt="Jason and Lucia as firefighters at the station"><br><sub>Firefighters at the station</sub></td>
+<td width="33%" valign="top"><img src="docs/images/framed/13-gallery-3.jpg" alt="Lucia in scrubs at the clinic"><br><sub>Scrubs at the clinic</sub></td>
+<td width="33%" valign="top"><img src="docs/images/framed/14-gallery-4.jpg" alt="Jason as a mechanic at the garage"><br><sub>Mechanic at the garage</sub></td>
 </tr>
 <tr>
-<td valign="top"><img src="docs/images/photos/15-gallery-5.jpg" alt="Jason as a rail worker at the factory"><br><sub>Rail worker at the factory</sub></td>
-<td valign="top"><img src="docs/images/photos/16-gallery-6.jpg" alt="Lucia behind the coffee bar"><br><sub>Behind the coffee bar</sub></td>
-<td valign="top"><img src="docs/images/photos/12-gallery-2.jpg" alt="A kiss at the paddock fence"><br><sub>At the paddock fence</sub></td>
+<td valign="top"><img src="docs/images/framed/15-gallery-5.jpg" alt="Jason as a rail worker at the factory"><br><sub>Rail worker at the factory</sub></td>
+<td valign="top"><img src="docs/images/framed/16-gallery-6.jpg" alt="Lucia behind the coffee bar"><br><sub>Behind the coffee bar</sub></td>
+<td valign="top"><img src="docs/images/framed/12-gallery-2.jpg" alt="A kiss at the paddock fence"><br><sub>At the paddock fence</sub></td>
 </tr>
 </table>
 
-## Good to know
+<a name="good-to-know"></a>
+<p><img src="docs/images/heads/good-to-know.png" width="100%" alt="Good to know"></p>
+
 - Story mode only, for game build 1.0.2.1.
 - No game files included. A setup program builds the wardrobe from your own copy of the game.
 - Some outfits use the game's own story clothes. Those are unlocked from the start while the mod is installed.
 
-## In the game
+<a name="in-the-game"></a>
+<p><img src="docs/images/heads/in-the-game.png" width="100%" alt="In the game"></p>
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/ws-pause-row.png" alt="The pause menu with the Wardrobe row"><br><sub><b>Pause menu > Wardrobe</b>: one row opens it.</sub></td>
-<td width="50%" valign="top"><img src="docs/images/ws-costume.png" alt="One Pieces > Costume on the Wardrobe Studio page"><br><sub><b>One Pieces > Costume</b>, on the game's own shop page. Everything on it is free.</sub></td>
+<td width="50%" valign="top"><img src="docs/images/framed/ws-pause-row.png" alt="The pause menu with the Wardrobe row"><br><sub><b>Pause menu > Wardrobe</b>: one row opens it.</sub></td>
+<td width="50%" valign="top"><img src="docs/images/framed/ws-costume.png" alt="One Pieces > Costume on the Wardrobe Studio page"><br><sub><b>One Pieces > Costume</b>, on the game's own shop page. Everything on it is free.</sub></td>
 </tr>
 <tr>
-<td valign="top"><img src="docs/images/ws-shop-page.png" alt="The Outfits tab, with Jason in a dark suit"><br><sub><b>Outfits</b>: complete looks, ready to wear.</sub></td>
-<td valign="top"><img src="docs/images/ws-broken-experimental.png" alt="Accessories > Experimental, with Jason wearing a neck towel"><br><sub><b>Experimental</b>: pieces still being fixed, wearable now.</sub></td>
+<td valign="top"><img src="docs/images/framed/ws-shop-page.png" alt="The Outfits tab, with Jason in a dark suit"><br><sub><b>Outfits</b>: complete looks, ready to wear.</sub></td>
+<td valign="top"><img src="docs/images/framed/ws-broken-experimental.png" alt="Accessories > Experimental, with Jason wearing a neck towel"><br><sub><b>Experimental</b>: pieces still being fixed, wearable now.</sub></td>
 </tr>
 </table>
 
-<p align="center"><img src="docs/images/photos/20-strip-1.jpg" width="100%" alt="A county sheriff watching the highway"></p>
+<p align="center"><img src="docs/images/framed/20-strip-1.jpg" width="100%" alt="A county sheriff watching the highway"></p>
 
-## Requirements
+<a name="requirements"></a>
+<p><img src="docs/images/heads/requirements.png" width="100%" alt="Requirements"></p>
 
 - GTA VI, the Xbox Series PC build **1.0.2.1**, with **VODKA** or **LarpCity**.
 - Windows 10 or 11, 64-bit.
@@ -95,7 +104,8 @@
 
 This project does not say where to get the game and does not answer questions about it.
 
-## Install
+<a name="install"></a>
+<p><img src="docs/images/heads/install.png" width="100%" alt="Install"></p>
 
 1. Close the game.
 2. Download `wardrobe-studio-1.0.6.zip` from [Releases](../../releases/latest).
@@ -135,9 +145,10 @@ outfits stay.
 Always remove it this way. If you only delete the plugin or the mod loader, the clothing files stay in the game, and car
 sales and other payouts pay far too much.
 
-<p align="center"><img src="docs/images/photos/21-strip-2.jpg" width="100%" alt="A biker checking his motorcycle outside the bar"></p>
+<p align="center"><img src="docs/images/framed/21-strip-2.jpg" width="100%" alt="A biker checking his motorcycle outside the bar"></p>
 
-## Works with other mods
+<a name="works-with-other-mods"></a>
+<p><img src="docs/images/heads/works-with-other-mods.png" width="100%" alt="Works with other mods"></p>
 
 - Mods that only add their own plugin, such as trainers, should work beside it.
 - It can clash with a mod that replaces the same game files: `mods\rpf\data.rpf`, `mods\rpf\common.rpf`, or the game's
@@ -159,9 +170,10 @@ sales and other payouts pay far too much.
   TrueKeys does it.
 - VODKA and LarpCity can share one game folder. If you have both, run Uninstall.bat before you play with the other one.
 
-<p align="center"><img src="docs/images/photos/22-strip-3.jpg" width="100%" alt="A rodeo cowboy knocked flat by the bull"></p>
+<p align="center"><img src="docs/images/framed/22-strip-3.jpg" width="100%" alt="A rodeo cowboy knocked flat by the bull"></p>
 
-## Known limits
+<a name="known-limits"></a>
+<p><img src="docs/images/heads/known-limits.png" width="100%" alt="Known limits"></p>
 
 - **One game build.** Made for 1.0.2.1. After a game update, remove it until a new release is out.
 - **Some NPC clothes clip or float**, since they were made for other bodies. Preview before you keep one. The ones that
@@ -170,12 +182,14 @@ sales and other payouts pay far too much.
 - No shop in the world yet: it comes in a later version.
 - Bugs we know about and have not fixed yet are in the [changelog](CHANGELOG.md), under **Known issues**.
 
-## The Wardrobe row only resumes the game
+<a name="the-wardrobe-row-only-resumes-the-game"></a>
+<p><img src="docs/images/heads/the-wardrobe-row-only-resumes-the-game.png" width="100%" alt="The Wardrobe row only resumes the game"></p>
 
 If you use VISE, look for a `ViceHook.dll` in your `mods` folder. If you copied it there from the folder with `vodka.exe` or
 `larp.exe`, close the game and delete the copy in `mods`. Keep the one beside the program: VISE needs it.
 
-## Report a problem
+<a name="report-a-problem"></a>
+<p><img src="docs/images/heads/report-a-problem.png" width="100%" alt="Report a problem"></p>
 
 [Open an issue](../../issues/new/choose) and pick **Bug report**, or **Suggestion** for an idea. The bug form asks for
 VODKA or LarpCity, the loader version and the lines from `ViceHook.log` (in the `mods` folder; with only VISE: `vise.log`, beside `vodka.exe` or `larp.exe`). Wardrobe Studio writes
@@ -185,9 +199,10 @@ For a piece that looks wrong, give its full menu path: category, sub-category an
 
 Please do not post links to game files or ask where to get the game. Such posts are removed.
 
-<p align="center"><img src="docs/images/photos/23-strip-4.jpg" width="100%" alt="Bikers drinking at a roadside bar"></p>
+<p align="center"><img src="docs/images/framed/23-strip-4.jpg" width="100%" alt="Bikers drinking at a roadside bar"></p>
 
-## Coming soon
+<a name="coming-soon"></a>
+<p><img src="docs/images/heads/coming-soon.png" width="100%" alt="Coming soon"></p>
 
 <table>
 <tr>
@@ -199,13 +214,15 @@ Please do not post links to game files or ask where to get the game. Such posts 
 
 Wardrobe Studio is the first mod of the **Reborn** set. Each one will work alone, and they will work alongside each other.
 
-## Source code
+<a name="source-code"></a>
+<p><img src="docs/images/heads/source-code.png" width="100%" alt="Source code"></p>
 
 The code is here so you can see what the mod and its installer do. It is **source-available, not open source**: you may
 read it, but not reuse it, change it or re-upload it. See [TERMS.md](TERMS.md). [SOURCE.md](SOURCE.md) says what is in
 each folder, what is left out, and how to check the download against it.
 
-## Credits
+<a name="credits"></a>
+<p><img src="docs/images/heads/credits.png" width="100%" alt="Credits"></p>
 
 Wardrobe Studio by SirReborn.
 
@@ -227,7 +244,8 @@ The installer also uses Python 3.12.10 (python.org, unchanged) and vicerpf with 
 [setup/THIRD-PARTY.md](setup/THIRD-PARTY.md). `UiKit.dll` and `WardrobeStudioArchives.dll` hold code adapted from ViceHook
 (MIT). They are not made or supported by the authors of ViceHook or vicerpf.
 
-## Terms
+<a name="terms"></a>
+<p><img src="docs/images/heads/terms.png" width="100%" alt="Terms"></p>
 
 Wardrobe Studio is free to use. Its source is available to read, but it is not open source, and the author keeps
 developing it. Please do not re-upload it or release changed versions without permission. See [TERMS.md](TERMS.md). The
