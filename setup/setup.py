@@ -47,7 +47,11 @@ VICERPF = os.path.join(HERE, 'tools', 'vicerpf', 'vicerpf.exe')
 RECIPE = os.path.join(HERE, 'recipe')
 SUPPORTED = os.path.join(HERE, 'supported.json')
 EXE = 'game_scarlett_master.exe'
-SETUP_VERSION = 'ws-setup 5.3 (pack round 9 recipe)'
+# Every entry is asked for by its hash. A player who uses vicerpf too can have a name list (and plugins) of their own in
+# %LOCALAPPDATA%\vicerpf; with it the entries show under their names and none is found. So: never read theirs.
+os.environ['VICERPF_NAMES'] = os.path.join(HERE, 'no-name-list.txt')
+os.environ['VICERPF_PLUGINS'] = os.path.join(HERE, 'no-plugins')
+SETUP_VERSION = 'ws-setup 5.4 (pack round 9 recipe)'
 LANGS = ['american', 'brazilian', 'chinesesimp', 'chinesetrad', 'french', 'german', 'italian', 'japanese', 'korean',
          'mexican', 'polish', 'russian', 'spanish']
 

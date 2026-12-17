@@ -9,6 +9,13 @@ them here, under "Fixed" ("these pieces can now be worn properly"), with each pi
 
 ## [Unreleased]
 
+## [1.0.6-beta.3] - 2026-12-17
+
+A test version: 1.0.6-beta.2 with one fix in the installer. The mod itself is the same as in 1.0.6-beta.2.
+
+### Fixed
+- The installer no longer stops with "expected one f2ff6f6f5c5564c9.rpf" on a PC where vicerpf has a name list of its own.
+
 ## [1.0.6-beta.2] - 2026-12-16
 
 A test version: 1.0.6-beta.1 with one more fix. The clothes are the same as in 1.0.5.
