@@ -10,6 +10,8 @@
 //    the patch.
 // 3. The add-on pack wardrobe000 gets GROUP_STARTUP and GROUP_DEFAULT right before story000's GROUP_DEFAULT, so its
 //    item-database files are read in place of story000's (Xbox 1.0.2.1: the group runner at game+0x2756D90).
+// 4. Once a wardrobe000 item-database catalog is active, story000's copy of it can't replace it (the game's
+//    set-active function at game+0x58A5DF0).
 // Nothing happens without files in mods\rpf.
 //
 // Log: WardrobeStudioArchives.log beside the DLL (new each start). Paths are written relative to the mods folder or
@@ -233,6 +235,51 @@ void hookRunGroup(uint8_t* base) {
     logf("packs: group runner hook %s", st == MH_OK ? "on" : MH_StatusToString(st));
 }
 
+// ---- our catalogs stay active ---------------------------------------------------------------------------
+// The game loads story000's and wardrobe000's copy of each item-database catalog in parallel. Finished loads go to
+// the end of a list, and the game makes them active one at a time from the end of it: the last one made active is
+// the one in use. When both copies of catalog_shop_sp are in the list together, story000's can come last. The shop
+// page then finds none of our categories and opens with no rows. So story000's copy is refused while ours is active.
+//
+// Slot: path +0x42, file in use +0xC50. Finished load: file +0, path +0x22, "take away" flags +0xC24 / +0xC25.
+using SetCatalogFn = bool (*)(uint8_t* slot, uint8_t* load);
+SetCatalogFn g_setCatalog;
+constexpr uint8_t kSetCatalogHead[] = {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x02};
+
+bool hkSetCatalog(uint8_t* slot, uint8_t* load) {
+    static constexpr char kOurs[] = "wardrobe000:/data/itemdatabase/", kGame[] = "story000:/data/itemdatabase/";
+    const char* active = reinterpret_cast<const char*>(slot + 0x42);
+    const char* next = reinterpret_cast<const char*>(load + 0x22);
+    bool takeAway = (load[0xC24] & 1) || load[0xC25];
+    if (!takeAway && *reinterpret_cast<uint64_t*>(slot + 0xC50) && *reinterpret_cast<uint64_t*>(load) &&
+        strncmp(active, kOurs, sizeof kOurs - 1) == 0 && strncmp(next, kGame, sizeof kGame - 1) == 0 &&
+        strcmp(active + sizeof kOurs - 1, next + sizeof kGame - 1) == 0) {
+        logf("catalogs: kept %s, refused %s", active, next);
+        return true;  // the load itself went well
+    }
+    return g_setCatalog(slot, load);
+}
+
+bool g_catalogHooked;
+void hookSetCatalog(uint8_t* base) {
+    if (g_catalogHooked) return;
+    uint8_t* t = base + 0x58A5DF0;
+    __try {
+        if (memcmp(t, kSetCatalogHead, sizeof kSetCatalogHead) != 0) {
+            if (base != g_sigBase) return;  // not the game image: wait for it
+            g_catalogHooked = true;
+            logf("catalogs: set-active bytes differ (another game build or another hook?): not hooked");
+            return;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    g_catalogHooked = true;
+    MH_STATUS st = MH_Initialize();
+    if (st != MH_OK && st != MH_ERROR_ALREADY_INITIALIZED) { logf("catalogs: MinHook did not start"); return; }
+    st = MH_CreateHook(t, reinterpret_cast<void*>(&hkSetCatalog), reinterpret_cast<void**>(&g_setCatalog));
+    if (st == MH_OK) st = MH_EnableHook(t);
+    logf("catalogs: set-active hook %s", st == MH_OK ? "on" : MH_StatusToString(st));
+}
+
 // The game image is the big one (the title is ~176 MB mapped; its DLLs are small).
 constexpr ULONG kGameImageMin = 64u << 20;
 
@@ -245,6 +292,7 @@ VOID CALLBACK onDll(ULONG reason, const LdrNotifyData* d, PVOID) {
     std::string name = utf8(std::wstring(d->baseName->Buffer, d->baseName->Length / sizeof(wchar_t)));
     patchSignatureCheck(static_cast<uint8_t*>(d->base), name.c_str());
     hookRunGroup(static_cast<uint8_t*>(d->base));
+    hookSetCatalog(static_cast<uint8_t*>(d->base));
 }
 
 void patchLoadedImages() {
@@ -258,6 +306,7 @@ void patchLoadedImages() {
         GetModuleBaseNameW(GetCurrentProcess(), mods[i], name, MAX_PATH);
         patchSignatureCheck(static_cast<uint8_t*>(mi.lpBaseOfDll), utf8(name).c_str());
         hookRunGroup(static_cast<uint8_t*>(mi.lpBaseOfDll));
+        hookSetCatalog(static_cast<uint8_t*>(mi.lpBaseOfDll));
     }
 }
 
