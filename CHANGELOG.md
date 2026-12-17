@@ -7,12 +7,24 @@ How versions after 1.0.0 work: 1.0.0 has every reviewed piece. Pieces that do no
 **Experimental** section. Each later version moves a batch of fixed pieces to their proper place and names
 them here, under "Fixed" ("these pieces can now be worn properly"), with each piece's new menu path.
 
-## [Unreleased]
+## [1.0.6] - 2026-12-17
+
+Fixes for the empty wardrobe and for pause rows of other mods. It has everything from the three 1.0.6 test versions. The clothes
+are the same as in 1.0.5.
 
 ### Fixed
+- The wardrobe could open empty, with only Exit. The game has a shop list of its own, and when that one finished loading after
+  ours, it took the place of ours. Wardrobe Studio now keeps its own. Cause found by DeSynkro and Archie; fix by Archie
+  ([#2](https://github.com/SirReborn/wardrobe-studio/pull/2)).
 - With Homestead installed, its **Homestead** row was missing from the pause menu. The installer now finds Homestead and
-  puts the Wardrobe row under Pause menu > Game, below Exit, so both rows show and work. Installed Homestead after
-  Wardrobe Studio? Run Install.bat again.
+  puts the Wardrobe row under Pause menu > Game, below Exit, so both rows show. Installed Homestead after Wardrobe Studio?
+  Run Install.bat again. Found and fixed by Syarx ([#1](https://github.com/SirReborn/wardrobe-studio/pull/1)).
+- With `native_shop_teleport=0` the screen stayed black after you closed the wardrobe. Found by DeSynkro.
+- From the test versions: "The wardrobe didn't open. Try again." beside mods that use the same parts of the game; rows of other mods
+  missing with VISE and ViceHook together; the installer stopping with "expected one f2ff6f6f5c5564c9.rpf".
+
+### Changed
+- From the test versions: without ViceHook, VISE must be 0.6.2 or newer.
 
 ## [1.0.6-beta.3] - 2026-12-17
 

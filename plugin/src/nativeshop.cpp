@@ -1521,7 +1521,7 @@ void step(uint64_t th) {
             styleEnd("page closing");
         }
         g_idleRun = (s.ret == -1 && s.fsm == 0) ? g_idleRun + 1 : 0;
-        if (g_pageSeen && g_idleRun == 1) ui::blackNow();
+        if (cfg::nativeShopTeleport && g_pageSeen && g_idleRun == 1) ui::blackNow();
         if (g_pageSeen && g_idleRun > 0) g_closingFlag = true;
         if (g_idleRun < uint32_t(kIdleFrames)) return;
         release(th, c);

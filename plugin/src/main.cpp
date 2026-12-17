@@ -25,7 +25,7 @@ void scriptMain() {
     store::load();
     studio::load();
     autoadd::load();
-    ws::log("Wardrobe Studio 1.0.6-beta.2 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
+    ws::log("Wardrobe Studio 1.0.6 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
     for (;;) {
         payoutfix::tick();
         ui::tick();

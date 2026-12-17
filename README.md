@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/badge-version.png" height="28" alt="Version 1.0.5">
+  <img src="docs/images/badge-version.png" height="28" alt="Version 1.0.6">
   <img src="docs/images/badge-game.png" height="28" alt="GTA VI 1.0.2.1 only">
   <img src="docs/images/badge-layers.png" height="28" alt="Runs on LarpCity and VODKA">
   <img src="docs/images/badge-mode.png" height="28" alt="Story mode only">
@@ -87,7 +87,7 @@ This project does not say where to get the game and does not answer questions ab
 ## Install
 
 1. Close the game.
-2. Download `wardrobe-studio-1.0.5.zip` from [Releases](../../releases/latest).
+2. Download `wardrobe-studio-1.0.6.zip` from [Releases](../../releases/latest).
 3. Extract the whole zip to any folder: right-click it, **Extract All**.
 4. Double-click **Install.bat**. Windows may say the publisher is unknown, because the file is not signed. If you
    downloaded it from this page, click **Run**. If you get a blue window instead, click **More info**, then
@@ -134,7 +134,7 @@ sales and other payouts pay far too much.
 - It cannot see a clash when the other mod keeps its clothing or shop lists in a different place.
 - **Villain Wear:** dress with one of the two mods at a time.
 - **ExtendedShops and GyroVI** each add their own row to the pause menu. With VISE 0.6.2 or
-  newer all the rows work side by side. With ViceHook installed as well, you need Wardrobe Studio 1.0.6-beta.2 or newer for that;
+  newer all the rows work side by side. With ViceHook installed as well, you need Wardrobe Studio 1.0.6 or newer for that;
   with 1.0.5, take `ViceHook.dll` out of `mods` (keep the one beside the program) and run Install.bat again. On a LarpCity version that has its own settings row in the
   pause menu, the other mod's row can still be missing and the Wardrobe row can open that mod instead. Added, updated or removed
   VISE? Run Install.bat again.
