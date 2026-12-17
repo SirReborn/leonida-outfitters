@@ -9,6 +9,17 @@ them here, under "Fixed" ("these pieces can now be worn properly"), with each pi
 
 ## [Unreleased]
 
+## [1.0.5-beta.1] - 2026-12-16
+
+A test version with one fix. The clothes are the same as in 1.0.4.
+
+### Fixed
+- With VISE, the Wardrobe row in the pause menu was missing when another mod stopped VISE from adding pause-menu rows. Wardrobe
+  Studio now adds the row itself in that case.
+
+### Known issues
+- We tested the new row outside the game only. If it does not show, or the game crashes in the pause menu, please tell us.
+
 ## [1.0.4] - 2026-12-16
 
 The clothes are the same as in 1.0.3.

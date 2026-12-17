@@ -7,6 +7,8 @@
 // of Back, so the menu closes. The next ticks wait until the game runs again and signal WardrobeStudio.asi (pauseentry.cpp), which opens the wardrobe.
 // VISE's rows are copies of the Settings row, with its icon and its name. Two rows of one name leave the highlight
 // standing on one of them, so our copy gets its own name and icon in the layout tree before the game reads it.
+// When another mod holds a game function VISE needs, VISE makes no pause rows at all, for nobody. Then this file puts the
+// row in by itself (insertOwn): no other VISE mod has a row then, so there is nothing to stand in the way of.
 // How a copied row has to be treated was learned from ExtendedShops by iMex6K; the code here is our own.
 // All rights reserved. VISE SDK header: MIT, vise\.
 #include <windows.h>
@@ -117,25 +119,27 @@ constexpr uint8_t kGrowTextBytes[] = {0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 
 using GrowText = void (*)(void* text, uint32_t room, uint32_t keep);
 constexpr char kSettingsLink[] = "to_settings", kCloseLink[] = "exit_to_game";
 
-bool relink(uint8_t* at, const Element& e) {
-    if (!says(e, kSettingsLink)) return false;
-    const uint32_t len = uint32_t(sizeof kCloseLink - 1 + (e.len - (sizeof kSettingsLink - 1)));
+// Any new text, also a longer one.
+bool setText(uint8_t* at, const Element& e, const char* was, const char* now) {
+    if (!says(e, was)) return false;
+    const uint32_t len = uint32_t(strlen(now) + (e.len - strlen(was)));
     char t[64] = {};
-    if (len > sizeof t) return false;
-    memcpy(t, kCloseLink, sizeof kCloseLink - 1);
+    if (len >= sizeof t) return false;
+    memcpy(t, now, strlen(now));
     __try {
         auto* own = reinterpret_cast<Element*>(at);
-        if (own->room < len) {
+        if (own->room < len + 1) {  // one more for a closing zero the length may not count
             const auto fn = g_base + kGrowText;
             if (memcmp(reinterpret_cast<const void*>(fn), kGrowTextBytes, sizeof kGrowTextBytes) != 0) return false;
-            reinterpret_cast<GrowText>(fn)(&own->text, len, own->len);
-            if (!own->text || own->room < len) return false;
+            reinterpret_cast<GrowText>(fn)(&own->text, len + 1, own->len);
+            if (!own->text || own->room < len + 1) return false;
         }
-        memcpy(own->text, t, len);
+        memcpy(own->text, t, len + 1);
         own->len = len;
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
+bool relink(uint8_t* at, const Element& e) { return setText(at, e, kSettingsLink, kCloseLink); }
 void setLink(uint8_t* at, int depth, int& budget, int& changed) {
     Element e;
     for (int n = 0; at && n < 64 && --budget > 0 && get(at, e); at = e.next, n++) {
@@ -198,8 +202,118 @@ void dress(uint8_t* at) {
     }
 }
 
+// ---- the row without VISE's help ----
+// The same steps VISE takes (copy the Settings row, put the copy after it, when the game is about to read the list), with
+// the game's own functions. Nobody calls us for a click on it, so the row says it itself: a script event on channel
+// WARDROBE, which WardrobeStudio.asi listens to (pauseentry.cpp). It ends up as the row of setup\tools\psinw\pause_rows.py.
+constexpr uint64_t kCopy = 0x40786E0;       // (element) -> copy with everything inside it
+constexpr uint64_t kInsertAfter = 0x4FB59E0;  // (element, the one before it)
+constexpr uint64_t kSetName = 0x4FB5B70;    // (element, name, true: the element keeps a copy of the name)
+constexpr uint8_t kCopyBytes[] = {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x89, 0xCF, 0xB9, 0x68, 0x00, 0x00, 0x00};
+constexpr uint8_t kInsertBytes[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x39, 0xCA, 0x74, 0x38, 0x48, 0x89, 0xD6, 0x48, 0x89, 0xCF};
+constexpr uint8_t kSetNameBytes[] = {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0xF6, 0x41, 0x1A, 0x02, 0x48, 0x89, 0xD7, 0x48, 0x89, 0xCE, 0x75, 0x4B};
+constexpr uint8_t kParseBytes[] = {0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xEC, 0xA8, 0x00, 0x00, 0x00};
+bool g_own = false;                 // set once at the start: VISE makes no rows here
+std::atomic<bool> g_ownOff{false};  // it did not work once: not tried again
+
+template <size_t N> bool isCode(uint64_t rva, const uint8_t (&want)[N]) {
+    uint8_t is[N];
+    return get(reinterpret_cast<const void*>(g_base + rva), is, N) && memcmp(is, want, N) == 0;
+}
+uint8_t* childNamed(const Element& e, const char* name, Element& out) {
+    if (e.flags & kTextLeaf) return nullptr;
+    int n = 0;
+    for (uint8_t* c = e.child; c && n < 32 && get(c, out); c = out.next, n++)
+        if (named(out, name)) return c;
+    return nullptr;
+}
+// The part of the row that opens Settings on a click. The row has a second, switched off one for Back: not that.
+uint8_t* findClick(uint8_t* at, int depth, int& budget, Element& out) {
+    Element flow, link;
+    for (int n = 0; at && n < 64 && --budget > 0 && get(at, out); n++) {
+        uint8_t* const next = out.next;
+        uint8_t* const child = out.flags & kTextLeaf ? nullptr : out.child;
+        if (childNamed(out, "FlowOp", flow) && childNamed(flow, "Link", link) && says(link, kSettingsLink)) return at;
+        if (child && depth < 10)
+            if (uint8_t* hit = findClick(child, depth + 1, budget, out)) return hit;
+        at = next;
+    }
+    return nullptr;
+}
+uint8_t* findLabel(uint8_t* at, int depth, int& budget, Element& out) {
+    for (int n = 0; at && n < 64 && --budget > 0 && get(at, out); n++) {
+        uint8_t* const next = out.next;
+        if (out.flags & kTextLeaf) {
+            if (named(out, "Text") && says(out, "PM_INDX_SET")) return at;
+        } else if (depth < 10) {
+            if (uint8_t* hit = findLabel(out.child, depth + 1, budget, out)) return hit;
+        }
+        at = next;
+    }
+    return nullptr;
+}
+// Null when the row is in, else what went wrong. The copy joins the list last, so a half-made one is never seen.
+const char* makeOwn(uint8_t* settings) {
+    const auto copy = reinterpret_cast<uint8_t* (*)(void*)>(g_base + kCopy);
+    const auto insertAfter = reinterpret_cast<void (*)(void*, void*)>(g_base + kInsertAfter);
+    const auto setName = reinterpret_cast<void (*)(void*, const char*, bool)>(g_base + kSetName);
+    __try {
+        uint8_t* const row = copy(settings);
+        Element r, e, op;
+        if (!row || !get(row, r)) return "no copy";
+        uint8_t* at = nameOf(r, e);
+        if (!at || !setText(at, e, kSettingsName, kOurName)) return "name";
+        int budget = 1500, icons = 0;
+        setIcons(r.child, 0, budget, icons);
+        if (icons != 2) return "icon";
+        budget = 1500;
+        at = findLabel(r.child, 0, budget, e);
+        if (!at || !setText(at, e, "PM_INDX_SET", "Wardrobe")) return "label";
+        setName(at, "RawText", true);  // the words themselves, not the name of a game text
+        budget = 1500;
+        Element click, param;
+        if (!findClick(r.child, 0, budget, click) || !childNamed(click, "ScriptEventOp", op) || childNamed(op, "HashParameter", e)) return "event";
+        uint8_t* const channel = childNamed(op, "EventChannel", e);
+        if (!channel || !says(e, "0")) return "channel";
+        uint8_t* const open = copy(channel);
+        if (!open || !get(open, param) || !setText(open, param, "0", "OPEN")) return "parameter";
+        setName(open, "HashParameter", true);
+        insertAfter(open, channel);
+        if (!setText(channel, e, "0", "WARDROBE")) return "channel text";
+        int links = 0;
+        budget = 1500;
+        setLink(r.child, 0, budget, links);
+        if (links != 1) return "link";
+        insertAfter(row, settings);
+        return nullptr;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return "fault"; }
+}
+void insertOwn(uint8_t* at) {
+    Element list, r, name;
+    if (g_ownOff.load() || !get(at, list) || (list.flags & kTextLeaf) || !named(list, "Children")) return;
+    uint8_t *settings = nullptr, *row = list.child;
+    int i = 0;
+    for (; row && i < 40 && get(row, r); row = r.next, i++) {
+        if (!nameOf(r, name)) continue;
+        if (says(name, kOurName)) return;  // there already: ours, or the one in the layout file of an older setup
+        if (i == kSettingsAt && says(name, kSettingsName)) settings = row;
+        if (i == kSettingsAt && !settings) return;
+    }
+    if (!settings || i < kSettingsAt + 2) return;  // the game's list has its hidden panel after Settings
+    const char* bad = isCode(kCopy, kCopyBytes) && isCode(kInsertAfter, kInsertBytes) && isCode(kSetName, kSetNameBytes) ? makeOwn(settings) : "game functions changed";
+    if (bad) g_ownOff = true;
+    char t[128];
+    if (bad) snprintf(t, sizeof t, "own row NOT made (%s): no Wardrobe row", bad);
+    else snprintf(t, sizeof t, "own row made, %d entries in the list before it", i);
+    static std::atomic<int> told{0};
+    if (bad || told++ < 10) log(bad ? VISE_LOG_WARN : VISE_LOG_INFO, t);
+}
+
 void onParse(void* parser, void* element, void* destination) {
-    if (element && g_live.load(std::memory_order_relaxed)) dress(static_cast<uint8_t*>(element));
+    if (element && g_live.load(std::memory_order_relaxed)) {
+        if (g_own) insertOwn(static_cast<uint8_t*>(element));
+        else dress(static_cast<uint8_t*>(element));
+    }
     g_parse(parser, element, destination);
 }
 
@@ -208,14 +322,20 @@ void hookParser() {
     static bool tried = false;
     if (tried) return;
     auto* fn = reinterpret_cast<uint8_t*>(g_base + kParse);
-    if (fn[0] != 0xE9 && !(fn[0] == 0xFF && fn[1] == 0x25)) return;
+    const bool jumped = fn[0] == 0xE9 || (fn[0] == 0xFF && fn[1] == 0x25);
+    if (!jumped && !g_own) return;
     tried = true;
+    if (!jumped && !isCode(kParse, kParseBytes)) {
+        log(VISE_LOG_WARN, "the game's layout function is not the one we know: no Wardrobe row");
+        return;
+    }
     HMODULE self = nullptr;  // the hook stays until the game ends, so this file does too
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&onParse), &self);
     MH_STATUS st = self ? MH_Initialize() : MH_UNKNOWN;
     if (st == MH_OK) st = MH_CreateHook(fn, reinterpret_cast<void*>(&onParse), reinterpret_cast<void**>(&g_parse));
     if (st == MH_OK) st = MH_EnableHook(fn);
-    log(st == MH_OK ? VISE_LOG_INFO : VISE_LOG_WARN, st == MH_OK ? "own icon and name: on" : "own icon and name: NOT on, it looks like Settings");
+    if (g_own) log(st == MH_OK ? VISE_LOG_INFO : VISE_LOG_WARN, st == MH_OK ? "own row: waiting for the pause menu" : "own row: no hook, no Wardrobe row");
+    else log(st == MH_OK ? VISE_LOG_INFO : VISE_LOG_WARN, st == MH_OK ? "own icon and name: on" : "own icon and name: NOT on, it looks like Settings");
 }
 
 // ---- a pick ----
@@ -301,6 +421,15 @@ bool pluginThere() {
 
 constexpr vise_str_view_t view(const char* s, size_t n) { return {s, n}; }
 #define VIEW(s) view(s, sizeof(s) - 1)
+
+bool viseMakesRows(const vise_host_api_v1* host) {
+    int32_t there = 0;
+    if (host->query_capability(host->ctx, VIEW("pause_menu"), &there) != VISE_OK) there = 0;
+#ifdef WARDROBE_FORCE_OWN_ROW  // test build, for a PC where VISE can make rows
+    there = 0;
+#endif
+    return there != 0;
+}
 }  // namespace
 
 VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
@@ -314,20 +443,23 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     info->abi_major = VISE_ABI_MAJOR;
     info->abi_minor = 6;
     info->name = VIEW("Wardrobe Studio pause row");
-    info->version = VIEW("2.2");
+    info->version = VIEW("2.3");
     info->author = VIEW("the Wardrobe Studio authors");
     g_host = host;
     g_live = true;
 
     vise_target_image_info_v1 image{};
     image.size = sizeof image;
-    int32_t there = 0;
     if (host->target_image(host->ctx, &image) != VISE_OK || image.coff_timestamp != kGameBuild || !image.base_address) {
         log(VISE_LOG_WARN, "not GTA VI 1.0.2.1: no Wardrobe row");
-    } else if (host->query_capability(host->ctx, VIEW("pause_menu"), &there) != VISE_OK || !there) {
-        log(VISE_LOG_WARN, "this VISE cannot add pause-menu rows here: no Wardrobe row");
     } else if (!pluginThere()) {
         log(VISE_LOG_WARN, "WardrobeStudio.asi not found: no Wardrobe row");
+    } else if (!viseMakesRows(host)) {
+        g_base = image.base_address;
+        g_own = true;
+        if (host->register_tick(host->ctx, tick, nullptr, &g_tick) == VISE_OK)
+            log(VISE_LOG_INFO, "VISE makes no pause-menu rows here (another mod holds a function it needs): making our own");
+        else log(VISE_LOG_WARN, "VISE gave no tick: no Wardrobe row");
     } else {
         g_base = image.base_address;
         vise_pause_entry_desc_v1 row{};
