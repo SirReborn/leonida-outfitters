@@ -14,7 +14,7 @@ piece numbers, section names, our own piece names and prices.
 - The game, version **1.0.2.1** (the setup checks it and stops if your version is different).
 - The Wardrobe Studio plugin in your `mods` folder (from the same download).
 - About **2 GB free disk space** while it runs (it leaves about 520 MB behind).
-- A mod loader: a `ViceHook.dll` in your `mods` folder (whichever one you use), or VISE 0.6.0 or newer. It is not in this download.
+- A mod loader: a `ViceHook.dll` in your `mods` folder (whichever one you use), or VISE 0.6.2 or newer. It is not in this download.
 - The game **closed**.
 
 ## Steps

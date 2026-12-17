@@ -468,7 +468,7 @@ def vise_row_for(c, rows, larp):
     if larp: return False, 'the LARP settings row needs the layout file'
     others = [w for w in rows if w != 'Wardrobe']
     if others: return False, 'rows of other mods are in the layout file: ' + ', '.join(others)
-    if not vise_rows_dir(c.mods): return False, 'not loaded by a VISE that can add rows (0.6.0 or newer)'
+    if not vise_rows_dir(c.mods): return False, 'no VISE that can add rows (0.6.0 or newer)'
     return True, 'VISE adds it when the game starts'
 
 
@@ -899,17 +899,18 @@ def has_exe(d):
     except OSError: return False
 
 
-VISE_MIN = '0.6.0'
+VISE_MIN = '0.6.2'        # as the mod loader: 0.6.0 does not always draw menus
+VISE_ROWS_MIN = '0.6.0'   # for our pause-menu row only, also when ViceHook is the loader
 
 
-def vise_old(mods):
-    """The version text of this layer's VISE when it is older than VISE_MIN, else None. Also None when there is no VISE, or its
+def vise_old(mods, least=None):
+    """The version text of this layer's VISE when it is older than least (VISE_MIN if not given), else None. Also None when there is no VISE, or its
     vise-bundle.json is missing or names no version: an install without that file is not held back."""
     d = vise_dir(mods)
     try:
         with open(os.path.join(d or '', 'vise-bundle.json'), encoding='utf-8-sig') as f: v = json.load(f)['version']
         n = re.match(r'v?(\d+)\.(\d+)(?:\.(\d+))?', v)
-        return v if d and n and [int(x or 0) for x in n.groups()] < [int(x) for x in VISE_MIN.split('.')] else None
+        return v if d and n and [int(x or 0) for x in n.groups()] < [int(x) for x in (least or VISE_MIN).split('.')] else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -926,11 +927,13 @@ ROW_PLUGIN = '0-WardrobeStudioRow.asi'
 
 
 def vise_rows_dir(mods):
-    """VISE's plugins folder, as a path from the mods folder with /, when VISE is what loads our plugin and can make a
-    pause-menu row for a plugin; else None. Decided by two messages in its vise_core.dll: the row one, and the one of plugin
-    hooks, which came after the start crash of plugin rows was mended."""
+    """VISE's plugins folder, as a path from the mods folder with /, when VISE is there and can make a pause-menu row for a
+    plugin; else None. A real ViceHook.dll in mods beside it changes nothing: whichever of the two loads our plugin, the row's
+    file signals it through a named event, and a row in the layout file would push out the rows of other VISE mods.
+    Decided by two messages in its vise_core.dll: the row one, and the one of plugin hooks, which came after the start crash
+    of plugin rows was mended."""
     v = vise_dir(mods)
-    if not v or loader_of(mods) != 'VISE' or not os.path.isdir(os.path.join(v, 'plugins')): return None
+    if not v or vise_old(mods, VISE_ROWS_MIN) or not os.path.isdir(os.path.join(v, 'plugins')): return None
     try:
         with open(os.path.join(v, 'vise_core.dll'), 'rb') as f: d = f.read()
         if b'game ui pause row (plugin)' not in d or b'hook at image+0x%llx' not in d: return None
@@ -944,7 +947,7 @@ def place(mods, rel):
     files when plugin_dir is not the mods folder. UiKit.dll, fonts, the archive DLL and rpf are always in mods."""
     if rel == ROW_PLUGIN:
         d = vise_rows_dir(mods)
-        if not d: raise Fail('these files were built for VISE 0.6.0 or newer, which does not load this mods folder: build them again for it')
+        if not d: raise Fail('these files were built for VISE 0.6.0 or newer, which is not there for this mods folder: build them again for it')
         return d + '/' + rel
     if not rel.startswith('WardrobeStudio') or rel == 'WardrobeStudioArchives.dll': return rel
     d = os.path.relpath(plugin_dir(mods), os.path.abspath(mods)).replace('\\', '/')
@@ -1241,7 +1244,7 @@ def main():
     if not a.mods and a.command in ('install', 'uninstall', 'build'):
         m = find_mods()
         if m: confirm('mods', m[0], m[1], a.yes); a.mods = m[1]
-        elif a.command != 'build': ap.error('no mods folder found (one with ViceHook.dll, or one of a layer with VISE 0.6.0 or newer): name it with --mods')
+        elif a.command != 'build': ap.error('no mods folder found (one with ViceHook.dll, or one of a layer with VISE 0.6.2 or newer): name it with --mods')
     if not a.game:
         gm = find_game(a.mods and os.path.abspath(a.mods))
         if not gm: ap.error('no game folder found: name it with --game')

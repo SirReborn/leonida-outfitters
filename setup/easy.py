@@ -2,7 +2,7 @@
     easy.py install | uninstall
 Finds the folders, asks, then checks, builds and installs. Everything it does is written to Install.log beside the
 .bat files (folders only as <game>, <mods>). It ships no mod loader and does not care which one is there: ViceHook
-and the copy that comes with Kerosene are both a file named ViceHook.dll in the mods folder; VISE 0.6.0 and newer has its own beside vodka.exe or
+and the copy that comes with Kerosene are both a file named ViceHook.dll in the mods folder; VISE 0.6.2 and newer has its own beside vodka.exe or
 larp.exe, or in a folder `vise` there; in that last case the plugin goes to vise\\plugins (setup.py plugin_dir)."""
 import datetime, os, shutil, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
@@ -79,7 +79,7 @@ def add_loader(d):
         say('  Mod loader found.')
         return True
     say(f'\nThere is no mod loader in this folder yet:\n  {d}')
-    say(f'Wardrobe Studio needs one to load: the file {LOADER}, or VISE 0.6.0 or newer beside the program that runs the game.')
+    say(f'Wardrobe Studio needs one to load: the file {LOADER}, or VISE 0.6.2 or newer beside the program that runs the game.')
     say('It is not part of this download; get it from your mod loader\'s page.')
     say(f'Do not copy the {LOADER} that is beside the program that runs the game, or in a folder named vise: it belongs to VISE and does not work in the mods folder.')
     if not yes('Open this folder now, so you can put it in?' + ('' if os.path.isdir(d) else ' (The folder is created first.)')): return False
@@ -121,7 +121,7 @@ def mods_folder():
             if not yes('Choose again?'): raise S.Fail('no mods folder was chosen')
     if not has_loader(d) and not add_loader(d):
         if S.vise_old(d): raise S.Fail(f'your VISE is version {S.vise_old(d)}, and Wardrobe Studio needs {S.VISE_MIN} or newer. Update VISE, then run this again')
-        raise S.Fail(f'there is no mod loader ({LOADER}) in the mods folder, and no VISE 0.6.0 or newer. Install one of them for the program you play with, then run this again. Do not copy the files of Wardrobe Studio by hand: without this setup the wardrobe page stays empty')
+        raise S.Fail(f'there is no mod loader ({LOADER}) in the mods folder, and no VISE 0.6.2 or newer. Install one of them for the program you play with, then run this again. Do not copy the files of Wardrobe Studio by hand: without this setup the wardrobe page stays empty')
     say(f'Mod loader: {S.loader_of(d)}')
     if not S.layer_of(d):
         say('\nWardrobe Studio was not tested with this program. It has a mod loader, so it should work.')

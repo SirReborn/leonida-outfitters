@@ -74,7 +74,8 @@
 - **A mod loader, already installed:** [ViceHook](https://github.com/0x000NULL/vicehook), or the copy that comes with
   Kerosene. Both are a file named `ViceHook.dll` in your `mods` folder, and only one may be there. The loader is not in
   the download. If it is missing, Install.bat opens the right folder so you can put it in.
-  **[VISE](https://github.com/letilav0/VISE) 0.6.0 or newer works too**, without ViceHook. If you have both, both can stay.
+  **Or [VISE](https://github.com/letilav0/VISE), version 0.6.2 or newer**, without ViceHook. Older versions do not always draw
+  menus, so update VISE first. If you have both loaders, both can stay.
   Do not copy VISE's own `ViceHook.dll` (the one beside `vodka.exe` or `larp.exe`) into `mods`.
   LMB is supported too.
 - **Another program**, for example an AMD version of VODKA: it works when it has a `mods` folder and one of these loaders. You
@@ -132,10 +133,11 @@ sales and other payouts pay far too much.
   up, and that mod may not work until you run Uninstall.bat.
 - It cannot see a clash when the other mod keeps its clothing or shop lists in a different place.
 - **Villain Wear:** dress with one of the two mods at a time.
-- **ExtendedShops and GyroVI** each add their own row to the pause menu. With VISE all the rows work side by side. With
-  LarpCity, or with `ViceHook.dll` in the `mods` folder, the Wardrobe row can still open the other mod instead. If you
-  use one of those two on VODKA or LMB, run VISE without ViceHook: take `ViceHook.dll` out of `mods` (keep the one beside the
-  program) and run Install.bat again. Added or removed VISE? Run Install.bat again.
+- **ExtendedShops and GyroVI** each add their own row to the pause menu. With VISE 0.6.2 or
+  newer all the rows work side by side. With ViceHook installed as well, you need Wardrobe Studio 1.0.6-beta.2 or newer for that;
+  with 1.0.5, take `ViceHook.dll` out of `mods` (keep the one beside the program) and run Install.bat again. On a LarpCity version that has its own settings row in the
+  pause menu, the other mod's row can still be missing and the Wardrobe row can open that mod instead. Added, updated or removed
+  VISE? Run Install.bat again.
 - **TrueKeys with VODKA:** both change the keyboard. Set `Enabled = 0` in `bindings.ini`, beside `vodka.exe`, so that only
   TrueKeys does it.
 - VODKA and LarpCity can share one game folder. If you have both, run Uninstall.bat before you play with the other one.

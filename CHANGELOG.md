@@ -9,6 +9,18 @@ them here, under "Fixed" ("these pieces can now be worn properly"), with each pi
 
 ## [Unreleased]
 
+## [1.0.6-beta.2] - 2026-12-16
+
+A test version: 1.0.6-beta.1 with one more fix. The clothes are the same as in 1.0.5.
+
+### Changed
+- VISE must now be 0.6.2 or newer when you use it without ViceHook, because menus are not always drawn in 0.6.0. If yours is
+  older, the installer names your version and asks you to update VISE.
+
+### Fixed
+- With both VISE and ViceHook installed, the row of another mod such as ExtendedShops could be missing from the pause menu, and
+  Wardrobe could open that mod instead. Both rows now show and work. Run Install.bat again to get the fix.
+
 ## [1.0.6-beta.1] - 2026-12-16
 
 A test version with one fix. The clothes are the same as in 1.0.5.
