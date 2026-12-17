@@ -1573,6 +1573,13 @@ void stepGuarded(uint64_t th) {
     }
 }
 
+bool onGameStack() {
+    uint8_t* blk = g_slot >= 0 ? blockAt(g_slot, false) : nullptr;
+    uint64_t base = 0;
+    if (!blk || !fastRead(reinterpret_cast<uint64_t>(blk) + 0xF68, &base, 8)) return false;
+    return base && base == __readgsqword(0x08);
+}
+
 uint64_t gate() {
     const int32_t fr = g_frame.load(std::memory_order_relaxed);
     const double t = msNow();
@@ -1584,6 +1591,12 @@ uint64_t gate() {
     if (!fastRead(th + 0x20, &root, 8) || !fastRead(root + 0x10, &name, 4) || name != kHostRoot) return 0;
     const int st = g_state.load();
     if (st != kArmed && st != kFind && th != g_th) return 0;
+    if (!onGameStack()) {
+        static bool told = false;
+        if (!told) ws::log("native shop: a carrier call came from a mod's fiber: no step there (the next one on the game's stack does it)");
+        told = true;
+        return 0;
+    }
     g_stepFrame = fr;
     g_stepAt = t;
     return th;

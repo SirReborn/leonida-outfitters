@@ -9,6 +9,18 @@ them here, under "Fixed" ("these pieces can now be worn properly"), with each pi
 
 ## [Unreleased]
 
+## [1.0.5-beta.2] - 2026-12-16
+
+A test version with two more fixes. It also has the fix of 1.0.5-beta.1. The clothes are the same as in 1.0.4.
+
+### Fixed
+- A crash that could happen when opening the wardrobe from the pause menu while another script mod, such as a trainer, was running.
+- Wardrobe Studio could run twice at the same time when both the launcher and ViceHook loaded it, for example with LARP More
+  Better. A second copy now waits and does nothing.
+
+### Known issues
+- The check for a second copy is tested outside the game only, and it works only when both copies are this version or newer.
+
 ## [1.0.5-beta.1] - 2026-12-16
 
 A test version with one fix. The clothes are the same as in 1.0.4.

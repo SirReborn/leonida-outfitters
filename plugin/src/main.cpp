@@ -3,6 +3,7 @@
 #include "autoadd.h"
 #include "common.h"
 #include "config.h"
+#include "instance.h"
 #include "nativeshop.h"
 #include "pauseentry.h"
 #include "store.h"
@@ -14,6 +15,11 @@
 
 namespace {
 void scriptMain() {
+    if (!instance::running()) {
+        while (!instance::claim()) WAIT(500);
+        keyboardHandlerRegister(ui::onKey);
+        ws::log("the other copy of Wardrobe Studio is gone: this one runs now");
+    }
     nativeshop::noteFiber();
     cfg::load();
     store::load();
@@ -43,10 +49,15 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
             logLine("WardrobeStudio: UiKit.dll (UiKit " UIKIT_NEEDED_STRING " or newer) is not in the mods folder: WardrobeStudio does not start");
             break;
         }
-        vest::early();
+        if (instance::claim()) {
+            vest::early();
+            keyboardHandlerRegister(ui::onKey);
+        } else {
+            logLine("WardrobeStudio: loaded twice: another copy already runs in this game, so this one waits and does nothing "
+                    "(the launcher and ViceHook both load the mods folder, or WardrobeStudio.asi is in two folders)");
+        }
         scriptRegister(module, scriptMain);
         scriptRegister(module, ws::jobs::workerMain);
-        keyboardHandlerRegister(ui::onKey);
         break;
     case DLL_PROCESS_DETACH:
         nativeshop::onUnload(reserved != nullptr);
@@ -54,6 +65,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         takeoff::onUnload(reserved != nullptr);
         keyboardHandlerUnregister(ui::onKey);
         scriptUnregister(module);
+        instance::release();
         break;
     }
     return TRUE;

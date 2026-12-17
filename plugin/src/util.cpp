@@ -1,5 +1,6 @@
 // Wardrobe Studio: small helpers. All rights reserved.
 #include "common.h"
+#include "instance.h"
 
 #include <cstdarg>
 #include <cstdio>
@@ -87,6 +88,7 @@ std::string who(const Ped& ped) {
 
 void jobs::post(std::function<void()> work) { g_work.push(std::move(work)); }
 void jobs::workerMain() {
+    while (!instance::running()) WAIT(500);
     nativeshop::noteFiber();
     for (;; WAIT(0)) {
         if (g_work.empty()) continue;
