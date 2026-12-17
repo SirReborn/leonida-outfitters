@@ -1573,11 +1573,35 @@ void stepGuarded(uint64_t th) {
     }
 }
 
-bool onGameStack() {
+bool ownThreadStack() {
+    const uint64_t teb = __readgsqword(0x30), top = __readgsqword(0x08);
+    uint16_t flags = 0;
+    if (fastRead(teb + 0x17EE, &flags, 2) && !(flags & 4)) return true;
+
+    static const uint64_t start[2] = {
+        reinterpret_cast<uint64_t>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "BaseThreadInitThunk")),
+        reinterpret_cast<uint64_t>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlUserThreadStart"))};
+    const uint64_t here = reinterpret_cast<uint64_t>(_AddressOfReturnAddress());
+    if (here >= top) return false;
+    for (uint64_t a = (std::max)(here & ~7ull, top - 0x1800); a + 8 <= top; a += 8) {
+        uint64_t v = 0;
+        if (!fastRead(a, &v, 8)) return false;
+        for (const uint64_t f : start)
+            if (f && v > f && v < f + 0x60) return true;
+    }
+    return false;
+}
+enum StackKind { kStackGame, kStackFiber, kStackUnknown };
+StackKind stackKind() {
     uint8_t* blk = g_slot >= 0 ? blockAt(g_slot, false) : nullptr;
     uint64_t base = 0;
-    if (!blk || !fastRead(reinterpret_cast<uint64_t>(blk) + 0xF68, &base, 8)) return false;
-    return base && base == __readgsqword(0x08);
+    if (!blk || !fastRead(reinterpret_cast<uint64_t>(blk) + 0xF68, &base, 8)) return kStackUnknown;
+    if (base) return base == __readgsqword(0x08) ? kStackGame : kStackFiber;
+    const bool own = ownThreadStack();
+    static bool told[2] = {};
+    if (!told[own]) ws::log("native shop: the game has no stack base for this thread yet: %s", own ? "its own stack, going on" : "a fiber, no step there");
+    told[own] = true;
+    return own ? kStackGame : kStackFiber;
 }
 
 uint64_t gate() {
@@ -1591,10 +1615,11 @@ uint64_t gate() {
     if (!fastRead(th + 0x20, &root, 8) || !fastRead(root + 0x10, &name, 4) || name != kHostRoot) return 0;
     const int st = g_state.load();
     if (st != kArmed && st != kFind && th != g_th) return 0;
-    if (!onGameStack()) {
-        static bool told = false;
-        if (!told) ws::log("native shop: a carrier call came from a mod's fiber: no step there (the next one on the game's stack does it)");
-        told = true;
+    if (const StackKind k = stackKind(); k != kStackGame) {
+        static bool told[3] = {};
+        if (!told[k]) ws::log(k == kStackFiber ? "native shop: a carrier call came from a mod's fiber: no step there (the next one on the game's stack does it)"
+                                               : "native shop: the game's thread block is not readable: no step there");
+        told[k] = true;
         return 0;
     }
     g_stepFrame = fr;

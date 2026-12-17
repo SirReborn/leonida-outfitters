@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/badge-version.png" height="28" alt="Version 1.0.4">
+  <img src="docs/images/badge-version.png" height="28" alt="Version 1.0.5">
   <img src="docs/images/badge-game.png" height="28" alt="GTA VI 1.0.2.1 only">
   <img src="docs/images/badge-layers.png" height="28" alt="Runs on LarpCity and VODKA">
   <img src="docs/images/badge-mode.png" height="28" alt="Story mode only">
@@ -86,7 +86,7 @@ This project does not say where to get the game and does not answer questions ab
 ## Install
 
 1. Close the game.
-2. Download `wardrobe-studio-1.0.4.zip` from [Releases](../../releases/latest).
+2. Download `wardrobe-studio-1.0.5.zip` from [Releases](../../releases/latest).
 3. Extract the whole zip to any folder: right-click it, **Extract All**.
 4. Double-click **Install.bat**. Windows may say the publisher is unknown, because the file is not signed. If you
    downloaded it from this page, click **Run**. If you get a blue window instead, click **More info**, then

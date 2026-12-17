@@ -9,6 +9,17 @@ them here, under "Fixed" ("these pieces can now be worn properly"), with each pi
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-16
+
+Fixes for the Wardrobe row and for opening the wardrobe. It has everything from the two test versions below. The clothes are
+the same as in 1.0.4.
+
+### Fixed
+- "The wardrobe didn't open. Try again." could come up every time until the game was restarted. This came with 1.0.5-beta.2.
+- The crash when opening the wardrobe from the pause menu while another script mod, such as a trainer, was running.
+- With VISE, the Wardrobe row in the pause menu was missing when another mod stopped VISE from adding pause-menu rows.
+- Wardrobe Studio could run twice at the same time when both the launcher and ViceHook loaded it.
+
 ## [1.0.5-beta.2] - 2026-12-16
 
 A test version with two more fixes. It also has the fix of 1.0.5-beta.1. The clothes are the same as in 1.0.4.
