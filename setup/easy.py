@@ -340,7 +340,7 @@ def install():
         S.log.echo = say
         shutil.rmtree(built, ignore_errors=True)
     say(f'\nDONE. Wardrobe Studio is installed for {S.layer_of(mods) or S.chosen_program or "the program of this mods folder"}:\n  {S.layer_root(mods)}')
-    say('Start the game with that one and open Pause menu > Wardrobe. If you also play with another one, run Install.bat again and')
+    say(f'Start the game with that one and open {S.wardrobe_row}. If you also play with another one, run Install.bat again and')
     say('choose it there: the wardrobe works only where it was installed.')
     say('Keep this folder: Uninstall.bat in it removes Wardrobe Studio again.')
     for n in S.pause_notes: say(f'\nNote: {n}')

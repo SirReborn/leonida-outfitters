@@ -478,8 +478,8 @@ def vise_row_for(c, rows, larp):
 
 # Homestead (git.gtahub.st/seven/homestead) adds its own "Homestead" row after Settings while the game reads the pause
 # menu. Up to 0.2.0-rc.13 it does so only when the root list is the game's own: exactly 7 entries with Settings 6th
-# (homestead.dll, directory layout check). Any row in our layout file makes that list longer, and Homestead then logs
-# "directory: no native entry" and leaves its row out; its paused key (H) still opens it.
+# (homestead.dll, directory layout check). A row of ours in the root list makes that list longer, and Homestead then
+# leaves its row out. So with Homestead our rows go into Pause > Game instead (pause_rows.py --under-game).
 HOMESTEAD_START = 'HomesteadStart.dll'
 
 
@@ -496,11 +496,14 @@ def homestead_start(mods):
     return None
 
 
-pause_notes = []   # what the last step_pause has to tell the player about other mods' rows (easy.py shows it at the end)
+pause_notes = []                    # what the last step_pause has to tell the player (easy.py shows it at the end)
+wardrobe_row = 'Pause menu > Wardrobe'   # where the last step_pause put the Wardrobe row
 
 
 def step_pause(c):
+    global wardrobe_row
     pause_notes.clear()
+    wardrobe_row = 'Pause menu > Wardrobe'
     rows = pause_rows_for(c)
     larp, why = layer_row_for(c)
     by_vise, why_v = vise_row_for(c, rows, larp)
@@ -511,18 +514,20 @@ def step_pause(c):
         json.dump(rows, open(c.B('pause_rows.json'), 'w'))
         json.dump({'rows': [], 'larp_row': False, 'vise': True, 'homestead': bool(hs)}, open(c.B('pause_layout.json'), 'w'))
         return
-    log('  pause-menu rows: ' + ', '.join(rows) + f'; LARP settings row: {"yes" if larp else "no"} ({why})')
+    where = 'Pause > Game' if hs else 'the pause menu'
+    log('  pause-menu rows: ' + ', '.join(rows) + f' (in {where}); LARP settings row: {"yes" if larp else "no"} ({why})')
     if hs:
-        pause_notes.append('Homestead is installed too. Homestead 0.2.0-rc.13 and older add their pause-menu row only when no '
-                           'other mod has added one, so its row is missing beside the Wardrobe row. Open Homestead by pausing '
-                           'and pressing H. A Homestead version that puts its row beside other rows shows it again, without '
-                           'running Install.bat again.')
-    text = py('pause_rows.py', c.g['pause_xml'], c.B('pause_menu_main.xml'), PAUSE_ROWS, ','.join(rows), *(['--larp-row'] if larp else []),
-              *(['--reserve=1'] if hs else []), out=c.L('datarpf'))
-    pause_notes.extend(l[len('NOTE: '):] for l in text.splitlines() if l.startswith('NOTE: '))
+        wardrobe_row = 'Pause menu > Game > Wardrobe'
+        pause_notes.append('Homestead is installed too, so the Wardrobe row is under Pause menu > Game, below Exit. That '
+                           'keeps the pause menu as Homestead needs it for its own row below Settings.')
+        if larp:
+            pause_notes.append('LarpCity\'s own LARP settings row is in the pause menu as well, and with it Homestead '
+                               'adds no row: pause and press H to open Homestead.')
+    py('pause_rows.py', c.g['pause_xml'], c.B('pause_menu_main.xml'), PAUSE_ROWS, ','.join(rows), *(['--larp-row'] if larp else []),
+       *(['--under-game'] if hs else []), out=c.L('datarpf'))
     for n in pause_notes: log('  ' + n)
     json.dump(rows, open(c.B('pause_rows.json'), 'w'))
-    json.dump({'rows': rows, 'larp_row': larp, 'homestead': bool(hs)}, open(c.B('pause_layout.json'), 'w'))
+    json.dump({'rows': rows, 'larp_row': larp, 'homestead': bool(hs), 'under_game': bool(hs)}, open(c.B('pause_layout.json'), 'w'))
 
 
 def step_pool(c):

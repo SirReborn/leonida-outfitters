@@ -12,14 +12,15 @@
 #  - --larp-row: also the layer's own "LARP settings" row right after Settings (a copy of the game's Settings row with
 #    the 5 strings LarpCity's patch swaps). Only when the layer is LarpCity v1.4+ (setup.py decides; see the note).
 #  - at most 11 rows in the root list (the list does not scroll; 11 fit the panel): stops above that.
-#  - --reserve=N: N rows that another mod adds after Settings while the game runs (Homestead: 1). They push the last rows
-#    of this list down, so with more than 11 rows in all a NOTE: line names the rows that no longer fit.
+#  - --under-game: the mods' rows go into Pause > Game, after Exit (copies of Game's Exit row, without an icon), and the
+#    root list keeps the game's own 7 entries. Homestead adds its own row after Settings only to that unchanged root list
+#    (up to Homestead 0.2.0-rc.13: exactly 7 entries, Settings 6th). The LARP settings row stays in the root list.
 import copy, json, sys
 import xml.etree.ElementTree as ET
 
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 larp = '--larp-row' in sys.argv
-reserve = next((int(a.split('=', 1)[1]) for a in sys.argv[1:] if a.startswith('--reserve=')), 0)
+under_game = '--under-game' in sys.argv
 src, dst, table, wanted = args[0], args[1], args[2], [w for w in args[3].split(',') if w]
 ROWS = json.load(open(table, encoding='utf-8'))['rows']
 PARAM = "OPEN"
@@ -77,6 +78,25 @@ def make_row(suffix, label, icon, channel):
     lbl.insert(i, raw)
     return row
 
+def make_game_row(exit_row, suffix, label, channel):
+    row = copy.deepcopy(exit_row)
+    row.find("Name").text = "PREFAB_List_Item_" + suffix
+    sel = next(b for b in row.find("BehaviorSet/Behaviors") if b.findtext("Name") == "selectable")
+    ev = sel.find("ScriptEventOp")
+    ev.find("EventChannel").text = channel
+    hp = ET.SubElement(ev, "HashParameter"); hp.text = PARAM
+    sel.find("FlowOp/Link").text = "exit_to_game"
+    bs = row.find("BindingSet")          # always shown: drop the ExitGameVisible binding
+    if bs is not None:
+        row.remove(bs)
+    lbl = by_name(row, "TXT_Label")
+    txt = lbl.find("Text")
+    i = list(lbl).index(txt)
+    lbl.remove(txt)
+    raw = ET.Element("RawText"); raw.text = label
+    lbl.insert(i, raw)
+    return row
+
 # LarpCity v1.4-rc.1's row (its patch 0x70A5A0 copies the Settings row and swaps these 5 strings)
 LARP_SWAPS = {'to_settings': 'to_larp_settings', 'PREFAB_List_Item_Settings': 'PREFAB_List_Item_LarpSettings',
               'index_settings': 'index_game', 'index_settings_focus': 'index_game_focus',
@@ -92,20 +112,28 @@ at = names.index("PREFAB_List_Item_Settings") + 1
 if larp:
     if "PREFAB_List_Item_LarpSettings" in names: raise SystemExit("already has the LARP row: start from the game's own layout")
     rows.insert(at, make_larp_row()); at += 1
+if under_game:
+    game_list = by_name(root, "STACK_Navigation_SaveGame_Index").find("Children")
+    game_names = [r.findtext("Name") for r in game_list]
+    if "PREFAB_List_Item_Exit" not in game_names: raise SystemExit(f"Game's list has no Exit row: {game_names}")
+    exit_row = game_list[game_names.index("PREFAB_List_Item_Exit")]
+    g_at = game_names.index("PREFAB_List_Item_Exit") + 1
 for r in ROWS:
     if r['row'] not in wanted: continue
     if "PREFAB_List_Item_" + r['row'] in names:
         raise SystemExit(f"already has the {r['row']} row: start from the game's own layout")
+    if under_game:
+        if "PREFAB_List_Item_" + r['row'] in game_names:
+            raise SystemExit(f"Game's list already has the {r['row']} row: start from the game's own layout")
+        game_list.insert(g_at, make_game_row(exit_row, r['row'], r['label'], r['channel']))
+        g_at += 1
+        continue
     rows.insert(at, make_row(r['row'], r['label'], r['icon'], r['channel']))
     at += 1
+if under_game: print("Game rows after:", [r.findtext("Name") for r in game_list])
 after = [r.find("Name").text for r in rows]
 n_list = sum(1 for n in after if n.startswith("PREFAB_List_Item_"))
 if n_list > MAX_ROWS: raise SystemExit(f"{n_list} rows: the pause list shows at most {MAX_ROWS} (it does not scroll)")
-if n_list + reserve > MAX_ROWS:
-    labels = {"PREFAB_List_Item_" + r['row']: r['label'] for r in ROWS}
-    cut = [labels.get(n, n) for n in after if n.startswith("PREFAB_List_Item_")][MAX_ROWS - reserve:]
-    print(f"NOTE: another mod adds {reserve} row{'s' if reserve > 1 else ''} to the pause menu, so it has {n_list + reserve} rows "
-          f"and shows {MAX_ROWS}: {', '.join(cut)} {'is' if len(cut) == 1 else 'are'} below the last row shown.")
 print("rows after:", after)
 ET.indent(tree, space="  ")
 with open(dst, "wb") as f:
