@@ -3,17 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/badge-version.png" height="28" alt="Version 1.0.6">
-  <img src="docs/images/badge-game.png" height="28" alt="GTA VI 1.0.2.1 only">
-  <img src="docs/images/badge-layers.png" height="28" alt="Runs on LarpCity and VODKA">
-  <img src="docs/images/badge-mode.png" height="28" alt="Story mode only">
-  <img src="docs/images/badge-price.png" height="28" alt="Free">
-  <img src="https://img.shields.io/github/downloads/SirReborn/wardrobe-studio/total?style=for-the-badge&label=downloads&labelColor=1c1530&color=352b52" height="28" alt="Total downloads">
-</p>
-
-<p align="center">
-  <b>Your own wardrobe studio.</b><br>
-  Try on thousands of NPC clothing pieces as Jason or Lucia, and choose which ones go into your wardrobe.
+  Try on thousands of NPC clothing pieces as Jason or Lucia, and keep the ones you like.
 </p>
 
 <p align="center">
@@ -21,19 +11,20 @@
 </p>
 
 <p align="center">
-  <a href="#what-you-get">What you get</a> ·
-  <a href="#pictures">Pictures</a> ·
-  <a href="#requirements">Requirements</a> ·
-  <a href="#install">Install</a> ·
-  <a href="#known-limits">Known limits</a> ·
-  <a href="#report-a-problem">Report a problem</a> ·
-  <a href="#source-code">Source code</a> ·
-  <a href="#credits">Credits</a>
+  <img src="docs/images/badge-version.png" height="24" alt="Version 1.0.6">
+  <img src="docs/images/badge-layers.png" height="24" alt="Runs on LarpCity and VODKA">
+  <img src="https://img.shields.io/github/downloads/SirReborn/wardrobe-studio/total?style=for-the-badge&label=downloads&labelColor=1c1530&color=352b52" height="24" alt="Total downloads">
 </p>
 
 <p align="center">
-  <img src="docs/images/ws-costume.png" width="100%" alt="One Pieces > Costume on the Wardrobe Studio page">
-  <br><sub><b>One Pieces > Costume</b>, on the game's own shop page. Everything on it is free.</sub>
+  <a href="#looks">Looks</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#known-limits">Known limits</a> ·
+  <a href="#report-a-problem">Report a problem</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/photos/00-split.jpg" width="100%" alt="Four looks side by side: a county sheriff, a zookeeper sweeping, a rodeo cowboy, a gang member in a junkyard">
 </p>
 
 ## What you get
@@ -52,20 +43,40 @@
 - **Reslotted:** pieces in the wrong slot were moved. Putting on a badge no longer takes off your shirt and pants.
 - **Camera fixed:** over 400 pieces, such as belts, holsters and leg armor, now get the right camera view.
 
+## Looks
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="docs/images/photos/11-gallery-1.jpg" alt="Jason and Lucia as firefighters at the station"><br><sub>Firefighters at the station</sub></td>
+<td width="33%" valign="top"><img src="docs/images/photos/13-gallery-3.jpg" alt="Lucia in scrubs at the clinic"><br><sub>Scrubs at the clinic</sub></td>
+<td width="33%" valign="top"><img src="docs/images/photos/14-gallery-4.jpg" alt="Jason as a mechanic at the garage"><br><sub>Mechanic at the garage</sub></td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/images/photos/15-gallery-5.jpg" alt="Jason as a rail worker at the factory"><br><sub>Rail worker at the factory</sub></td>
+<td valign="top"><img src="docs/images/photos/16-gallery-6.jpg" alt="Lucia behind the coffee bar"><br><sub>Behind the coffee bar</sub></td>
+<td valign="top"><img src="docs/images/photos/12-gallery-2.jpg" alt="A kiss at the paddock fence"><br><sub>At the paddock fence</sub></td>
+</tr>
+</table>
+
 ## Good to know
 - Story mode only, for game build 1.0.2.1.
 - No game files included. A setup program builds the wardrobe from your own copy of the game.
 - Some outfits use the game's own story clothes. Those are unlocked from the start while the mod is installed.
 
-## Pictures
+## In the game
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="docs/images/ws-pause-row.png" alt="The pause menu with the Wardrobe row"><br><sub><b>Pause menu > Wardrobe</b>: one row opens it.</sub></td>
-<td width="33%" valign="top"><img src="docs/images/ws-shop-page.png" alt="The Outfits tab, with Jason in a dark suit"><br><sub><b>Outfits</b>: complete looks, ready to wear.</sub></td>
-<td width="33%" valign="top"><img src="docs/images/ws-broken-experimental.png" alt="Accessories > Experimental, with Jason wearing a neck towel"><br><sub><b>Experimental</b>: pieces still being fixed, wearable now.</sub></td>
+<td width="50%" valign="top"><img src="docs/images/ws-pause-row.png" alt="The pause menu with the Wardrobe row"><br><sub><b>Pause menu > Wardrobe</b>: one row opens it.</sub></td>
+<td width="50%" valign="top"><img src="docs/images/ws-costume.png" alt="One Pieces > Costume on the Wardrobe Studio page"><br><sub><b>One Pieces > Costume</b>, on the game's own shop page. Everything on it is free.</sub></td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/images/ws-shop-page.png" alt="The Outfits tab, with Jason in a dark suit"><br><sub><b>Outfits</b>: complete looks, ready to wear.</sub></td>
+<td valign="top"><img src="docs/images/ws-broken-experimental.png" alt="Accessories > Experimental, with Jason wearing a neck towel"><br><sub><b>Experimental</b>: pieces still being fixed, wearable now.</sub></td>
 </tr>
 </table>
+
+<p align="center"><img src="docs/images/photos/20-strip-1.jpg" width="100%" alt="A county sheriff watching the highway"></p>
 
 ## Requirements
 
@@ -124,6 +135,8 @@ outfits stay.
 Always remove it this way. If you only delete the plugin or the mod loader, the clothing files stay in the game, and car
 sales and other payouts pay far too much.
 
+<p align="center"><img src="docs/images/photos/21-strip-2.jpg" width="100%" alt="A biker checking his motorcycle outside the bar"></p>
+
 ## Works with other mods
 
 - Mods that only add their own plugin, such as trainers, should work beside it.
@@ -145,6 +158,8 @@ sales and other payouts pay far too much.
 - **TrueKeys with VODKA:** both change the keyboard. Set `Enabled = 0` in `bindings.ini`, beside `vodka.exe`, so that only
   TrueKeys does it.
 - VODKA and LarpCity can share one game folder. If you have both, run Uninstall.bat before you play with the other one.
+
+<p align="center"><img src="docs/images/photos/22-strip-3.jpg" width="100%" alt="A rodeo cowboy knocked flat by the bull"></p>
 
 ## Known limits
 
@@ -169,6 +184,8 @@ paste**. If the install stopped, add `Install.log` from the extracted folder.
 For a piece that looks wrong, give its full menu path: category, sub-category and its place in the list.
 
 Please do not post links to game files or ask where to get the game. Such posts are removed.
+
+<p align="center"><img src="docs/images/photos/23-strip-4.jpg" width="100%" alt="Bikers drinking at a roadside bar"></p>
 
 ## Coming soon
 
