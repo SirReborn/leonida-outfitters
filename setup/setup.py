@@ -476,19 +476,58 @@ def vise_row_for(c, rows, larp):
     return True, 'VISE adds it when the game starts'
 
 
+# Homestead (git.gtahub.st/seven/homestead) adds its own "Homestead" row after Settings while the game reads the pause
+# menu. Up to 0.2.0-rc.13 it does so only when the root list is the game's own: exactly 7 entries with Settings 6th
+# (homestead.dll, directory layout check). A row of ours in the root list makes that list longer, and Homestead then
+# leaves its row out. So with Homestead our rows go into Pause > Game instead (pause_rows.py --under-game).
+HOMESTEAD_START = 'HomesteadStart.dll'
+
+
+def homestead_start(mods):
+    """The HomesteadStart.dll that starts Homestead with this layer, or None. Homestead's setup puts it in `mods` inside the
+    launcher folder; with LMB that is not the bin\\mods folder our plugin uses, so look in both."""
+    if not mods: return None
+    up = os.path.dirname(os.path.abspath(mods)); root = layer_root(mods)
+    look = [mods, plugin_dir(mods), os.path.join(root, 'mods'), os.path.join(root, 'bin', 'mods')]
+    if os.path.isfile(os.path.join(up, 'larp.exe')): look.append(os.path.join(os.path.dirname(up), 'mods'))   # bin\mods
+    for d in dict.fromkeys(os.path.abspath(p) for p in look):
+        p = os.path.join(d, HOMESTEAD_START)
+        if os.path.isfile(p): return p
+    return None
+
+
+pause_notes = []                    # what the last step_pause has to tell the player (easy.py shows it at the end)
+wardrobe_row = 'Pause menu > Wardrobe'   # where the last step_pause put the Wardrobe row
+
+
 def step_pause(c):
+    global wardrobe_row
+    pause_notes.clear()
+    wardrobe_row = 'Pause menu > Wardrobe'
     rows = pause_rows_for(c)
     larp, why = layer_row_for(c)
     by_vise, why_v = vise_row_for(c, rows, larp)
+    hs = homestead_start(c.mods)
     log(f'  Wardrobe row: {"from VISE" if by_vise else "in the layout file"} ({why_v})')
+    if hs: log(f'  Homestead found: {hs}')
     if by_vise:      # the game's layout stays as it is; step_pack puts ROW_PLUGIN in instead
         json.dump(rows, open(c.B('pause_rows.json'), 'w'))
-        json.dump({'rows': [], 'larp_row': False, 'vise': True}, open(c.B('pause_layout.json'), 'w'))
+        json.dump({'rows': [], 'larp_row': False, 'vise': True, 'homestead': bool(hs)}, open(c.B('pause_layout.json'), 'w'))
         return
-    log('  pause-menu rows: ' + ', '.join(rows) + f'; LARP settings row: {"yes" if larp else "no"} ({why})')
-    py('pause_rows.py', c.g['pause_xml'], c.B('pause_menu_main.xml'), PAUSE_ROWS, ','.join(rows), *(['--larp-row'] if larp else []), out=c.L('datarpf'))
+    where = 'Pause > Game' if hs else 'the pause menu'
+    log('  pause-menu rows: ' + ', '.join(rows) + f' (in {where}); LARP settings row: {"yes" if larp else "no"} ({why})')
+    if hs:
+        wardrobe_row = 'Pause menu > Game > Wardrobe'
+        pause_notes.append('Homestead is installed too, so the Wardrobe row is under Pause menu > Game, below Exit. That '
+                           'keeps the pause menu as Homestead needs it for its own row below Settings.')
+        if larp:
+            pause_notes.append('LarpCity\'s own LARP settings row is in the pause menu as well, and with it Homestead '
+                               'adds no row: pause and press H to open Homestead.')
+    py('pause_rows.py', c.g['pause_xml'], c.B('pause_menu_main.xml'), PAUSE_ROWS, ','.join(rows), *(['--larp-row'] if larp else []),
+       *(['--under-game'] if hs else []), out=c.L('datarpf'))
+    for n in pause_notes: log('  ' + n)
     json.dump(rows, open(c.B('pause_rows.json'), 'w'))
-    json.dump({'rows': rows, 'larp_row': larp}, open(c.B('pause_layout.json'), 'w'))
+    json.dump({'rows': rows, 'larp_row': larp, 'homestead': bool(hs), 'under_game': bool(hs)}, open(c.B('pause_layout.json'), 'w'))
 
 
 def step_pool(c):

@@ -9,6 +9,11 @@ them here, under "Fixed" ("these pieces can now be worn properly"), with each pi
 
 ## [Unreleased]
 
+### Fixed
+- With Homestead installed, its **Homestead** row was missing from the pause menu. The installer now finds Homestead and
+  puts the Wardrobe row under Pause menu > Game, below Exit, so both rows show and work. Installed Homestead after
+  Wardrobe Studio? Run Install.bat again.
+
 ## [1.0.6-beta.3] - 2026-12-17
 
 A test version: 1.0.6-beta.2 with one fix in the installer. The mod itself is the same as in 1.0.6-beta.2.
