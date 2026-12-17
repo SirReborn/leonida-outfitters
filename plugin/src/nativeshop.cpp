@@ -25,6 +25,7 @@
 #include <nlohmann/json.hpp>
 
 #include "third_party/minhook/include/MinHook.h"
+#include "overhook.h"
 #include <psapi.h>
 
 namespace nativeshop {
@@ -339,16 +340,11 @@ void scanNatives(std::unordered_map<uint64_t, uint8_t*>& want) {
     }
 }
 
-struct Carrier {
-    uint64_t id;
-    const char* name;
-    uint8_t* fn = nullptr;
-    uint8_t original[8] = {};
-    bool created = false, enabled = false;
-};
+using Carrier = overhook::Slot;
 Carrier g_car[2] = {{kPlayerPedId, "PLAYER_PED_ID"}, {kDoesEntityExist, "DOES_ENTITY_EXIST"}};
 Carrier g_cash = {0x516AB3462C14431D, "INVENTORY_TRY_GET_ITEMS_BY_PATHSET_DEEP"};
-bool g_hooksTried = false, g_mhInit = false;
+bool g_scanned = false, g_mhInit = false;
+void sayHook(const char* line) { ws::log("native shop: %s", line); }
 
 constexpr size_t kCode = 0x40, kCodeLen = 0x34, kData = 0x20, kAlive = 0x80, kFuncTable = 0x100, kUnwind = 0x200;
 constexpr size_t kCashCode = 0x80, kCashOrig = 0x40, kCashFlag = 0x90, kCashSkipped = 0x94;
@@ -413,9 +409,7 @@ bool buildThunks() {
     return true;
 }
 
-bool createHooks() {
-    if (g_hooksTried) return g_car[0].created || g_car[1].created;
-    g_hooksTried = true;
+bool scanOnce() {
     const double t0 = msNow();
     std::unordered_map<uint64_t, uint8_t*> want{{kPlayerPedId, nullptr}, {kDoesEntityExist, nullptr}, {g_cash.id, nullptr}};
     scanNatives(want);
@@ -432,62 +426,37 @@ bool createHooks() {
     }
     g_mhInit = true;
     if (!buildThunks()) { ws::log("native shop: no memory for the carrier thunks"); return false; }
-    for (int i = 0; i < 2; ++i) {
-        Carrier& c = g_car[i];
-        if (!c.fn) continue;
+    g_scanned = true;
+    return true;
+}
 
-        if (c.fn[0] == 0xE9 || c.fn[0] == 0xFF || c.fn[0] == 0xEB) { ws::log("native shop: %s already hooked by someone, skipped", c.name); continue; }
-        memcpy(c.original, c.fn, sizeof c.original);
-        void* tramp = nullptr;
-        const MH_STATUS s = MH_CreateHook(c.fn, g_code + kCode * i, &tramp);
-        if (s != MH_OK) { ws::log("native shop: %s not hooked (%s)", c.name, MH_StatusToString(s)); continue; }
-        memcpy(g_data + kData * i, &tramp, 8);
-        c.created = true;
-    }
+bool makeCarriers() {
+    bool any = false;
+    for (int top = 0; top < 2 && !any; ++top)
+        for (int i = 0; i < 2; ++i)
+            any |= overhook::works(g_car[i]) || overhook::make(g_car[i], g_code + kCode * i, g_data + kData * i, top != 0, sayHook);
+    if (!g_cash.fn) ws::log("native shop: cash list guard off: its native was not found");
+    else if (!overhook::works(g_cash)) overhook::make(g_cash, g_code + kCashCode, g_data + kCashOrig, true, sayHook);
+    return any;
+}
 
-    if (uint8_t* f = g_cash.fn) {
-        void* tramp = nullptr;
-        if (f[0] == 0xE9 || f[0] == 0xFF || f[0] == 0xEB) {
-            ws::log("native shop: cash list guard off: its native is already hooked by someone");
-        } else {
-            memcpy(g_cash.original, f, sizeof g_cash.original);
-            const MH_STATUS s = MH_CreateHook(f, g_code + kCashCode, &tramp);
-            if (s == MH_OK) {
-                memcpy(g_data + kCashOrig, &tramp, 8);
-                g_cash.created = true;
-            } else {
-                ws::log("native shop: cash list guard off: not hooked (%s)", MH_StatusToString(s));
-            }
-        }
-    } else {
-        ws::log("native shop: cash list guard off: its native was not found");
-    }
-    return g_car[0].created || g_car[1].created;
+bool createHooks() {
+    if (!g_scanned && !scanOnce()) return false;
+    return makeCarriers();
 }
 
 int armHooks(bool on) {
     bool queued[2] = {};
-    for (int i = 0; i < 2; ++i) {
-        Carrier& c = g_car[i];
-        if (!c.created || c.enabled == on) continue;
-        if (on && memcmp(c.fn, c.original, sizeof c.original) != 0) {
-            ws::log("native shop: %s was patched by someone since it was hooked: not armed", c.name);
-            continue;
-        }
-        queued[i] = (on ? MH_QueueEnableHook(c.fn) : MH_QueueDisableHook(c.fn)) == MH_OK;
-    }
+    for (int i = 0; i < 2; ++i) queued[i] = overhook::queue(g_car[i], on, sayHook);
     bool cashQueued = false;
     if (g_cash.created && g_cash.enabled != on) {
         if (on) g_data[kCashFlag] = 0, memset(g_data + kCashSkipped, 0, 4);
-        if (on && memcmp(g_cash.fn, g_cash.original, sizeof g_cash.original) != 0)
-            ws::log("native shop: cash list guard off: its native was patched by someone since");
-        else
-            cashQueued = (on ? MH_QueueEnableHook(g_cash.fn) : MH_QueueDisableHook(g_cash.fn)) == MH_OK;
+        cashQueued = overhook::queue(g_cash, on, sayHook);
     }
     const MH_STATUS st = MH_ApplyQueued();
-    if (cashQueued && st == MH_OK) g_cash.enabled = on;
+    if (cashQueued && st == MH_OK) overhook::queued(g_cash, on);
     if (on) {
-        ws::log("native shop: cash list guard %s", g_cash.enabled ? "on" : "OFF");
+        ws::log("native shop: cash list guard %s", overhook::works(g_cash) ? "on" : "OFF");
     } else if (g_data && g_data[kCashFlag]) {
         uint32_t skipped = 0;
         memcpy(&skipped, g_data + kCashSkipped, 4);
@@ -497,8 +466,8 @@ int armHooks(bool on) {
     if (st != MH_OK) ws::log("native shop: hooks %s: %s", on ? "on" : "off", MH_StatusToString(st));
     int n = 0;
     for (int i = 0; i < 2; ++i) {
-        if (queued[i] && st == MH_OK) g_car[i].enabled = on;
-        n += g_car[i].enabled ? 1 : 0;
+        if (queued[i] && st == MH_OK) overhook::queued(g_car[i], on);
+        n += overhook::works(g_car[i]) ? 1 : 0;
     }
     ws::log("native shop: carriers %s (PLAYER_PED_ID %s, DOES_ENTITY_EXIST %s)", on ? "armed" : "disarmed",
             g_car[0].enabled ? "hooked" : "-", g_car[1].enabled ? "hooked" : "-");
@@ -1812,6 +1781,13 @@ void onUnload(bool processExit) {
     g_state = kFinished;
     if (g_data) g_data[kAlive] = 0;
     arrowHookOff();
+    overhook::g_keep = overhook::covered(g_car[0]) || overhook::covered(g_car[1]) || overhook::covered(g_cash);
+    if (overhook::g_keep) {
+        armHooks(false);
+        g_mhInit = false;
+        ws::log("native shop: unload: another mod is hooked on top: our thunks stay and only pass calls on");
+        return;
+    }
     const MH_STATUS s = MH_Uninitialize();
     g_mhInit = false;
     ws::log("native shop: unload: hooks removed (%s)", MH_StatusToString(s));

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "third_party/minhook/include/MinHook.h"
+#include "overhook.h"
 
 #include "autoadd.h"
 #include "common.h"
@@ -301,6 +302,7 @@ void pageOpens() {
 void onUnload(bool processExit) {
     if (processExit) return;
     g_unmarkedInv = 0;
+    if (overhook::g_keep && g_getItem) MH_DisableHook(reinterpret_cast<uint8_t*>(g_base + kGetItem));
     if (g_savedJump.on || g_savedPush.on)
         ws::log("saved outfits: unload: the game's check %s", savedBack() ? "put back" : "NOT put back");
     for (Rule* r : {&g_takeOffRule, &g_armourRule})

@@ -9,6 +9,20 @@ them here, under "Fixed" ("these pieces can now be worn properly"), with each pi
 
 ## [Unreleased]
 
+## [1.0.6-beta.1] - 2026-12-16
+
+A test version with one fix. The clothes are the same as in 1.0.5.
+
+### Fixed
+- "The wardrobe didn't open. Try again." could come up every time when another mod uses the same parts of the game. Wardrobe
+  Studio now works beside that mod.
+
+### Changed
+- The log now shows the version of Wardrobe Studio, and the file name of a mod that uses the same parts of the game.
+
+### Known issues
+- We could not cause this fault on our own PC. If the wardrobe still does not open, please send us your log.
+
 ## [1.0.5] - 2026-12-16
 
 Fixes for the Wardrobe row and for opening the wardrobe. It has everything from the two test versions below. The clothes are

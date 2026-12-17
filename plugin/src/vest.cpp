@@ -9,6 +9,7 @@
 #include <mutex>
 
 #include "third_party/minhook/include/MinHook.h"
+#include "overhook.h"
 
 #include "common.h"
 #include "config.h"
@@ -225,7 +226,8 @@ void onCopyWorn(void* call) {
 void hookCopyWorn() {
     auto* fn = reinterpret_cast<uint8_t*>(g_base + kCopyWorn);
     const char* why = nullptr;
-    if (memcmp(fn, kCopyWornGame, sizeof kCopyWornGame) != 0) why = "its code is not as expected";
+    const bool hooked = overhook::jumps(fn);
+    if (!hooked && memcmp(fn, kCopyWornGame, sizeof kCopyWornGame) != 0) why = "its code is not as expected";
     if (!why) {
         const MH_STATUS st = MH_Initialize();
         if (st != MH_OK && st != MH_ERROR_ALREADY_INITIALIZED) why = MH_StatusToString(st);
@@ -235,7 +237,7 @@ void hookCopyWorn() {
         if (st == MH_OK) st = MH_EnableHook(fn);
         if (st != MH_OK) why = MH_StatusToString(st);
     }
-    ws::log("vest: respawn watch %s%s", why ? "NOT on: " : "on", why ? why : "");
+    ws::log("vest: respawn watch %s%s", why ? "NOT on: " : "on", why ? why : hooked ? " (after another mod's hook)" : "");
 }
 
 Seen look(const Ped& p) {
@@ -349,7 +351,8 @@ void tick() {
 
 void onUnload(bool processExit) {
     if (processExit) return;
-    MH_Uninitialize();
+    if (g_copyWorn) MH_DisableHook(reinterpret_cast<uint8_t*>(g_base + kCopyWorn));
+    if (!overhook::g_keep) MH_Uninitialize();
     if (uint8_t* at = g_test.exchange(nullptr)) {
         bool back = false;
         __try { back = swapTest(at, kTestOff, kAround + kTestBefore); } __except (EXCEPTION_EXECUTE_HANDLER) {}
