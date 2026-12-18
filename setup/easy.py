@@ -122,14 +122,20 @@ def mods_folder():
     if not has_loader(d) and not add_loader(d):
         if S.vise_old(d): raise S.Fail(f'your VISE is version {S.vise_old(d)}, and Wardrobe Studio needs {S.VISE_MIN} or newer. Update VISE, then run this again')
         raise S.Fail(f'there is no mod loader ({LOADER}) in the mods folder, and no VISE 0.6.2 or newer. Install one of them for the program you play with, then run this again. Do not copy the files of Wardrobe Studio by hand: without this setup the wardrobe page stays empty')
+    v = S.vise_dir(d); to = S.plugin_dir(d)
     say(f'Mod loader: {S.loader_of(d)}')
+    if v and not S.vise_old(d) and S.loader_of(d) == 'ViceHook':
+        say('\nYour mods folder has a ViceHook.dll, and VISE is installed too. They are two mod loaders and they compete:')
+        say('on some starts VISE loads the mods and on others ViceHook does. Wardrobe Studio is installed for VISE, so its')
+        say('plugin files go in VISE\'s plugins folder. For the mod to work every time, remove ViceHook (the file')
+        say(f'{LOADER} in your mods folder, and its loader), so that VISE is the only one.')
+        accept('Go on with VISE?')
     if not S.layer_of(d):
         say('\nWardrobe Studio was not tested with this program. It has a mod loader, so it should work.')
         accept('Install for it anyway?')
     if S.vise_copy(d):
         say(f'The {LOADER} in your mods folder is a copy of VISE\'s own file. With it there, the Wardrobe row in the pause menu')
         say('only resumes the game. Stage 3 takes it out; VISE keeps its own.')
-    v = S.vise_dir(d); to = S.plugin_dir(d)
     if to != os.path.abspath(d): say(f'The plugin itself goes into the plugins folder of VISE:\n  {to}')
     for o in [d] + ([os.path.join(v, 'plugins')] if v else []):
         twice = os.path.join(o, PLUGIN)
@@ -326,7 +332,11 @@ def install():
         closed()
         to = S.plugin_dir(mods)
         row = S.vise_rows_dir(mods)
-        can_write(mods, os.path.join(game, 'pack'), to if os.path.isdir(to) else os.path.dirname(to), *([at(mods, row)] if row else []))
+        row_dir = at(mods, row) if row else None
+        # On a fresh VISE folder the plugins folder is not there yet: our install makes it, so the write check for it
+        # runs in its nearest folder that does exist (the parent), not in the folder about to be made.
+        can_write(mods, os.path.join(game, 'pack'), to if os.path.isdir(to) else os.path.dirname(to),
+                  *([row_dir if os.path.isdir(row_dir) else os.path.dirname(row_dir)] if row_dir else []))
         S.install(game, mods, built, bool(foreign))
         if extra: os.replace(extra, extra + OFF); S.log(f'{LOADER} in mods was a copy of VISE\'s file: renamed to {LOADER}{OFF}')
         for a, b, _, _ in plug:

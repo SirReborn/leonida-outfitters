@@ -7,6 +7,19 @@ How versions after 1.0.0 work: 1.0.0 has every reviewed piece. Pieces that do no
 **Experimental** section. Each later version moves a batch of fixed pieces to their proper place and names
 them here, under "Fixed" ("these pieces can now be worn properly"), with each piece's new menu path.
 
+## [1.0.8-beta.1] - 2026-12-18
+
+Installer test build. Same mod files as 1.0.7.
+
+### Fixed
+- With VISE beside `vodka.exe`, the plugin files were installed into `mods`, where VISE does not look for them: Pause >
+  Wardrobe showed the row but did nothing. They now go once into VISE's `plugins` folder; the old copies in `mods` are
+  removed by the same install.
+- If a real `ViceHook.dll` is also in `mods`, the installer now says that the two mod loaders compete, that Wardrobe
+  Studio is installed for VISE, and to remove ViceHook so that VISE is the only loader. It does not touch ViceHook's files.
+- On a fresh VISE install (no `plugins` folder yet), the first run of the installer now already uses VISE's own row
+  instead of the pause-menu layout file.
+
 ## [1.0.7-beta.1] - 2026-12-17
 
 ### Fixed

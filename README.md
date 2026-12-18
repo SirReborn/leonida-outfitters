@@ -94,8 +94,10 @@
 - **A mod loader, already installed:** [ViceHook](https://github.com/0x000NULL/vicehook), or the copy that comes with
   Kerosene. Both are a file named `ViceHook.dll` in your `mods` folder, and only one may be there. The loader is not in
   the download. If it is missing, Install.bat opens the right folder so you can put it in.
-  **Or [VISE](https://github.com/letilav0/VISE), version 0.6.2 or newer**, without ViceHook. Older versions do not always draw
-  menus, so update VISE first. If you have both loaders, both can stay.
+  **Or [VISE](https://github.com/letilav0/VISE), version 0.6.2 or newer.** Older versions do not always draw menus, so
+  update VISE first. With VISE, Wardrobe Studio's plugin files go into VISE's `plugins` folder. Do not keep a real
+  `ViceHook.dll` in `mods` beside VISE: the two loaders compete and some launches will not load the plugin. Install
+  chooses VISE and warns you to remove ViceHook so that VISE is the only loader.
   Do not copy VISE's own `ViceHook.dll` (the one beside `vodka.exe` or `larp.exe`) into `mods`.
   LMB is supported too.
 - **Another program**, for example an AMD version of VODKA: it works when it has a `mods` folder and one of these loaders. You

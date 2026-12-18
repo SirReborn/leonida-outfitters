@@ -51,7 +51,7 @@ EXE = 'game_scarlett_master.exe'
 # %LOCALAPPDATA%\vicerpf; with it the entries show under their names and none is found. So: never read theirs.
 os.environ['VICERPF_NAMES'] = os.path.join(HERE, 'no-name-list.txt')
 os.environ['VICERPF_PLUGINS'] = os.path.join(HERE, 'no-plugins')
-SETUP_VERSION = 'ws-setup 5.5 (pack round 9 recipe)'
+SETUP_VERSION = 'ws-setup 5.6 (pack round 9 recipe, 1.0.8-beta.1)'
 LANGS = ['american', 'brazilian', 'chinesesimp', 'chinesetrad', 'french', 'german', 'italian', 'japanese', 'korean',
          'mexican', 'polish', 'russian', 'spanish']
 
@@ -959,9 +959,14 @@ def vise_old(mods, least=None):
 
 
 def plugin_dir(mods):
-    """Where the plugin and its own files go: vise\\plugins when VISE has its own folder and is the only loader, else mods."""
+    """Where the plugin and its own files go: VISE's plugins folder whenever VISE 0.6.2 or newer is there, else mods.
+    VISE loads plain ViceHook-style ASI files from that folder through its own ViceHook bridge - beside vodka.exe/larp.exe
+    (flat layout) as well as in a folder named vise. Putting our files in mods for a flat VISE does not work: VISE never
+    reads mods, and VODKA's runtime does not load mods\\*.asi while a mods\\ViceHook.dll is there (the player's 1.0.7 log:
+    VISE's bridge active, WardrobeStudio.asi loaded by nobody). A real ViceHook.dll beside VISE is a conflicting-loader
+    setup: easy.py tells the player, and this function still chooses VISE."""
     mods = os.path.abspath(mods); v = vise_dir(mods)
-    if v and v == os.path.join(os.path.dirname(mods), 'vise') and loader_of(mods) != 'ViceHook': return os.path.join(v, 'plugins')
+    if v and not vise_old(mods): return os.path.join(v, 'plugins')
     return mods
 
 
@@ -977,7 +982,12 @@ def vise_rows_dir(mods):
     message of plugin hooks in its vise_core.dll, which came after the start crash of plugin rows was mended. Never by the row's
     own log message: VISE 0.7.1 dropped it, the rows stayed."""
     v = vise_dir(mods)
-    if not v or vise_old(mods, VISE_ROWS_MIN) or not os.path.isdir(os.path.join(v, 'plugins')): return None
+    if not v or vise_old(mods, VISE_ROWS_MIN): return None
+    # A fresh VISE folder (vise beside the exe, started by mods\vise_loader.dll) has no plugins folder until our files
+    # go in: the installer makes it (plugin_dir is vise\plugins there). So its absence says nothing about what VISE can
+    # do. Asking for it made a first install on such a layout choose the layout-file row and only the next run, when the
+    # folder had been made by the first, go over to VISE's row.
+    if os.path.exists(os.path.join(v, 'plugins')) and not os.path.isdir(os.path.join(v, 'plugins')): return None
     try:
         try:
             with open(os.path.join(v, 'vise-bundle.json'), encoding='utf-8-sig') as f: known = bool(json.load(f).get('version'))
@@ -1220,6 +1230,9 @@ def lab_of(game, mods, path):
         except ValueError: continue      # on another drive than this root
         if not r.startswith('..'): return tag + '/' + r.replace('\\', '/')
     r = os.path.relpath(path, mods).replace('\\', '/') if os.path.splitdrive(path)[0].lower() == os.path.splitdrive(mods)[0].lower() else ''
+    v = vise_dir(mods)      # the VISE plugins folder our place() names: ../plugins, ../bin/plugins or ../vise/plugins
+    vp = os.path.relpath(os.path.join(v, 'plugins'), mods).replace('\\', '/') if v else None
+    if vp and (r + '/').startswith(vp + '/'): return '<mods>/' + r      # place()
     if (r + '/').startswith('../vise/plugins/'): return '<mods>/' + r      # place()
     raise Fail('outside the game and mods folders: ' + log.redact(path))
 
