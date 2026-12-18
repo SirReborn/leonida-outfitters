@@ -162,15 +162,38 @@ UIKIT_API int uiDefaultKeyOwner(int vk);
 // failing to load. Uses no UiKit function itself.
 inline BOOL uikitAvailable() {
     HMODULE m = GetModuleHandleW(L"UiKit.dll");
+    wchar_t path[MAX_PATH];
     if (!m) {
         HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
-        wchar_t path[MAX_PATH];
         DWORD n = vh ? GetModuleFileNameW(vh, path, MAX_PATH) : 0;
         if (n > 0 && n < MAX_PATH) {
             while (n > 0 && path[n - 1] != L'\\' && path[n - 1] != L'/') --n;
             if (n + 9 < MAX_PATH) {
                 lstrcpyW(path + n, L"UiKit.dll");
                 m = LoadLibraryW(path);
+            }
+        }
+    }
+    if (!m) {
+        // VISE loads plain ASI plugins from its plugins folder very early, before VODKA loads the mods folder's
+        // UiKit.dll, and VISE's own ViceHook.dll (its bridge) sits beside the game program, not next to UiKit.dll.
+        // Look beside our own module and in the mods folders near it: VISE's plugins folder is one level below the
+        // layer folder (flat) or under a `vise` folder beside the program: <here>\..\mods and <here>\..\..\mods.
+        static const int anchor = 0;             // an address in this (the plugin's own) module
+        HMODULE self = nullptr;
+        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               reinterpret_cast<LPCWSTR>(&anchor), &self)) {
+            DWORD n = GetModuleFileNameW(self, path, MAX_PATH);
+            if (n > 0 && n < MAX_PATH) {
+                while (n > 0 && path[n - 1] != L'\\' && path[n - 1] != L'/') --n;
+                const wchar_t* tries[] = {L"UiKit.dll", L"..\\mods\\UiKit.dll", L"..\\..\\mods\\UiKit.dll"};
+                for (const wchar_t* t : tries) {
+                    if (n > 0 && n + DWORD(lstrlenW(t)) + 1 < MAX_PATH) {
+                        lstrcpyW(path + n, t);
+                        m = LoadLibraryW(path);
+                        if (m) break;
+                    }
+                }
             }
         }
     }

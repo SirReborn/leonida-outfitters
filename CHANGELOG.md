@@ -7,6 +7,16 @@ How versions after 1.0.0 work: 1.0.0 has every reviewed piece. Pieces that do no
 **Experimental** section. Each later version moves a batch of fixed pieces to their proper place and names
 them here, under "Fixed" ("these pieces can now be worn properly"), with each piece's new menu path.
 
+## [1.0.8-beta.3] - 2026-12-18
+
+Installer test build. Same pack as 1.0.7 (round 9); the plugin (still 1.0.6) is rebuilt with one startup fix.
+
+### Fixed
+- With VISE loading WardrobeStudio.asi from its `plugins` folder (1.0.8-beta.1 and beta.2), VISE did so before `mods\UiKit.dll`
+  was loaded, so the plugin wrote `UiKit.dll (UiKit 1.1.0 or newer) is not in the mods folder: WardrobeStudio does not start`
+  and did nothing. The plugin now also looks for UiKit.dll beside its own module and in the mods folders next to VISE's
+  plugins folder.
+
 ## [1.0.8-beta.2] - 2026-12-18
 
 Installer test build. Same mod files as 1.0.7.

@@ -51,7 +51,7 @@ EXE = 'game_scarlett_master.exe'
 # %LOCALAPPDATA%\vicerpf; with it the entries show under their names and none is found. So: never read theirs.
 os.environ['VICERPF_NAMES'] = os.path.join(HERE, 'no-name-list.txt')
 os.environ['VICERPF_PLUGINS'] = os.path.join(HERE, 'no-plugins')
-SETUP_VERSION = 'ws-setup 5.7 (pack round 9 recipe, 1.0.8-beta.2)'
+SETUP_VERSION = 'ws-setup 5.8 (pack round 9 recipe, 1.0.8-beta.3)'
 LANGS = ['american', 'brazilian', 'chinesesimp', 'chinesetrad', 'french', 'german', 'italian', 'japanese', 'korean',
          'mexican', 'polish', 'russian', 'spanish']
 
