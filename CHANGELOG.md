@@ -7,6 +7,16 @@ How versions after 1.0.0 work: 1.0.0 has every reviewed piece. Pieces that do no
 **Experimental** section. Each later version moves a batch of fixed pieces to their proper place and names
 them here, under "Fixed" ("these pieces can now be worn properly"), with each piece's new menu path.
 
+## [1.0.8-beta.2] - 2026-12-18
+
+Installer test build. Same mod files as 1.0.7.
+
+### Fixed
+- With both VISE and a real `ViceHook.dll` in `mods` installed, the installer now keeps the plugin files in `mods` for
+  ViceHook, as in 1.0.7, and VISE adds the Wardrobe row. (beta.1 put them in VISE's plugins folder in this case as well,
+  where VISE 0.8.0 does not load them while the real ViceHook is loaded.)
+- VISE-only installs (no real `ViceHook.dll` in `mods`) still get the plugin files once in VISE's `plugins` folder.
+
 ## [1.0.8-beta.1] - 2026-12-18
 
 Installer test build. Same mod files as 1.0.7.

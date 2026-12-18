@@ -51,7 +51,7 @@ EXE = 'game_scarlett_master.exe'
 # %LOCALAPPDATA%\vicerpf; with it the entries show under their names and none is found. So: never read theirs.
 os.environ['VICERPF_NAMES'] = os.path.join(HERE, 'no-name-list.txt')
 os.environ['VICERPF_PLUGINS'] = os.path.join(HERE, 'no-plugins')
-SETUP_VERSION = 'ws-setup 5.6 (pack round 9 recipe, 1.0.8-beta.1)'
+SETUP_VERSION = 'ws-setup 5.7 (pack round 9 recipe, 1.0.8-beta.2)'
 LANGS = ['american', 'brazilian', 'chinesesimp', 'chinesetrad', 'french', 'german', 'italian', 'japanese', 'korean',
          'mexican', 'polish', 'russian', 'spanish']
 
@@ -959,16 +959,15 @@ def vise_old(mods, least=None):
 
 
 def plugin_dir(mods):
-    """Where the plugin and its own files go: VISE's plugins folder whenever VISE 0.6.2 or newer is there, else mods.
-    VISE loads plain ViceHook-style ASI files from that folder through its own ViceHook bridge - beside vodka.exe/larp.exe
-    (flat layout) as well as in a folder named vise. Putting our files in mods for a flat VISE does not work: VISE never
-    reads mods, and VODKA's runtime does not load mods\\*.asi while a mods\\ViceHook.dll is there (the player's 1.0.7 log:
-    VISE's bridge active, WardrobeStudio.asi loaded by nobody). A real ViceHook.dll beside VISE is a conflicting-loader
-    setup: easy.py tells the player, and this function still chooses VISE."""
+    """Where the plugin and its own files go. When VISE 0.6.2 or newer is installed AND there is no real ViceHook.dll in
+    mods, VISE is the loader: VISE's plugins folder, flat (beside vodka.exe/larp.exe) as well as a folder named vise.
+    VISE loads plain ViceHook-style ASI files from it through its own ViceHook bridge. With a real ViceHook.dll in mods
+    (both installed / ViceHook only) the files stay in mods as before: the real ViceHook loads them there, VISE adds only
+    its row; VISE 0.8.0 refuses a ViceHook-importing plain ASI in plugins while an external ViceHook is loaded. An old
+    VISE (below 0.6.2) is ignored the same way."""
     mods = os.path.abspath(mods); v = vise_dir(mods)
-    if v and not vise_old(mods): return os.path.join(v, 'plugins')
+    if v and not vise_old(mods) and loader_of(mods) != 'ViceHook': return os.path.join(v, 'plugins')
     return mods
-
 
 # our pause-menu row on VISE: a small VISE plugin for VISE's own plugins folder (the digit makes it the first row)
 ROW_PLUGIN = '0-WardrobeStudioRow.asi'

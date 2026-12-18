@@ -125,11 +125,12 @@ def mods_folder():
     v = S.vise_dir(d); to = S.plugin_dir(d)
     say(f'Mod loader: {S.loader_of(d)}')
     if v and not S.vise_old(d) and S.loader_of(d) == 'ViceHook':
-        say('\nYour mods folder has a ViceHook.dll, and VISE is installed too. They are two mod loaders and they compete:')
-        say('on some starts VISE loads the mods and on others ViceHook does. Wardrobe Studio is installed for VISE, so its')
-        say('plugin files go in VISE\'s plugins folder. For the mod to work every time, remove ViceHook (the file')
-        say(f'{LOADER} in your mods folder, and its loader), so that VISE is the only one.')
-        accept('Go on with VISE?')
+        say('\nYour mods folder has both VISE and a real ViceHook.dll. They are two mod loaders and they compete:')
+        say('whichever starts first loads the mods. Wardrobe Studio puts its plugin in mods\\ for ViceHook, and VISE adds')
+        say('the Wardrobe row. That works when ViceHook really starts (mods\\ViceHook.log is being written). If it does not,')
+        say('Wardrobe does nothing: remove ViceHook (the file ViceHook.dll in mods and its loader), run Install.bat again,')
+        say('and it is installed for VISE alone.')
+        accept('Go on with the install?')
     if not S.layer_of(d):
         say('\nWardrobe Studio was not tested with this program. It has a mod loader, so it should work.')
         accept('Install for it anyway?')
