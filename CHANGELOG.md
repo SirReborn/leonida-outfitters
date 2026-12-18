@@ -7,6 +7,13 @@ How versions after 1.0.0 work: 1.0.0 has every reviewed piece. Pieces that do no
 **Experimental** section. Each later version moves a batch of fixed pieces to their proper place and names
 them here, under "Fixed" ("these pieces can now be worn properly"), with each piece's new menu path.
 
+## [1.0.7-beta.1] - 2026-12-17
+
+### Fixed
+- With VISE 0.7.1 or newer, Install.bat put in the old Wardrobe row, so Pause > Wardrobe opened ExtendedShops (or another
+  VISE mod's menu) instead of the wardrobe. It now knows every VISE from 0.6.0 on, including later versions. Run Install.bat
+  of this version again; nothing else changes.
+
 ## [1.0.6] - 2026-12-17
 
 Fixes for the empty wardrobe and for pause rows of other mods. It has everything from the three 1.0.6 test versions. The clothes

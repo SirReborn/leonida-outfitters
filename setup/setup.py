@@ -973,13 +973,19 @@ def vise_rows_dir(mods):
     """VISE's plugins folder, as a path from the mods folder with /, when VISE is there and can make a pause-menu row for a
     plugin; else None. A real ViceHook.dll in mods beside it changes nothing: whichever of the two loads our plugin, the row's
     file signals it through a named event, and a row in the layout file would push out the rows of other VISE mods.
-    Decided by two messages in its vise_core.dll: the row one, and the one of plugin hooks, which came after the start crash
-    of plugin rows was mended."""
+    Decided by the version in vise-bundle.json (VISE_ROWS_MIN or newer, any later version too); only without that file by the
+    message of plugin hooks in its vise_core.dll, which came after the start crash of plugin rows was mended. Never by the row's
+    own log message: VISE 0.7.1 dropped it, the rows stayed."""
     v = vise_dir(mods)
     if not v or vise_old(mods, VISE_ROWS_MIN) or not os.path.isdir(os.path.join(v, 'plugins')): return None
     try:
-        with open(os.path.join(v, 'vise_core.dll'), 'rb') as f: d = f.read()
-        if b'game ui pause row (plugin)' not in d or b'hook at image+0x%llx' not in d: return None
+        try:
+            with open(os.path.join(v, 'vise-bundle.json'), encoding='utf-8-sig') as f: known = bool(json.load(f).get('version'))
+        except (OSError, ValueError, AttributeError):
+            known = False
+        if not known:       # no version to go by: the message of plugin hooks (in VISE 0.6.0 up to 0.8.0 at least)
+            with open(os.path.join(v, 'vise_core.dll'), 'rb') as f: d = f.read()
+            if b'hook at image+0x%llx' not in d: return None
         return os.path.relpath(os.path.join(v, 'plugins'), os.path.abspath(mods)).replace('\\', '/')
     except (OSError, ValueError):       # ValueError: on another drive than the mods folder
         return None
