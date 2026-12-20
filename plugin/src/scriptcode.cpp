@@ -10,10 +10,10 @@ namespace {
 bool copy(void* to, const void* from, size_t n) {
     __try { memcpy(to, from, n); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
-uint64_t codeAt(uint64_t program, uint32_t offset, size_t size) {
+uint64_t codeAt(uint64_t program, uint32_t offset, size_t size, uint32_t wanted) {
     uint32_t name = 0, codeSize = 0;
     uint64_t code = 0;
-    if (!program || !copy(&name, reinterpret_cast<void*>(program + 0x10), 4) || name != kShared) return 0;
+    if (!program || !copy(&name, reinterpret_cast<void*>(program + 0x10), 4) || name != wanted) return 0;
     if (!copy(&code, reinterpret_cast<void*>(program + 0xE8), 8) || !copy(&codeSize, reinterpret_cast<void*>(program + 0xF8), 4)) return 0;
     return code && uint64_t(offset) + size <= codeSize ? code + offset : 0;
 }
@@ -33,25 +33,37 @@ bool write(uint64_t at, const uint8_t* bytes, size_t n) {
         uint32_t v;
         memcpy(&v, bytes, 4);
         __try { InterlockedExchange(reinterpret_cast<volatile LONG*>(at), LONG(v)); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; }
+    } else if (n == 8 && (at & 7) == 0) {
+        LONG64 v;
+        memcpy(&v, bytes, 8);
+        __try { InterlockedExchange64(reinterpret_cast<volatile LONG64*>(at), v); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; }
     } else {
         ok = copy(to, bytes, n);
     }
     if (!open) VirtualProtect(to, n, old, &ignored);
     return ok && holds(at, bytes, n);
 }
+uint64_t keptOr(uint64_t& found, uint32_t name) {
+    if (!codeAt(found, 0, 4, name)) found = nativeshop::programOf(name);
+    return codeAt(found, 0, 4, name) ? found : 0;
+}
 }
 
 uint64_t shared() {
 
     static uint64_t found = 0;
-    if (!codeAt(found, 0, 4)) found = nativeshop::programOf(kShared);
-    return codeAt(found, 0, 4) ? found : 0;
+    return keptOr(found, kShared);
 }
 
-bool isGame(uint64_t program, const Patch& p) { return holds(codeAt(program, p.offset, p.size), p.game, p.size); }
+uint64_t gamemodes() {
+    static uint64_t found = 0;
+    return keptOr(found, kGamemodes);
+}
+
+bool isGame(uint64_t program, const Patch& p) { return holds(codeAt(program, p.offset, p.size, p.name), p.game, p.size); }
 
 bool put(uint64_t program, Patch& p, const uint8_t* bytes) {
-    const uint64_t at = codeAt(program, p.offset, p.size);
+    const uint64_t at = codeAt(program, p.offset, p.size, p.name);
     if (!at) return false;
     if (!holds(at, p.game, p.size) && !(p.on && holds(at, p.ours, p.size))) return false;
     memcpy(p.ours, bytes, p.size);
@@ -60,7 +72,7 @@ bool put(uint64_t program, Patch& p, const uint8_t* bytes) {
 }
 
 bool restore(uint64_t program, Patch& p) {
-    const uint64_t at = codeAt(program, p.offset, p.size);
+    const uint64_t at = codeAt(program, p.offset, p.size, p.name);
     if (!at) { p.on = false; return false; }
     if (holds(at, p.game, p.size)) { p.on = false; return true; }
     if (!p.on || !write(at, p.game, p.size)) return false;

@@ -7,7 +7,7 @@
 
 A pool is named by the joaat of its (lower-cased) class name: `0x4FB9004E`, `4FB9004E` and `CClothingItem` are the
 same thing. Names shown by --list come from an optional poolnames.tsv next to this file (hash TAB name; none is
-shipped, so names show "-"). Research: handoff/research-out/inventory-cap.md.
+shipped, so names show "-").
 
 File layout (PSIN; struct names are hashes):
   root 0x9C4B0290 { array 0xDC91C85C of config sets 0x638B44E7 (0x20 B) }

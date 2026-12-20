@@ -1,6 +1,8 @@
 // Wardrobe Studio: thousands of extra pieces in the game's own wardrobe, for GTA VI 1.0.2.1 under ViceHook.
 // Copyright (C) 2026 the Wardrobe Studio authors. All rights reserved (see LICENSE).
 #include "autoadd.h"
+#include "bodyhide.h"
+#include "nofill.h"
 #include "common.h"
 #include "config.h"
 #include "instance.h"
@@ -25,7 +27,7 @@ void scriptMain() {
     store::load();
     studio::load();
     autoadd::load();
-    ws::log("Wardrobe Studio 1.0.6 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
+    ws::log("Wardrobe Studio 1.0.8 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
     for (;;) {
         payoutfix::tick();
         ui::tick();
@@ -34,6 +36,8 @@ void scriptMain() {
         studio::tick();
         vest::tick();
         takeoff::tick();
+        bodyhide::tick();
+        nofill::tick();
         if (!nativeshop::busy()) autoadd::tick();
         WAIT(0);
     }
@@ -63,6 +67,8 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         nativeshop::onUnload(reserved != nullptr);
         vest::onUnload(reserved != nullptr);
         takeoff::onUnload(reserved != nullptr);
+        bodyhide::onUnload(reserved != nullptr);
+        nofill::onUnload(reserved != nullptr);
         keyboardHandlerUnregister(ui::onKey);
         scriptUnregister(module);
         instance::release();

@@ -21,7 +21,8 @@
 #endif
 
 // 0xMMmmpp, and the same as text ("1.1.0"). A plugin needs at least UIKIT_NEEDED. 1.1.0 added "one menu at a time"
-// and "keys per layer" (below); every 1.0.0 export is unchanged, so plugins built for 1.0.0 run on 1.1.0.
+// and "keys per layer" (below); every 1.0.0 export is unchanged, so plugins built for 1.0.0 run on 1.1.0. 1.1.2 added
+// uiKeyDown, which plugins look up with uikitKeyDown() (below), so they still start on 1.1.0 and 1.1.1.
 #define UIKIT_NEEDED 0x010100u
 #define UIKIT_NEEDED_STRING "1.1.0"
 UIKIT_API uint32_t uiVersion();
@@ -85,6 +86,22 @@ UIKIT_API HWND uiOverlayWindow();
 UIKIT_API void uiBlockGameInput(uint32_t what);
 // One key (VK_*), so the rest still reach the game.
 UIKIT_API void uiBlockGameKey(int vk);
+// Is the key (VK_*) really down (1.1.2)? Read beneath every block above, so also for a key we keep from the game;
+// 0 while another program is in front. Use this for your own keys, not the loader's key events: a loader may make
+// those with the same GetAsyncKeyState the blocks answer (VISE 0.8.0 does, for every key on every frame). A blocked
+// key is then reported as released one frame after it went down, and as a new press whenever a block lapses.
+// Not in the import library: take it from uikitKeyDown(), which is null with an older UiKit.dll.
+typedef int (*UiKeyDownFn)(int vk);
+#ifdef UIKIT_BUILDING
+UIKIT_API int uiKeyDown(int vk);
+#endif
+inline UiKeyDownFn uikitKeyDown() {  // not before uikitAvailable() (below) said yes: it loads UiKit.dll
+    static const UiKeyDownFn fn = [] {
+        const HMODULE m = GetModuleHandleW(L"UiKit.dll");
+        return m ? reinterpret_cast<UiKeyDownFn>(reinterpret_cast<void*>(GetProcAddress(m, "uiKeyDown"))) : nullptr;
+    }();
+    return fn;
+}
 // Pad buttons: XINPUT_GAMEPAD_* bits, plus these two for the triggers.
 #define UI_PAD_LT 0x10000
 #define UI_PAD_RT 0x20000

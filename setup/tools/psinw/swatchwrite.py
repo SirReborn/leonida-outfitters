@@ -4,7 +4,7 @@
     python -I swatchwrite.py check <shop_swatches.zmt>...        read-only: map rules of a file
 
 Why: the wardrobe's square tile of a piece is a "dynamic art" swatch looked up BY ITEM ID in
-data.rpf/data/dynamic_art/shop_swatches.zmt (handoff/review-2026-12-11/C-names-text-ui-assets.md, C1). An added id
+data.rpf/data/dynamic_art/shop_swatches.zmt. An added id
 has no entry. Each record gets a copy of its template's (`like`) entry under the new id, with its own copy of the
 template's layer record (the game's file never shares one: 7,465 refs, 7,465 records). Optional per record:
 `"swatch": {"colour": "0xAARRGGBB"}` = another base colour (member FBA9FC9E).
@@ -24,7 +24,7 @@ Map block = groups of 0x101 (656 B): 16 control bytes + 16 slots of 40 B {u32 ke
   the key to the next one (wrapping); slots fill from 0; groups = smallest power of 2 (>= 2) with
   count < 16 * groups * 7/8. All of this holds for both maps of the game's file (`check`). Same table as the text
   tables' (textwrite.py). Past 7/8 the map is rebuilt with twice the groups, entries in their old order.
-New layer records are appended to block 1 PACKED (whole 88-B elements, psin-loader-rules.md).
+New layer records are appended to block 1 PACKED (whole 88-B elements).
 """
 import json
 import os

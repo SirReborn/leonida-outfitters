@@ -3,7 +3,7 @@
     python -I langlist.py <game textdatabases_minigame000.zmt> <out.zmt> <base>=<ext> ...
 
 Each pair is two joaat hashes (hex or a name): the game's base table and our extension table. Only the pair array,
-the block size before it, its count / capacity and the checksum change (handoff/wardrobe-menu-sections.md "Tabs").
+the block size before it, its count / capacity and the checksum change.
 """
 import os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

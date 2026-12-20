@@ -435,6 +435,7 @@ bool makeCarriers() {
     for (int top = 0; top < 2 && !any; ++top)
         for (int i = 0; i < 2; ++i)
             any |= overhook::works(g_car[i]) || overhook::make(g_car[i], g_code + kCode * i, g_data + kData * i, top != 0, sayHook);
+
     if (!g_cash.fn) ws::log("native shop: cash list guard off: its native was not found");
     else if (!overhook::works(g_cash)) overhook::make(g_cash, g_code + kCashCode, g_data + kCashOrig, true, sayHook);
     return any;
@@ -1004,6 +1005,38 @@ bool styleStep(uint64_t th, uint64_t c) {
     }
     return true;
 }
+
+constexpr uint32_t kWaitWear = 1, kWaitBuy = 2, kWaitShown = 4;
+struct Wait { uint64_t since = 0; uint32_t bits = 0, item = 0; } g_wait;
+bool waitStep(uint64_t th, uint64_t c) {
+    const uint64_t model = f64(c + 0x70), page = storePage(c);
+    if (!page || !model || f64(page + 0xB8) != model) { g_wait = Wait{}; return true; }
+    const uint32_t state = f32(page + 0x48), bits = state & (kWaitWear | kWaitBuy);
+    const uint64_t now = GetTickCount64(), scene = f64(page + 0xB0), ds = f64(page + 0xC8), grid = ds ? f64(ds + 0xF8) : 0;
+    const uint32_t item = scene ? f32(scene + 0x8C) : 0;
+    if (!bits) {
+        if (g_wait.bits) ws::log("native shop: %08X: done after %llu ms", g_wait.item, ull(now - g_wait.since));
+        g_wait = Wait{};
+        return true;
+    }
+    if (bits != g_wait.bits) {
+        ws::log("native shop: %08X: waiting for%s%s (state %X, limit %s)", item, bits & kWaitBuy ? " the purchase" : "",
+                bits & kWaitWear ? " the put-on" : "", state, f32(page + 0x84) ? "runs" : "none");
+        g_wait = {now, bits, item};
+        return true;
+    }
+    if (f32(page + 0x84) || now - g_wait.since < (bits & kWaitBuy ? 10000u : 5000u)) return true;
+    const uint32_t freed = state & ~(kWaitWear | kWaitBuy | kWaitShown);
+    if (!writeBytes(page + 0x48, &freed, sizeof freed)) return true;
+    ws::log("native shop: %08X: %s never finished: the page is freed (state %X to %X)", g_wait.item,
+            bits & kWaitBuy ? "the purchase" : "the put-on", state, freed);
+    g_wait = Wait{};
+    const int tile = grid ? int(f32(grid + 0xF0)) - 1 : -1, tiles = grid ? int(f32(grid + 0xF4)) : 0;
+    if (tile < 0 || tile >= tiles) return true;
+    const uint64_t a[2] = {page, 0x200000000ull | uint32_t(tile)};
+    uint64_t r[4];
+    return call(th, g_sh, kFnStoreFocus, "show the tile again func_90FFBA", a, 2, r, 0, true);
+}
 void styleKeys() {
     if (!cfg::wearStyle) return;
     static bool was = false;
@@ -1031,6 +1064,7 @@ void camFiber() {
 }
 
 std::atomic<bool> g_keyA{false}, g_keyD{false};
+thread_local bool t_ownRead = false;
 void askTurnKeyBlock() {
     if (!cfg::turnKeysBlock) return;
     blockGameKey('A');
@@ -1063,7 +1097,8 @@ std::atomic<bool> g_arrowL{false}, g_arrowR{false};
 SHORT WINAPI onKeyState(int vk) {
     ++g_hookBusy;
     SHORT r = g_keyState(vk);
-    if ((vk == 'A' || vk == 'D') && g_arrowOn.load(std::memory_order_relaxed) && GetTickCount64() - g_arrowAt.load() < 500) {
+    if ((vk == 'A' || vk == 'D') && !t_ownRead && g_arrowOn.load(std::memory_order_relaxed) &&
+        GetTickCount64() - g_arrowAt.load() < 500) {
 
         if ((g_keyState(vk == 'A' ? VK_LEFT : VK_RIGHT) & 0x8000) ||
             (g_pulseKey.load() == vk && GetTickCount64() < g_pulseEnd.load()))
@@ -1202,6 +1237,24 @@ void arrowHookOff() {
     if (!g_keyState) return;
     MH_DisableHook(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetAsyncKeyState")));
     for (int i = 0; i < 100 && g_hookBusy.load(); i++) Sleep(1);
+}
+
+void readKeys() {
+    const UiKeyDownFn down = uikitKeyDown();
+    if (!down) return;
+    static uint64_t last = 0;
+    static bool vWas = false;
+    t_ownRead = true;
+    g_keyA = down('A') != 0;
+    g_keyD = down('D') != 0;
+    g_arrowL = down(VK_LEFT) != 0;
+    g_arrowR = down(VK_RIGHT) != 0;
+    const bool v = down('V') != 0;
+    t_ownRead = false;
+    const uint64_t now = GetTickCount64();
+    if (v && !vWas && now - last < 1000 && cfg::wearStyle) g_styleAsked++;
+    vWas = v;
+    last = now;
 }
 
 void turnFiber() {
@@ -1517,6 +1570,8 @@ void step(uint64_t th) {
                 if (!camStep(th, c3)) return finish(kResOk, "camera push call failed: ticking stopped");
             if (const uint64_t c4 = ctl(&w3))
                 if (!styleStep(th, c4)) return finish(kResOk, "wear style call failed: ticking stopped");
+            if (const uint64_t c5 = ctl(&w3))
+                if (!waitStep(th, c5)) return finish(kResOk, "page wait call failed: ticking stopped");
         } else if (g_style.item) {
             styleEnd("page closing");
         }
@@ -1691,6 +1746,7 @@ void stop() {
 bool takeFallback() { return g_fallback.exchange(false); }
 
 void onTurnKey(DWORD vk, bool down) {
+    if (uikitKeyDown()) return;
     if (vk == 'A') g_keyA = down;
     else if (vk == 'D') g_keyD = down;
     else if (vk == VK_LEFT) g_arrowL = down;
@@ -1711,6 +1767,7 @@ void tick() {
 
         if (g_state.load() == kTick && g_upFlag.load() && !g_closingFlag.load()) {
             askTurnKeyBlock();
+            readKeys();
             arrowFiber();
             turnFiber();
         }
@@ -1734,6 +1791,7 @@ void tick() {
         askTurnKeyBlock();
         camFiber();
         styleKeys();
+        readKeys();
         arrowFiber();
         turnFiber();
     } else {

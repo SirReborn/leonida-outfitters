@@ -17,6 +17,8 @@ extern bool autoAddEnabled;
 
 extern bool keepVest;
 extern bool takeOffAny;
+extern bool hideBody;
+extern bool noFiller;
 extern bool ownWorn;
 extern bool keepSaved;
 

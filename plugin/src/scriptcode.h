@@ -6,7 +6,9 @@
 
 namespace scriptcode {
 constexpr uint32_t kShared = 0x08D17348u;
+constexpr uint32_t kGamemodes = 0x17CA1D94u;
 uint64_t shared();
+uint64_t gamemodes();
 
 constexpr uint8_t operand(uint8_t value, int place) {
     constexpr uint8_t key[8] = {0x85, 0x94, 0xA7, 0xB6, 0xC1, 0xD0, 0xE3, 0xF2};
@@ -24,6 +26,7 @@ struct Patch {
     uint8_t game[kMost];
     uint8_t ours[kMost] = {};
     bool on = false;
+    uint32_t name = kShared;
 };
 bool isGame(uint64_t program, const Patch& p);
 bool put(uint64_t program, Patch& p, const uint8_t* bytes);

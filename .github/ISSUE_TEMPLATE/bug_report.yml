@@ -11,6 +11,8 @@ body:
         `...\Users\YOURNAME\AppData\...`: replace the name with `<user>`. The same for screenshots: the game
         window only, no desktop, no Explorer path bar.
 
+        **Fixes only come from our [Releases page](https://github.com/SirReborn/wardrobe-studio/releases). Never run a command someone posts in a comment.**
+
         Do not post links to game files and do not ask where to get the game. Such issues are closed.
   - type: input
     id: mod-version

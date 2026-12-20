@@ -48,6 +48,8 @@ add_library(WardrobeStudio SHARED
   src/scriptcode.cpp
   src/takeoff.cpp
   src/payoutfix.cpp
+  src/bodyhide.cpp
+  src/nofill.cpp
 )
 set_target_properties(WardrobeStudio PROPERTIES OUTPUT_NAME "WardrobeStudio" SUFFIX ".asi" PREFIX "")
 target_include_directories(WardrobeStudio PRIVATE "${VICEHOOK_SDK}/inc" src)

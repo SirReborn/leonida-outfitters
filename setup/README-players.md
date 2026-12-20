@@ -14,7 +14,8 @@ piece numbers, section names, our own piece names and prices.
 - The game, version **1.0.2.1** (the setup checks it and stops if your version is different).
 - The Wardrobe Studio plugin in your `mods` folder (from the same download).
 - About **2 GB free disk space** while it runs (it leaves about 520 MB behind).
-- A mod loader: a `ViceHook.dll` in your `mods` folder (whichever one you use), or VISE 0.6.2 or newer. It is not in this download.
+- A mod loader: a `ViceHook.dll` in your `mods` folder (whichever one you use), or VISE 0.9.1. It is not in this download.
+  VISE 0.8.0 works too, and 0.6.2 is the oldest that works. With 0.9.0, a click on the Wardrobe row in the pause menu may do nothing.
 - The game **closed**.
 
 ## Steps
@@ -26,12 +27,12 @@ piece numbers, section names, our own piece names and prices.
    `python setup.py check --game "<your game folder>"`
    It reads the files it needs from your game and compares each one with the version Wardrobe Studio was made for.
    It changes nothing. "game supported" means you can go on.
-3. Build the files (takes a few minutes):
+3. Build the files (about a minute, longer on a slow PC):
    `python setup.py build --game "<your game folder>" --mods "<your mods folder>" --out "<a new empty folder>" --keep-work`
    At the end it checks every file it made and writes `setup.log`. With `--mods`, the pause menu gets one row for
-   each of our mods it finds there (Reborn, Wardrobe, Animations, World Builder), and on LarpCity v1.4 or newer
+   each of our mods it finds there (Wardrobe, Animations, World Builder), and on LarpCity v1.4 or newer
    also LarpCity's own "LARP settings" row (`--layer-row on|off` to choose yourself). The pause menu holds 11 rows at most. `--keep-work` keeps its work
-   folder (about 1 GB) so a later change takes minutes instead of a full build.
+   folder (about 1 GB), so a later change of the pause-menu rows does not need a full build.
 4. Install them (game closed):
    `python setup.py install --game "<your game folder>" --mods "<your mods folder>" --from "<the folder of step 3>"`
    Before it copies anything, it makes a backup of every file it would replace.
@@ -50,7 +51,7 @@ setup puts `0-WardrobeStudioRow.asi` into VISE's `plugins` folder for that. If y
 the setup again, so that the row is there. If another mod of this set has a row in the pause menu too, all of its rows
 and Wardrobe are made the usual way instead.
 
-The pause-menu rows are made by this setup. Build only the rows again (minutes, needs the kept work folder):
+The pause-menu rows are made by this setup. Build only the rows again (needs the kept work folder):
 `python setup.py build --game "<your game folder>" --mods "<your mods folder>" --out "<the folder of step 3>" --keep-work --only pause,pack,verify,manifest`
 then step 4 again. Until then a removed mod's row stays in the menu and does nothing but close it.
 

@@ -8,7 +8,7 @@ values in `set` put into the item's value struct (0x78A842AD) by member hash. Id
 hashes, so the same NPC piece from two mods is one item: the first record of an id is kept, later ones are
 reported and dropped, and an id the game already has is left alone.
 
-Layout (tools/psinw/psin.py; handoff/catalog-route-log.md): the root (0x756E62E7) holds the items as a map
+Layout (tools/psinw/psin.py): the root (0x756E62E7) holds the items as a map
 (type 113) 0x0622EDA3.0xC53812FF of 0x101 pairs {u32 key, 0x78A842AD value} and per-item properties as a map
 0x50B297C8 of 0x106 pairs {u32 key, 0xBE8D71A3 value}. Each map fills its block and is kept sorted by key (maps are
 binary-searched). Nothing else references into those blocks, so pairs are inserted in order. Arrays inside a copied

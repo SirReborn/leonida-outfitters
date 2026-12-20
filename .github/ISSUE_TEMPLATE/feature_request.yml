@@ -8,6 +8,8 @@ body:
         Thanks for the idea. One idea per suggestion, please: it is easier to answer and to keep track of.
 
         Story mode only: ideas for online or multiplayer use are closed. Do not post links to game files.
+
+        **Fixes only come from our [Releases page](https://github.com/SirReborn/wardrobe-studio/releases). Never run a command someone posts in a comment.**
   - type: textarea
     id: idea
     attributes:

@@ -14,6 +14,8 @@ bool autoAddEnabled = false;
 bool keepVest = true;
 bool takeOffAny = true;
 bool ownWorn = true;
+bool hideBody = true;
+bool noFiller = true;
 bool keepSaved = true;
 bool wearStyle = false;
 bool ownedLog = true;
@@ -42,6 +44,8 @@ void load() {
     keepVest = setting(L"Vest", L"keep_worn", 1) != 0;
     takeOffAny = setting(L"Wardrobe", L"take_off_any", 1) != 0;
     ownWorn = setting(L"Wardrobe", L"own_worn", 1) != 0;
+    hideBody = setting(L"Wardrobe", L"hide_body", 1) != 0;
+    noFiller = setting(L"Wardrobe", L"no_filler", 1) != 0;
     wearStyle = setting(L"Shop", L"wear_style", 0) != 0;
     keepSaved = setting(L"Outfits", L"keep_saved", 1) != 0;
     ownedLog = setting(L"Log", L"owned_log", 1) != 0;

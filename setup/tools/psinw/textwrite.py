@@ -10,7 +10,7 @@ joaat (lower case), as the game's label names are. Later files win for a label g
 the game's tokens (~n~ etc.) are plain text.
 
 Format (all offsets inside the resource's virtual block; pointers are 0x50000000 + offset). Checked on 1,256 tables
-of american_final / american_story000 / american_minigame000 (handoff/review-2026-12-11/C-names-text-ui-assets.md):
+of american_final / american_story000 / american_minigame000:
   +0x08 ptr page map {u64 0, u32 memory blocks, u32 0, u64 per block (filled at load)}
   +0x10 '0DRP', +0x14 0x7A
   +0x20 root ref = 2 (region #2 = the 0x99331089 root {u32 groups, u32 count, u64 ref 3 = region #3 (the map),
@@ -260,18 +260,20 @@ def main():
     src, dst, files = a[1], a[2], a[3:]
     t = Table(open(src, 'rb').read())
     new = load_labels(files)
+    have = dict(t.labels)   # made once: inside the loops below it was built again for every label (231 s of the text step)
     if cmd == 'add':
-        labels = dict(t.labels)
+        labels = dict(have)
         added = sum(1 for k in new if k not in labels)
         changed = sum(1 for k in new if k in labels and labels[k] != new[k])
         labels.update(new)
-        order = [k for k, _ in t.labels] + [k for k in new if k not in dict(t.labels)]
+        order = [k for k, _ in t.labels] + [k for k in new if k not in have]
         out = build(t, [(k, labels[k]) for k in order])
     else:
         added, changed = len(new), 0
         out = build(t, list(new.items()))
-    back = check(out, [(k, (dict(t.labels) | new)[k]) for k in (list(dict(t.labels)) if cmd == 'add' else [])] +
-                 ([(k, new[k]) for k in new if cmd == 'new' or k not in dict(t.labels)]))
+    want = have | new
+    back = check(out, [(k, want[k]) for k in (list(have) if cmd == 'add' else [])] +
+                 ([(k, new[k]) for k in new if cmd == 'new' or k not in have]))
     open(dst, 'wb').write(out)
     print(f'{dst}: {back.count} labels ({added} added, {changed} changed), {back.groups} groups, {len(out)} bytes')
 

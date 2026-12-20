@@ -5,8 +5,8 @@
 #include <cstdint>
 #include <string>
 
-#define UIKIT_VERSION 0x010101u
-#define UIKIT_VERSION_STRING "1.1.1"  // 1.1.1: Direct2D made at the first paint, not at DllMain (ws-shop-no-menu)
+#define UIKIT_VERSION 0x010102u
+#define UIKIT_VERSION_STRING "1.1.2"  // 1.1.2: uiKeyDown. 1.1.1: Direct2D made at the first paint, not at DllMain
 
 // A line in the loader's log (ViceHook.dll's logLine, looked up at run time: every ViceHook.dll has it, and UiKit
 // imports nothing from it), prefixed "UiKit: ". Without a loader: OutputDebugString only. Any thread.

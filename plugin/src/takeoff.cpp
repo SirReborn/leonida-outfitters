@@ -59,6 +59,14 @@ bool ready() {
     return g_base != 0;
 }
 
+scriptcode::Patch g_camera{0x792334, 4, {0x5D, 0x2A, 0x30, 0x94}};
+constexpr uint8_t kKeepCamera[4] = {0x5D, 0x2A, scriptcode::operand(42, 0), 0x94};
+static_assert(scriptcode::operand(17, 0) == 0x30);
+
+scriptcode::Patch g_empty{0x605B98, 8, {0x56, 0x3B, 0x5D, 0x2A, 0xB1, 0x0F, 0x3C, 0x2D}};
+constexpr uint8_t kNoPieceNotWorn[8] = {0x93, 0xBF, 0x5D, 0x2A, scriptcode::operand(17, 0), scriptcode::operand(0, 1), scriptcode::operand(0, 2), scriptcode::operand(0, 3)};
+static_assert(scriptcode::operand(uint8_t(-220), 0) == 0xB1 && scriptcode::operand(0xFF, 1) == 0x0F);
+
 struct Rule {
     scriptcode::Patch& code;
     const uint8_t* ours;
@@ -67,6 +75,8 @@ struct Rule {
 };
 Rule g_takeOffRule{g_rule, kYes, "take off: any worn piece"};
 Rule g_armourRule{g_armour, kNoJump, "owned outfits with a vest: can be worn"};
+Rule g_cameraRule{g_camera, kKeepCamera, "wardrobe camera: a list without a setting keeps the last one"};
+Rule g_emptyRule{g_empty, kNoPieceNotWorn, "an outfit with no pieces: can be put on"};
 
 bool keepRule(Rule& r) {
     const uint64_t program = scriptcode::shared();
@@ -281,6 +291,8 @@ void tick() {
     static uint64_t next = 0;
     if (ws::now() >= next) {
         const bool found = keepRule(g_armourRule);
+        keepRule(g_cameraRule);
+        keepRule(g_emptyRule);
         if (cfg::takeOffAny) keepRule(g_takeOffRule);
         if (found) next = ws::now() + 1000;
     }
@@ -305,7 +317,7 @@ void onUnload(bool processExit) {
     if (overhook::g_keep && g_getItem) MH_DisableHook(reinterpret_cast<uint8_t*>(g_base + kGetItem));
     if (g_savedJump.on || g_savedPush.on)
         ws::log("saved outfits: unload: the game's check %s", savedBack() ? "put back" : "NOT put back");
-    for (Rule* r : {&g_takeOffRule, &g_armourRule})
+    for (Rule* r : {&g_takeOffRule, &g_armourRule, &g_cameraRule, &g_emptyRule})
         if (r->code.on) ws::log("%s: unload: the game's rule %s", r->name, scriptcode::restore(scriptcode::shared(), r->code) ? "put back" : "NOT put back");
 }
 }

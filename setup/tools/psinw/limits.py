@@ -42,7 +42,7 @@ row('award E3A29974 unlock list', u16(ab, ao + 8))
 _u = Psin(rd('unlocks.zmt')); _b = next(i for i, (t_, _) in enumerate(_u.blocks) if t_ == 0x4A)
 n_unlock = len({u32(_u.bdata[_b], i * 4) for i in range(len(_u.bdata[_b]) // 4)})   # = genrecords.unlock_ids
 row('unlock index (catalog_unlocks_sp)', n_unlock)
-# RUNTIME pools (pack-round-5, missing-tiles.md): the unlock flag pool 0xF83AF4A4 must be LARGER than the unlock index
+# RUNTIME pools (pack-round-5): the unlock flag pool 0xF83AF4A4 must be LARGER than the unlock index
 # (0x2B24F80 silently creates no entry past it: the store hides those tiles); the CClothingItem pool 0x4FB9004E is
 # reported. Needs gameconfig.zmt in the same dir (the gameconfig that ships with this pack); without it: FAIL.
 pool_fail = []

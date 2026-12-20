@@ -44,7 +44,7 @@ def main(a):
         if not f: continue
         key, tpl = hx_or_name(f[0]), int(f[1], 16)
         mem = []
-        for m in f[2].split(','):
+        for m in ([] if f[2] == '-' else f[2].split(',')):      # '-' = no piece (bare outfit)
             i, _, st = m.partition(':')
             mem.append((int(i, 16), hx_or_name(st) if st else joaat('base')))
         for i, _ in mem:
@@ -84,7 +84,7 @@ def main(a):
             new2 += bytes(e)
         if els2:
             struct.pack_into('<Q', rec, 0x28, o.put(et2, new2))
-        mr = o.put(MEMBER, b''.join(struct.pack('<II', i, st) for i, st in mem))
+        mr = o.put(MEMBER, b''.join(struct.pack('<II', i, st) for i, st in mem)) if mem else 0
         struct.pack_into('<IIQ', rec, 0x38, len(mem), len(mem), mr)
         recs.append(bytes(rec))
     if n_old:

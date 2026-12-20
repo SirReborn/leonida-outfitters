@@ -2,8 +2,9 @@
 
     python -I kitretag.py <our kit.zmt> <game character_kits_streamed.zmt> <out.zmt> <id>=<category> ...
     python -I kitretag.py --check <in.zmt> <out.zmt> <game character_kits_streamed.zmt> <id>=<category> ...
+    <id> may be <new id>:<id>: the piece is COPIED under an id of our own and only the copy gets the category.
 
-Why (handoff/research-out/body-part-removal-and-retag.md 2-4): which other categories a worn piece takes off is a rule
+Why: which other categories a worn piece takes off is a rule
 per CATEGORY (packs/base/data/kit_settings.zmt, GarmentRegionInfo.CategoriesToRemove 0x11D0F338; e.g. gorehead
 0x3D1D8833 takes off the whole head), and a worn piece's category is its kit asset's Category 0xB53667BE (u32 at +0x18
 of the 0x58-byte record 0xF795E8BA), not anything in the item database. So a piece is retagged in OUR kit file.
@@ -19,7 +20,11 @@ What is written, per <id>:
     The merge (exe 0x558F600) keeps the NEWER copy of a KitName that two files hold; that ours is the newer is
     BELIEVED (add-on pack loads after the base pack), not proven: the in-game probe is the review log line
     "sits in: <category>" for that piece.
-  - id in neither file, or the template of a copied asset resident nowhere: refused.
+  - <new id>:<id>: always a copy of the GAME's record (as above), with the new id written at +0x00. The game's own
+    record is not touched and its id never gets into our file. Use this for every piece that the game itself wears
+    (the shop mannequins wear the mannequin heads): a record of ours under the game's id counts for every ped, so a
+    retag in place changed the mannequins too (shop mannequins without heads, 2026-12-19).
+  - id in neither file, a new id that is already taken, or the template of a copied asset resident nowhere: refused.
 
 --check: proves the output against its input: LSCH identical; every input block is a byte prefix of the same output
 block; only section 0's block of the kit records grew (by 0x58 per copied asset) and only section 0's count in the
@@ -57,11 +62,14 @@ def hx_or_name(t):
 
 
 def parse_pairs(args):
+    """[(id in our file, source id, category)]; the two ids differ only for a copy under an id of our own."""
     out = []
     for a in args:
         i, _, c = a.partition('=')
-        assert c, f'{a}: expected <id>=<category>'
-        out.append((int(i, 16), hx_or_name(c)))
+        assert c, f'{a}: expected <id>=<category> or <new id>:<id>=<category>'
+        new, _, src = i.partition(':')
+        out.append((int(new, 16), int(src or new, 16), hx_or_name(c)))
+    assert len({n for n, _, _ in out}) == len(out), 'an id is named twice'
     return out
 
 
@@ -168,15 +176,18 @@ def build(ours_path, game_path, out_path, pairs):
     ours, game = records(p), records(g)
     rb, ro = root_of(p)
     cp = Copier(p, g)
-    for i, cat in pairs:
+    for i, src, cat in pairs:
+        if i != src:
+            assert i not in ours and i not in game, f'{i:08X}: the new id is already taken'
+            assert src in game, f'{src:08X}: not in the game file'
         if i in ours:
             sct, bi, off = ours[i]
             old = u32(p.bdata[bi], off + CAT)
             struct.pack_into('<I', p.bdata[bi], off + CAT, cat)
             print(f'{i:08X}: in our file (section {sct}), Category {old:08X} -> {cat:08X} (4 bytes in place)')
             continue
-        assert i in game, f'{i:08X}: in neither our file nor the game file'
-        gs, gbi, goff = game[i]
+        assert src in game, f'{src:08X}: in neither our file nor the game file'
+        gs, gbi, goff = game[src]
         tpl = u32(g.bdata[gbi], goff + 4)
         assert tpl == 0 or tpl in ours or tpl in game, f'{i:08X}: template {tpl:08X} resident nowhere'
         n0 = u32(p.bdata[rb], ro + 8 + 4)
@@ -189,10 +200,12 @@ def build(ours_path, game_path, out_path, pairs):
         before = cp.n
         cp.fix(KIT, sbi, at)
         old = u32(p.bdata[sbi], at + CAT)
+        assert u32(p.bdata[sbi], at) == src, f'{src:08X}: the id is not at +0x00'
+        struct.pack_into('<I', p.bdata[sbi], at, i)
         struct.pack_into('<I', p.bdata[sbi], at + CAT, cat)
         struct.pack_into('<II', p.bdata[rb], ro + 8, n0 + 1, n0 + 1)
         ours[i] = (0, sbi, at)
-        print(f'{i:08X}: copied from the game file (its section {gs}, template {tpl:08X}), {cp.n - before} '
+        print(f'{i:08X}: copied from the game file ({src:08X}, its section {gs}, template {tpl:08X}), {cp.n - before} '
               f'sub-objects, appended to our section 0 ({n0} -> {n0 + 1}); Category {old:08X} -> {cat:08X}')
     out = p.build()
     open(out_path, 'wb').write(out)
@@ -206,7 +219,7 @@ def check(in_path, out_path, game_path, pairs):
     def err(m):
         errs.append(m); print('ERR', m)
     if lsch(a) != lsch(b): err('LSCH differs')
-    want = dict(pairs)
+    want = {i: cat for i, _, cat in pairs}
     ra, rb_ = records(a), records(b)
     grow = {}
     for bi in range(len(a.blocks)):
@@ -272,16 +285,22 @@ def check(in_path, out_path, game_path, pairs):
         for k in range(base, base + stride(b, t)):
             if k not in spots and sb[k] != db[k]:
                 err(f'{path}: byte +{k - base:#x} differs'); break
-    for i, cat in pairs:
+    rg = records(g)
+    for i, sid, cat in pairs:
         if i not in rb_: err(f'{i:08X}: not in the output'); continue
+        if i != sid:
+            if i in ra or i in rg: err(f'{i:08X}: the new id was already taken')
+            if sid in rb_ and sid not in ra: err(f'{sid:08X}: the game\'s own id got into our file')
+            if sid not in rg: err(f'{sid:08X}: not in the game file'); continue
         _, dbi, doff = rb_[i]
         got = u32(b.bdata[dbi], doff + CAT)
         if got != cat: err(f'{i:08X}: Category {got:08X}, wanted {cat:08X}')
-        src, (_, sbi, soff) = (a, ra[i]) if i in ra else (g, records(g)[i])
+        src, (_, sbi, soff) = (a, ra[i]) if i in ra else (g, rg[sid])
         sb = src.bdata[sbi][soff:soff + REC]; db = b.bdata[dbi][doff:doff + REC]
-        walk(src, KIT, sb, db, 0, f'{i:08X}', range(CAT, CAT + 4))
+        if u32(sb, 0) != sid or u32(db, 0) != i: err(f'{i:08X}: id field {u32(db, 0):08X}')
+        walk(src, KIT, sb, db, 0, f'{i:08X}', [*range(CAT, CAT + 4), *(range(4) if i != sid else ())])
         print(f'{i:08X}: Category {got:08X}; record + graph compared with the {"input" if src is a else "game"} '
-              f'file (all bytes equal except refs and the Category)')
+              f'file (all bytes equal except refs{", the id" if i != sid else ""} and the Category)')
     # every other record unchanged in place
     for i, (sct, bi, off) in ra.items():
         if i in want: continue

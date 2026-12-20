@@ -6,7 +6,12 @@ of 16 in the file. A reference is u64: block number (from 1) in bits 0-19, offse
 the top byte; null when its low 56 bits are 0. References never hold file offsets, so a block can grow: only its size
 in the table changes and the blocks after it move.
 """
-import struct
+import os, struct
+
+# A DRAFT is a file that only our own next tool reads: its checksum is left open (zeros). The last tool of each chain
+# runs without it and writes the real one, which the checks read back. Default: the real checksum, every time.
+DRAFT = os.environ.get('WS_DRAFT') == '1'
+
 
 def be32(d, o): return struct.unpack_from('>I', d, o)[0]
 def u16(d, o): return struct.unpack_from('<H', d, o)[0]
@@ -66,7 +71,7 @@ class Psin:
         assert at == psin[2], (at, psin[2])
         lrsc = s.sec(b'LRSC')
         s.root_ref = u64(d, lrsc[1] + 0x18)
-        # the loader takes its counts from LRSC (+0x40 structs, +0x44 blocks), not from the table (psin-loader-rules.md)
+        # the loader takes its counts from LRSC (+0x40 structs, +0x44 blocks), not from the table
         assert u16(d, lrsc[1] + 0x44) == len(s.blocks) and u16(d, lrsc[1] + 0x40) == len(s.structs), 'LRSC counts'
 
     def sec(s, tag):
@@ -88,7 +93,7 @@ class Psin:
         return None if x is None else (s.blocks[x[0]][0], x[0], x[1])
 
     # ---- write ----
-    def build(s):
+    def build(s, sign=True):
         d = s.d
         n = len(s.blocks)
         out = bytearray(b'PSIN\0\0\0\0')
@@ -106,7 +111,7 @@ class Psin:
                 sec = bytearray(d[o:o + ln]); struct.pack_into('<H', sec, 0x44, n); out += sec
                 continue
             out += d[o:o + ln]
-        checksum(out)
+        if sign: checksum(out)
         return bytes(out)
 
 
@@ -114,11 +119,10 @@ def checksum(d):
     i = bytes(d).rfind(b'CHKS')
     if i < 0 or i + 16 > len(d): return
     d[i + 8:i + 16] = b'\0' * 8
+    if DRAFT: return
     h = 0x3FAC7125
-    for c in d:
-        c = c - 256 if c >= 128 else c
-        h = (h + c) & 0xFFFFFFFF
-        h = (h + (h << 10)) & 0xFFFFFFFF
+    for c in memoryview(d).cast('b'):   # signed bytes; * 1025 = (h << 10) + h
+        h = (h + c) * 1025 & 0xFFFFFFFF
         h ^= h >> 6
     h = (h + (h << 3)) & 0xFFFFFFFF
     h ^= h >> 11

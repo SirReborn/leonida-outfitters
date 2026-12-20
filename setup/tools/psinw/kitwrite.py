@@ -3,7 +3,7 @@
     python -I kitwrite.py <game character_kits_streamed.zmt> <out.zmt> <zkit dir> <id>[@<model>] ... [--ids=<file>]
     python -I kitwrite.py --dump <kit.zmt | .zkit>           (every asset: section, id, template, category)
 
-Why (always-loaded-kits.md): the game registers `packs/base/data/character_kits_streamed` as data-file type
+Why: the game registers `packs/base/data/character_kits_streamed` as data-file type
 CHARACTER_KITS (459, cs-joaat 0x43DD7DA3) in `common.rpf/changesets/ccs_core_metaped_nonrpf.meta`. That mounter
 (vtable .rdata 0x62EB300, load 0x58AD850 -> 0x58AD890, on-loaded 0x3E46D00) keeps every loaded file by name hash and
 MERGES each file's asset and bundle sections into the kit stores (0x558F600 / 0x558FA50). So a second file of that
@@ -11,7 +11,7 @@ type, registered by our pack's changeset, makes its kits resident like the game'
 other records.
 
 Input: the game's zmt is used only as the container template (its LSCH / LENM / LSNS / LGID / LRSC sections, i.e.
-the schema the engine checks, R9 of psin-loader-rules.md); none of its blocks are kept. The assets are copied from
+the schema the engine checks); none of its blocks are kept. The assets are copied from
 the NPC .zkit PSO resources (`vicerpf cat packs.rpf/packs/base/data/character_kits_streamed.rpf/<model>.zkit`),
 which are the same structures as the game holds them in memory (vicerpf src/pso/resource.rs: regions {type, size,
 ptr}, PSIN-style refs inside). Struct types are mapped resource -> zmt by LSCH signature (synthetic 0x100.. names

@@ -12,7 +12,7 @@ For clothing the bundle key IS the item id (item '-' = same as the key).
 cost_free-only bundles: one cost {cost_free 3B79583B, Quantity 1, cost_type_price, Items [] (ref 0, count 0,
 capacity 0), Unlocks []}, no cash item. A bundle that already has a cost pair is refused unless it is free already.
 
-What it writes (layout: handoff/research-out/shop-items-and-prices.md section 3 and 7):
+What it writes:
 - bundle key not in `Bundles` (root +0x10, 64-B pairs 0x100, value 1C94E5E3): a new pair {Key, Tags [], Items [one
   5E46DBC5 {item, Equipped 1, Quantity 1, MinQuantity 0}], 1A119766 [E4DF46D5 "default"]}, the game's shape for
   every clothing bundle. Inserted in key order (the exe binary-searches the map).

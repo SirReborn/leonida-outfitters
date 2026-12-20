@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/badge-version.png" height="24" alt="Version 1.0.6">
+  <img src="docs/images/badge-version.png" height="24" alt="Version 1.0.8">
   <img src="docs/images/badge-layers.png" height="24" alt="Runs on LarpCity and VODKA">
   <img src="https://img.shields.io/github/downloads/SirReborn/wardrobe-studio/total?style=for-the-badge&label=downloads&labelColor=1c1530&color=352b52" height="24" alt="Total downloads">
 </p>
@@ -42,7 +42,7 @@
 - **Reviewed:** we went through the clothes by hand, for both Jason and Lucia.
 - **Renamed:** all added pieces now have proper names, like "Washed Baseball Cap", with the colour listed.
 - **Re-sorted:** thousands of pieces were moved to the right category.
-- **New categories:** dozens of new sections and tabs, including Costumes, Crop Tops, Piercings, Nails, Belts & Gear, and Badges & Patches.
+- **New categories:** dozens of new sections and tabs, including Costumes, Crop Tops, Belts & Gear, and Badges & Patches.
 - **Retagged:** costume heads and bodies that need it now hide the body parts underneath, so your character doesn't clip through them.
 - **Reslotted:** pieces in the wrong slot were moved. Putting on a badge no longer takes off your shirt and pants.
 - **Camera fixed:** over 400 pieces, such as belts, holsters and leg armor, now get the right camera view.
@@ -94,9 +94,11 @@
 - **A mod loader, already installed:** [ViceHook](https://github.com/0x000NULL/vicehook), or the copy that comes with
   Kerosene. Both are a file named `ViceHook.dll` in your `mods` folder, and only one may be there. The loader is not in
   the download. If it is missing, Install.bat opens the right folder so you can put it in.
-  **Or [VISE](https://github.com/letilav0/VISE), version 0.6.2 or newer.** Older versions do not always draw menus, so
-  update VISE first. When VISE is the loader, Wardrobe Studio's plugin files go into VISE's `plugins` folder. If a real
-  `ViceHook.dll` is also in `mods`, the two loaders compete: the files stay in `mods` for ViceHook and VISE adds the row.
+  **Or [VISE 0.9.1](https://github.com/letilav0/VISE/releases/tag/v0.9.1).** VISE 0.8.0 works too. Please do not use 0.9.0: with
+  it, a click on the Wardrobe row in the pause menu may do nothing. Newer versions are not tested yet. The oldest version that
+  works is 0.6.2.
+  When VISE is the loader, Wardrobe Studio's plugin files go into VISE's `plugins` folder. If a real `ViceHook.dll` is
+  also in `mods`, the two loaders compete: the files stay in `mods` for ViceHook and VISE adds the row.
   If Wardrobe does nothing with both installed, remove ViceHook and run Install.bat again so that VISE is the only loader.
   Do not copy VISE's own `ViceHook.dll` (the one beside `vodka.exe` or `larp.exe`) into `mods`.
   LMB is supported too.
@@ -110,7 +112,7 @@ This project does not say where to get the game and does not answer questions ab
 <p><img src="docs/images/heads/install.png" width="100%" alt="Install"></p>
 
 1. Close the game.
-2. Download `wardrobe-studio-1.0.6.zip` from [Releases](../../releases/latest).
+2. Download `wardrobe-studio-1.0.8.zip` from [Releases](../../releases/latest).
 3. Extract the whole zip to any folder: right-click it, **Extract All**.
 4. Double-click **Install.bat**. Windows may say the publisher is unknown, because the file is not signed. If you
    downloaded it from this page, click **Run**. If you get a blue window instead, click **More info**, then
@@ -119,7 +121,7 @@ This project does not say where to get the game and does not answer questions ab
    - **Folders:** it looks for VODKA, LarpCity and LMB on your PC and shows what it found. Type the number of the one you
      play with. If yours is not in the list, choose **Somewhere else, or another program** and point at the `.exe` that
      runs the game. It can have any name. If we have not tested that program, the installer says so and asks first.
-   - **Build:** it makes the wardrobe files in a temporary folder, about 5 minutes. Your game files are only read.
+   - **Build:** it makes the wardrobe files in a temporary folder, in about a minute (longer on a slow PC). Your game files are only read.
    - **Install:** it lists every file it will add or replace, then puts them in place. Replaced files are backed up.
 6. When the window says DONE, it names the program it installed for. Start the game with that one and load your story save.
 
@@ -199,6 +201,9 @@ only file names into that log, but other programs may write your Windows user na
 paste**. If the install stopped, add `Install.log` from the extracted folder.
 For a piece that looks wrong, give its full menu path: category, sub-category and its place in the list.
 
+> [!WARNING]
+> Fixes only come from our [Releases page](https://github.com/SirReborn/wardrobe-studio/releases). Never run a command someone posts in a comment.
+
 Please do not post links to game files or ask where to get the game. Such posts are removed.
 
 <p align="center"><img src="docs/images/framed/23-strip-4.jpg" width="100%" alt="Bikers drinking at a roadside bar"></p>
@@ -208,7 +213,6 @@ Please do not post links to game files or ask where to get the game. Such posts 
 
 <table>
 <tr>
-<td align="center" width="180"><img src="docs/images/logo-reborn.png" width="56" alt=""><br><b>Reborn Trainer</b></td>
 <td align="center" width="180"><img src="docs/images/logo-animation-menu.png" width="56" alt=""><br><b>Animation Menu</b></td>
 <td align="center" width="180"><img src="docs/images/logo-world-builder.png" width="56" alt=""><br><b>World Builder</b></td>
 </tr>

@@ -4,7 +4,7 @@ Finds the folders, asks, then checks, builds and installs. Everything it does is
 .bat files (folders only as <game>, <mods>). It ships no mod loader and does not care which one is there: ViceHook
 and the copy that comes with Kerosene are both a file named ViceHook.dll in the mods folder; VISE 0.6.2 and newer has its own beside vodka.exe or
 larp.exe, or in a folder `vise` there; in that last case the plugin goes to vise\\plugins (setup.py plugin_dir)."""
-import datetime, os, shutil, subprocess, sys
+import datetime, os, re, shutil, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE); sys.dont_write_bytecode = True
 import setup as S
@@ -12,6 +12,7 @@ import setup as S
 LOADER, PLUGIN = 'ViceHook.dll', 'WardrobeStudio.asi'
 SET = ('Reborn.asi', 'AnimMenu.asi', 'WorldBuilder.asi')        # they share UiKit.dll and fonts with us
 SHARED = ('UiKit.dll', 'fonts')
+SETTINGS = ('WardrobeStudio.ini', 'wardrobe_locations.json', 'WardrobeStudio_notkept.txt', 'WardrobeStudio_body.txt')  # the plugin writes them beside itself
 NEED_GB = 2.5
 OFF = '.vise-copy'                                                # no .dll at the end: the layer does not load it
 
@@ -71,7 +72,8 @@ def add_loader(d):
     """The mods folder is known but has no loader: open it for the player and wait. False: the player gave up."""
     if S.vise_old(d):
         say(f'\nThis folder has VISE {S.vise_old(d)}:\n  {S.vise_dir(d)}')
-        say(f'Wardrobe Studio needs VISE {S.VISE_MIN} or newer. Update VISE with its own installer (github.com/letilav0/VISE), then come back here.')
+        say(f'Wardrobe Studio needs VISE {S.VISE_MIN} or newer. Please install VISE {S.VISE_BEST}.')
+        say(f'Get it at {S.VISE_PAGE}, run its installer, then come back here.')
         while not has_loader(d):
             if input('Press Enter when VISE is updated, or type n to stop. ').strip().lower() in ('n', 'no'): return False
             if S.vise_old(d): say(f'  It is still VISE {S.vise_old(d)}.')
@@ -79,8 +81,8 @@ def add_loader(d):
         say('  Mod loader found.')
         return True
     say(f'\nThere is no mod loader in this folder yet:\n  {d}')
-    say(f'Wardrobe Studio needs one to load: the file {LOADER}, or VISE 0.6.2 or newer beside the program that runs the game.')
-    say('It is not part of this download; get it from your mod loader\'s page.')
+    say(f'Wardrobe Studio needs one to load: the file {LOADER}, or VISE {S.VISE_BEST} beside the program that runs the game.')
+    say(f'It is not part of this download; get it from your mod loader\'s page. VISE {S.VISE_BEST}: {S.VISE_PAGE}')
     say(f'Do not copy the {LOADER} that is beside the program that runs the game, or in a folder named vise: it belongs to VISE and does not work in the mods folder.')
     if not yes('Open this folder now, so you can put it in?' + ('' if os.path.isdir(d) else ' (The folder is created first.)')): return False
     os.makedirs(d, exist_ok=True)
@@ -120,8 +122,8 @@ def mods_folder():
         if not d:
             if not yes('Choose again?'): raise S.Fail('no mods folder was chosen')
     if not has_loader(d) and not add_loader(d):
-        if S.vise_old(d): raise S.Fail(f'your VISE is version {S.vise_old(d)}, and Wardrobe Studio needs {S.VISE_MIN} or newer. Update VISE, then run this again')
-        raise S.Fail(f'there is no mod loader ({LOADER}) in the mods folder, and no VISE 0.6.2 or newer. Install one of them for the program you play with, then run this again. Do not copy the files of Wardrobe Studio by hand: without this setup the wardrobe page stays empty')
+        if S.vise_old(d): raise S.Fail(f'your VISE is version {S.vise_old(d)}, and Wardrobe Studio needs {S.VISE_MIN} or newer. Install VISE {S.VISE_BEST} ({S.VISE_PAGE}), then run this again')
+        raise S.Fail(f'there is no mod loader ({LOADER}) in the mods folder, and no VISE {S.VISE_MIN} or newer. Install one of them for the program you play with (of VISE, take {S.VISE_BEST}), then run this again. Do not copy the files of Wardrobe Studio by hand: without this setup the wardrobe page stays empty')
     v = S.vise_dir(d); to = S.plugin_dir(d)
     say(f'Mod loader: {S.loader_of(d)}')
     if v and not S.vise_old(d) and S.loader_of(d) == 'ViceHook':
@@ -225,6 +227,13 @@ def accept(q):
     if not yes(q): raise S.Fail('you answered no, so nothing more was changed')
 
 
+def kit_version(path):
+    """The version text inside a UiKit.dll, "1.1.2" as (1, 1, 2); () when it has none. The time stamp of the file says
+    nothing: our builds have a checksum in its place."""
+    with open(path, 'rb') as f: m = re.search(rb'\0(\d+)\.(\d+)\.(\d+)\0', f.read())
+    return tuple(int(x) for x in m.groups()) if m else ()
+
+
 def plugin_plan(mods):
     """(source, target, path inside mods, is there already) of the zip's mods files that have to be copied. A UiKit.dll
     of a newer mod of the set stays; fonts only when missing."""
@@ -234,7 +243,7 @@ def plugin_plan(mods):
         if there:
             if S.sha256(a) == S.sha256(b): continue
             if rel.startswith('fonts'): continue
-            if rel == 'UiKit.dll' and S.pe_timestamp(b) > S.pe_timestamp(a): continue
+            if rel == 'UiKit.dll' and kit_version(b) > kit_version(a): continue
         plan.append((a, b, rel, there))
     return plan
 
@@ -246,6 +255,18 @@ def plugin_old(mods, st):
         b = at(mods, rel)
         if rel.split('/')[0] in SHARED or rel in now: continue
         if os.path.isfile(b) and S.sha256(b) == h: out.append(b)
+    return out
+
+
+def settings_left(mods):
+    """(from, to) of the player's settings and studio spots that an earlier version left in another folder than the one the
+    plugin goes into now. The plugin reads them only beside itself. One that is already there is never replaced."""
+    to = S.plugin_dir(mods); out = []
+    for d in (mods, at(mods, '../vise/plugins'), at(mods, '../plugins')):
+        if os.path.normcase(os.path.abspath(d)) == os.path.normcase(os.path.abspath(to)): continue
+        for f in SETTINGS:
+            a, b = os.path.join(d, f), os.path.join(to, f)
+            if os.path.isfile(a) and not os.path.exists(b) and b not in [x[1] for x in out]: out.append((a, b))
     return out
 
 
@@ -301,7 +322,7 @@ def install():
     say('\n--- Stage 2 of 3: build the files ---')
     say('  Reads:   your game files (it does not change them) and checks that your game version is supported.')
     say(f'  Writes:  a temporary folder, {built}')
-    say('  Takes:   about 5 minutes and up to 2.5 GB of space. The folder is deleted again at the end.')
+    say('  Takes:   about a minute (longer on a slow PC) and up to 2.5 GB of space. The folder is deleted again at the end.')
     accept('Build now?')
     shutil.rmtree(built, ignore_errors=True)
     free = shutil.disk_usage(ROOT).free / 1e9
@@ -316,7 +337,7 @@ def install():
         state_p = os.path.join(mods, S.STATE)
         st = S.json.load(open(state_p)) if os.path.exists(state_p) else {}
         ours = st.get('installed', {})
-        plan = S.targets(game, mods, built); plug = plugin_plan(mods); old_plug = plugin_old(mods, st)
+        plan = S.targets(game, mods, built); plug = plugin_plan(mods); old_plug = plugin_old(mods, st); left = settings_left(mods)
         there = [(t, lab) for _, t, lab in plan if os.path.exists(t)]
         labs = {lab for _, _, lab in plan}
         gone = [os.path.normpath(S.lab_path(game, mods, l)) for l in ours if l not in labs]
@@ -324,6 +345,7 @@ def install():
         show('New files', [t for _, t, _ in plan if not os.path.exists(t)] + [b for _, b, _, old in plug if not old])
         show('Files of an earlier Wardrobe Studio, updated', [t for t, _ in there if t not in foreign] + [b for _, b, _, old in plug if old])
         show('Files of an earlier Wardrobe Studio that this version no longer has, removed (or the file they replaced put back)', gone + old_plug)
+        show(f'Your settings and studio spots, moved to {S.plugin_dir(mods)}', [a for a, _ in left])
         extra = S.vise_copy(mods)
         show(f'Extra copy of VISE\'s file, renamed to {LOADER}{OFF} so that it does not load', [extra] if extra else [])
         show('Files of ANOTHER MOD or an install by hand, backed up and then replaced', foreign)
@@ -331,6 +353,7 @@ def install():
         say(f'\n  Also written: {S.STATE} (what was installed) and the backups, both in your mods folder.')
         accept('Put these files in place?')
         closed()
+        os.makedirs(mods, exist_ok=True)        # VISE runs without a mods folder; the pack's own files need one
         to = S.plugin_dir(mods)
         row = S.vise_rows_dir(mods)
         row_dir = at(mods, row) if row else None
@@ -343,10 +366,11 @@ def install():
         for a, b, _, _ in plug:
             os.makedirs(os.path.dirname(b), exist_ok=True); shutil.copyfile(a, b)
         for b in old_plug: os.remove(b)
+        for a, b in left: shutil.move(a, b)
         if old_plug: drop_empty(mods)
         st = S.json.load(open(state_p)); st['plugin'] = plugin_record(mods)
         with open(state_p, 'w') as f: S.json.dump(st, f, indent=1)
-        S.log(f'plugin files copied: {len(plug)}, old ones removed: {len(old_plug)}')
+        S.log(f'plugin files copied: {len(plug)}, old ones removed: {len(old_plug)}, settings files moved along: {len(left)}')
     finally:
         S.log.echo = say
         shutil.rmtree(built, ignore_errors=True)
@@ -355,6 +379,9 @@ def install():
     say('choose it there: the wardrobe works only where it was installed.')
     say('Keep this folder: Uninstall.bat in it removes Wardrobe Studio again.')
     for n in S.pause_notes: say(f'\nNote: {n}')
+    if S.native_mods_off(mods):
+        say('\nIMPORTANT: Native mods is switched off in VODKA, so the wardrobe page would be empty. Open the VODKA launcher, go to')
+        say('the Mods page and turn Native mods on before you start the game.')
 
 
 def uninstall():
@@ -415,7 +442,7 @@ def main():
     except S.Fail as e:
         S.log.echo = lambda t: None
         S.log(f'STOPPED: {e}')
-        say(f'\nSTOPPED: {e}.')
+        say(f'\nSTOPPED: {e}.' + (f'\n{e.advice}\n' if e.advice else ''))
     except (KeyboardInterrupt, EOFError):
         S.log.echo = lambda t: None
         S.log('STOPPED: window closed or Ctrl+C')

@@ -1,5 +1,5 @@
-"""Wardrobe Studio Setup (version 5, 2026-12-15): builds the Wardrobe Studio content pack from YOUR game files.
-Pack content: round 9 (16,815 added pieces and 2,386 outfits in the game's own wardrobe pages, reviewed names and
+"""Wardrobe Studio Setup (version 10.2, 2026-12-19): builds the Wardrobe Studio content pack from YOUR game files.
+Pack content: round 21 (16,815 added pieces and 2,387 outfits in the game's own wardrobe pages, reviewed names and
 sections, camera tags, pools CClothingItem 40,000 / unlock flags 65,000).
 
 Nothing of the game is shipped with Wardrobe Studio. This script reads the files it needs out of your own game,
@@ -51,7 +51,7 @@ EXE = 'game_scarlett_master.exe'
 # %LOCALAPPDATA%\vicerpf; with it the entries show under their names and none is found. So: never read theirs.
 os.environ['VICERPF_NAMES'] = os.path.join(HERE, 'no-name-list.txt')
 os.environ['VICERPF_PLUGINS'] = os.path.join(HERE, 'no-plugins')
-SETUP_VERSION = 'ws-setup 5.8 (pack round 9 recipe, 1.0.8-beta.3)'
+SETUP_VERSION = 'ws-setup 10.3 (pack round 21 recipe, 1.0.8)'
 LANGS = ['american', 'brazilian', 'chinesesimp', 'chinesetrad', 'french', 'german', 'italian', 'japanese', 'korean',
          'mexican', 'polish', 'russian', 'spanish']
 
@@ -87,7 +87,7 @@ WS_TEXTURE = '13B81404B91CB06B'   # name64 of ws_tile_default (our picture in pa
 
 
 class Fail(Exception):
-    pass
+    advice = ''      # what the player can do about it; easy.py shows it below the message
 
 
 class Conflict(Fail):
@@ -102,8 +102,10 @@ class Log:
 
     def redact(s, t):
         t = str(t)
+        low = t.lower() if t.isascii() else None     # some tools write 12 MB: a plain search first, the slow one only if it finds something
         for a, b in s.subst:
             for v in {a, a.replace('\\', '/'), a.replace('/', '\\')}:
+                if low is not None and v.isascii() and v.lower() not in low: continue
                 t = re.sub(re.escape(v), b.replace('\\', '\\\\'), t, flags=re.I)
         return t
 
@@ -143,21 +145,85 @@ def pe_timestamp(path):
     return struct.unpack_from('<I', d, o + 8)[0]
 
 
-def run(args, out=None, cwd=None, ok=(0,)):
+def tool_name(args):
+    return os.path.basename(args[2] if args[0] == sys.executable and args[1] == '-I' else args[0])
+
+
+def crash_code(code):
+    """'0xC0000005' and its kind if Windows ended the program because it crashed; '' if it ended by itself."""
+    code &= 0xFFFFFFFF
+    return f'0x{code:08X}' if 0xC0000000 <= code < 0xD0000000 and code != 0xC000013A else ''     # ...13A: Ctrl+C
+
+
+def damaged_files():
+    """The installer's own files that differ from SHA256SUMS.txt of the download (nothing to compare with: none)."""
+    root = os.path.dirname(HERE); bad = []
+    try: lines = open(os.path.join(root, 'SHA256SUMS.txt'), encoding='utf-8').read().splitlines()
+    except OSError: return bad
+    for l in lines:
+        want, _, name = l.partition(' *')
+        if not name.startswith('setup/'): continue
+        try: same = sha256(os.path.join(root, name)) == want.lower()
+        except OSError: same = False
+        if not same: bad.append(name)
+    return bad
+
+
+def crash_fail(tool, code):
+    """Our tools are the same on every PC, so a crash comes from the download or the PC: say which, and what helps."""
+    bad = damaged_files()
+    if bad:
+        for b in bad: log(f'  damaged or missing: {b}')
+        e = Fail(f'{len(bad)} of the installer\'s own files are damaged or missing, for example {bad[0]}')
+        e.advice = ('Your game was not changed. Extract the zip again into a new folder and run Install.bat there.\n'
+                    'If it stops again, download the zip again. Your antivirus may also have blocked the file: look in its history.')
+        return e
+    e = Fail(f'{tool}, a program of this installer, crashed ({code})')
+    e.advice = ('Your game was not changed. The installer\'s files are complete, so the cause is most likely on this PC.\n'
+                'Try these, one at a time:\n'
+                '  1. Restart the PC, close other programs and run Install.bat again.\n'
+                '  2. Look in the history of your antivirus. It may have blocked a file in this folder.\n'
+                '  3. If your processor or memory is overclocked (XMP and EXPO count too), try once at normal speed.')
+    if not os.path.isfile(os.path.join(os.path.dirname(HERE), 'SHA256SUMS.txt')):
+        e.advice = e.advice.replace(' The installer\'s files are complete, so the cause is most likely on this PC.', '')
+    return e
+
+
+def start(args, again=True, **kw):
+    """subprocess.run for our tools. One that crashes is run once more (again=False: not, its input may be half written).
+    That hides nothing: the steps checks and verify go over every finished file."""
+    for last_try in ((False, True) if again else (True,)):
+        r = subprocess.run(args, **kw)
+        code = crash_code(r.returncode)
+        if not code: return r
+        log(f'  {tool_name(args)} crashed ({code})' + ('' if last_try else ', it is run once more'))
+        f = kw.get('stdout')
+        if hasattr(f, 'truncate'): f.seek(0); f.truncate()
+    raise crash_fail(tool_name(args), code)
+
+
+def run(args, out=None, cwd=None, ok=(0,), env=(), again=True):
     """Run a tool; its output goes to the step log file `out` (redacted). Fails on a non-zero exit."""
-    r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, encoding='utf-8', errors='replace',
-                       env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1', PYTHONIOENCODING='utf-8'))
+    r = start(args, again, cwd=cwd, capture_output=True, text=True, encoding='utf-8', errors='replace',
+              env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1', PYTHONIOENCODING='utf-8', **dict(env)))
     text = r.stdout + (('\n' + r.stderr) if r.stderr.strip() else '')
     if out:
         with open(out, 'a', encoding='utf-8', newline='\n') as f: f.write(log.redact(text))
     if r.returncode not in ok:
-        raise Fail(f'{os.path.basename(args[1] if args[0] == sys.executable else args[0])} failed ({r.returncode}): '
+        raise Fail(f'{tool_name(args)} failed ({r.returncode}): '
                    + log.redact(text.strip().splitlines()[-1] if text.strip() else ''))
     return text
 
 
-def py(tool, *args, out=None, ok=(0,)):
-    return run([sys.executable, '-I', os.path.join(TOOLS, tool)] + [str(a) for a in args], out=out, ok=ok)
+def py(tool, *args, out=None, ok=(0,), env=(), again=True):
+    return run([sys.executable, '-I', os.path.join(TOOLS, tool)] + [str(a) for a in args], out=out, ok=ok, env=env, again=again)
+
+
+def draft(tool, *args, **kw):
+    """py() for a file that only our own next tool reads: its checksum (a slow loop over every byte) is left open. The
+    last tool of each chain runs with py() and writes the real one, and step_checks works every one of them out again:
+    a finished file made with draft() by mistake fails there."""
+    return py(tool, *args, env={'WS_DRAFT': '1'}, **kw)
 
 
 def vicerpf(exe, *args, out=None):
@@ -185,7 +251,7 @@ def extract_inputs(game, wg):
         elif kind == 'cat':
             p = os.path.join(wg, name + os.path.splitext(entry)[1])
             with open(p, 'wb') as f:
-                r = subprocess.run([VICERPF, 'cat', '--exe', exe, f'{src}/{entry}'], stdout=f, stderr=subprocess.PIPE)
+                r = start([VICERPF, 'cat', '--exe', exe, f'{src}/{entry}'], stdout=f, stderr=subprocess.PIPE)
             if r.returncode or os.path.getsize(p) == 0: raise Fail(f'could not read {arch}/{entry}')
             got[name] = p
         elif kind == 'extract':
@@ -207,7 +273,7 @@ def extract_inputs(game, wg):
     def cat(name, arch_key, entry):
         p = os.path.join(wg, name)
         with open(p, 'wb') as f:
-            r = subprocess.run([VICERPF, 'cat', '--exe', exe, f'{got[arch_key]}/{entry}'], stdout=f, stderr=subprocess.PIPE)
+            r = start([VICERPF, 'cat', '--exe', exe, f'{got[arch_key]}/{entry}'], stdout=f, stderr=subprocess.PIPE)
         if r.returncode or os.path.getsize(p) == 0: raise Fail(f'could not read {entry}')
         got[name.split('.')[0]] = p
     cat('catalog_zmt.zmt', 'catalog_rpf', E_CAT)
@@ -289,7 +355,7 @@ class Ctx:
     @property
     def R4(c): return c.R('records', 'r4_records.json')          # round 4: 16,815 reviewed pieces + colour variants
     @property
-    def OUTF(c): return c.R('records', 'outfit_records.json')    # the 2,386 outfit keys (award / unlock / tile ids)
+    def OUTF(c): return c.R('records', 'outfit_records.json')    # the 2,387 outfit keys (award / unlock / tile ids)
 
 
 def step_inputs(c):
@@ -302,83 +368,87 @@ def step_inputs(c):
     json.dump(c.g, open(os.path.join(c.work, 'inputs.json'), 'w'), indent=1)
 
 
+OUR_PAGES = ('C5EC48EB', '424C6125')   # our page: Jason, Lucia
+
+
 def step_shop(c):
     B, R, L = c.B, c.R, c.L
-    py('shopwrite.py', '--wardrobe', c.g['shop_zmt'], B('shop.zmt'), *c.R3, out=L('shop'))
+    draft('shopwrite.py', '--wardrobe', c.g['shop_zmt'], B('shop.zmt'), *c.R3, out=L('shop'))
     py('sectionwrite.py', B('shop.zmt'), B('shop_sections.zmt'), B('labels_sections.json'), R('shop', 'sections_ids.tsv'), *c.R3, out=L('shop'))
-    py('tabwrite.py', B('shop_sections.zmt'), B('shop_tabs.zmt'), B('labels_tabs.json'), *c.R3, out=L('shop'))
-    py('taborder.py', B('shop_tabs.zmt'), B('shop_order.zmt'), '--rank', R('shop', 'look_rank.tsv'), out=L('shop'))
-    py('storewrite.py', B('shop_order.zmt'), B('shop_b5.zmt'), R('shop', 'b3_stock.tsv'), out=L('shop'))
+    draft('tabwrite.py', B('shop_sections.zmt'), B('shop_tabs.zmt'), B('labels_tabs.json'), *c.R3, out=L('shop'))
+    draft('taborder.py', B('shop_tabs.zmt'), B('shop_order.zmt'), '--rank', R('shop', 'look_rank.tsv'), out=L('shop'))
+    draft('storewrite.py', B('shop_order.zmt'), B('shop_b5.zmt'), R('shop', 'b3_stock.tsv'), out=L('shop'))
     # round 3 stocked the Fox Fursuit outfit in the Outfits root here; the pack files it in Outfits / Costumes /
     # Costumes (outfit stock below), so s1 = shop_b5 (storewrite with no rows gives its input unchanged)
     shutil.copyfile(B('shop_b5.zmt'), B('s1.zmt'))
-    grids =[('584369CB', '022D877B', '5F01CF25', 'DBE270F9', '--kind', 'B9FDE434'), ('584369CB', '5F01CF25', '8D11F8D3'),
+    grids =[('584369CB', '022D877B', '5F01CF25', 'DBE270F9', '--kind', 'B9FDE434'), ('584369CB', '5F01CF25', '9B5092F4'),
              ('584369CB', 'A9077E07', 'C41828DC', '879817EF'), ('584369CB', 'BCBE8C8A', '2C992193'),
              ('584369CB', '50F178C2', 'F9F8751A'), ('D1F7F979', 'F037FB2C', '21F5B9E1', 'A507D6B8')]
     for i, a in enumerate(grids):
-        py('storewrite.py', '--new-grid', B(f's{i + 1}.zmt'), B(f's{i + 2}.zmt'), *a, out=L('shop'))
-    py('storewrite.py', B('s7.zmt'), B('s8.zmt'), R('shop', 'r3_stock_sections.tsv'), out=L('shop'))
+        draft('storewrite.py', '--new-grid', B(f's{i + 1}.zmt'), B(f's{i + 2}.zmt'), *a, out=L('shop'))
+    draft('storewrite.py', B('s7.zmt'), B('s8.zmt'), R('shop', 'r3_stock_sections.tsv'), out=L('shop'))
     # round 4: new grids / lists, the pieces into their leaves, tabs for grids without tabs
-    prev, n = B('s8.zmt'), 0
-    for line in open(R('shop', 'r4_newgrids.tsv'), encoding='utf-8').read().splitlines():
-        if not line.strip() or line.startswith('#'): continue
-        n += 1; nxt = B(f'r4g_{n}.zmt')
-        py('storewrite.py', '--new-grid', prev, nxt, *line.split('\t'), out=L('shop'))
-        if prev != B('s8.zmt'): os.remove(prev)
-        prev = nxt
-    shutil.move(prev, B('r4_grids.zmt'))
-    py('storewrite.py', '--batch', B('r4_grids.zmt'), B('r4_stock.zmt'), R('shop', 'r4_stock.tsv'), out=L('shop'))
-    t = py('tabwrite.py', B('r4_stock.zmt'), B('r4_tabs.zmt'), B('labels_tabs_r4.json'), R('shop', 'r4_tabify.json'), out=L('shop'))
+    draft('storewrite.py', '--new-grids', B('s8.zmt'), B('r4_grids.zmt'), R('shop', 'r4_newgrids.tsv'), out=L('shop'))
+    draft('storewrite.py', '--batch', B('r4_grids.zmt'), B('r4_stock.zmt'), R('shop', 'r4_stock.tsv'), out=L('shop'))
+    t = draft('tabwrite.py', B('r4_stock.zmt'), B('r4_tabs.zmt'), B('labels_tabs_r4.json'), R('shop', 'r4_tabify.json'), out=L('shop'))
     if 'LEFT ALONE' in t: raise Fail('tabwrite left a grid alone (round 4 tabs)')
     # round 8: older pieces into their reviewed sections, three hoodies out of the menu, seven pieces out of Jason's tree
-    py('relocate.py', B('r4_tabs.zmt'), B('r8_tabs.zmt'), R('shop', 'r8_moves.tsv'), out=L('shop'))
+    draft('relocate.py', B('r4_tabs.zmt'), B('r8_tabs.zmt'), R('shop', 'r8_moves.tsv'), out=L('shop'))
     # outfits: section nodes per character under the game's Outfits category, every outfit (+ the Fox Fursuit)
     # into its grid, then our two pages (C5EC48EB / 424C6125: every piece and outfit, tabs flattened)
-    py('outfitnodes.py', B('r8_tabs.zmt'), B('o_nodes.zmt'), R('shop', 'outfit_nodes.tsv'), out=L('shop'))
-    py('storewrite.py', '--batch', B('o_nodes.zmt'), B('o_stock.zmt'), R('shop', 'outfit_stock.tsv'), out=L('shop'))
-    py('storewrite.py', '--new-type', B('o_stock.zmt'), B('o_m.zmt'), 'st_wardrobe_studio', '584369CB', R('shop', 'items_m.txt'), '--flatten-tabs', out=L('shop'))
-    py('storewrite.py', '--new-type', B('o_m.zmt'), B('shop_final.zmt'), 'st_wardrobe_studio_female', 'D1F7F979', R('shop', 'items_f.txt'), '--flatten-tabs', out=L('shop'))
+    draft('outfitnodes.py', B('r8_tabs.zmt'), B('o_nodes.zmt'), R('shop', 'outfit_nodes.tsv'), out=L('shop'))
+    draft('storewrite.py', '--batch', B('o_nodes.zmt'), B('o_stock.zmt'), R('shop', 'outfit_stock.tsv'), out=L('shop'))
+    draft('storewrite.py', '--new-type', B('o_stock.zmt'), B('o_m.zmt'), 'st_wardrobe_studio', '584369CB', R('shop', 'items_m.txt'), '--flatten-tabs', out=L('shop'))
+    draft('storewrite.py', '--new-type', B('o_m.zmt'), B('o_f.zmt'), 'st_wardrobe_studio_female', 'D1F7F979', R('shop', 'items_f.txt'), '--flatten-tabs', out=L('shop'))
+    # round 10: the game's own pieces stand last in each grid, so the tile numbers of ours stay
+    draft('pageorder.py', B('o_f.zmt'), B('o_order.zmt'), R('shop', 'game_tiles.txt'), *OUR_PAGES, out=L('shop'))
+    # round 11: the lists over 200 pieces of our own page (the pause menu's Wardrobe) become smaller lists
+    log('  lists: ' + last(py('splitwrite.py', B('o_order.zmt'), B('shop_final.zmt'), B('labels_split.json'), out=L('shop'))).split('; wrote')[0])
 
 
 def step_catalog(c):
     B, R, L, g = c.B, c.R, c.L, c.g
-    py('catwrite_v2.py', g['catalog_zmt'], B('catalog_raw.zmt'), *c.R3, out=L('catalog'))
+    draft('catwrite_v2.py', g['catalog_zmt'], B('catalog_raw.zmt'), *c.R3, out=L('catalog'))
     xd = os.path.join(c.wb, 'shop_sections_xml'); shutil.rmtree(xd, ignore_errors=True)
     if os.path.exists(B('shop_sections_only.rpf')): os.remove(B('shop_sections_only.rpf'))
     vicerpf(g['exe'], 'replace', '--out', B('shop_sections_only.rpf'), f'{g["shop_rpf"]}/{E_SHOP}', B('shop_sections.zmt'), out=L('catalog'))
     vicerpf(g['exe'], 'convert', '-o', xd, f'{B("shop_sections_only.rpf")}/{E_SHOP}', out=L('catalog'))
     shutil.copy(R('text', 'names.tsv'), B('names.tsv'))   # names.py rewrites the table it is given
     py('names.py', f'--menu-labels={B("labels_sections.json")}', find_one(xd, '.xml'), B('names.tsv'), B('labels_items.json'),
-       B('text_items.json'), *c.R3, out=L('catalog'))
-    py('labelset.py', '--skip-missing', B('catalog_raw.zmt'), B('catalog_named.zmt'), B('labels_items.json'), out=L('catalog'))
-    py('catwrite_v2.py', B('catalog_named.zmt'), B('catalog_fox_raw.zmt'), c.FOX, out=L('catalog'))
-    py('labelset.py', B('catalog_fox_raw.zmt'), B('catalog_fox.zmt'), R('catalog', 'fox_labels.json'), out=L('catalog'))
-    py('catwrite_v2.py', B('catalog_fox.zmt'), B('catalog_r3_raw.zmt'), c.ROBES, out=L('catalog'))
-    py('labelset.py', B('catalog_r3_raw.zmt'), B('catalog_r3.zmt'), R('catalog', 'robes_labels.json'), out=L('catalog'))
-    # round 4 pieces (+ round 5: 413 camera tags; catwrite_v3 without --tags = catwrite_v2 byte for byte)
-    t = py('catwrite_v3.py', '--tags', R('catalog', 'camera_tags.tsv'), B('catalog_r3.zmt'), B('catalog_r4_raw.zmt'), c.R4, out=L('catalog'))
+       B('text_items.json'), *c.R3, out=L('catalog'), again=False)
+    draft('labelset.py', '--skip-missing', B('catalog_raw.zmt'), B('catalog_named.zmt'), B('labels_items.json'), out=L('catalog'))
+    draft('catwrite_v2.py', B('catalog_named.zmt'), B('catalog_fox_raw.zmt'), c.FOX, out=L('catalog'))
+    draft('labelset.py', B('catalog_fox_raw.zmt'), B('catalog_fox.zmt'), R('catalog', 'fox_labels.json'), out=L('catalog'))
+    draft('catwrite_v2.py', B('catalog_fox.zmt'), B('catalog_r3_raw.zmt'), c.ROBES, out=L('catalog'))
+    draft('labelset.py', B('catalog_r3_raw.zmt'), B('catalog_r3.zmt'), R('catalog', 'robes_labels.json'), out=L('catalog'))
+    # round 4 pieces (+ round 5: 424 camera tags; catwrite_v3 without --tags = catwrite_v2 byte for byte)
+    t = draft('catwrite_v3.py', '--tags', R('catalog', 'camera_tags.tsv'), B('catalog_r3.zmt'), B('catalog_r4_raw.zmt'), c.R4, out=L('catalog'))
     want = sum(1 for l in open(R('catalog', 'camera_tags.tsv'), encoding='utf-8') if l.strip() and not l.startswith('#'))
     got = sum(1 for l in t.splitlines() if re.match(r'[0-9A-F]{8}: tags .* -> ', l))
     log(f'  camera tags: {got} of {want} set')
     if got != want or 'tags NOT set' in t: raise Fail(f'camera tags: {got} of {want} set')
-    py('labelset.py', B('catalog_r4_raw.zmt'), B('catalog_r4.zmt'), R('catalog', 'r4_labels.json'), out=L('catalog'))
+    draft('labelset.py', B('catalog_r4_raw.zmt'), B('catalog_r4.zmt'), R('catalog', 'r4_labels.json'), out=L('catalog'))
     # round 8: seven women's pieces carried Jason's character tag; they get Lucia's
-    py('retagchar.py', B('catalog_r4.zmt'), B('catalog_final.zmt'), R('catalog', 'r8_chartag.tsv'), out=L('catalog'))
+    draft('retagchar.py', B('catalog_r4.zmt'), B('catalog_r8.zmt'), R('catalog', 'r8_chartag.tsv'), out=L('catalog'))
+    # round 10: names for five game pieces that have none (or a wrong one) and now have a tile
+    draft('itemprops.py', B('catalog_r8.zmt'), B('catalog_r10.zmt'), R('catalog', 'game_labels.json'), out=L('catalog'))
+    py('labelset.py', B('catalog_r10.zmt'), B('catalog_final.zmt'), R('catalog', 'game_labels.json'), out=L('catalog'))
 
 
 def step_awards(c):
     B, L, g = c.B, c.L, c.g
     # only our own records: the game's story and reward clothes keep the game's own unlock rules
     py('awardwrite.py', g['awards_zmt'], B('awards_final.zmt'), *c.R3, c.FOXAW, c.ROBES, c.R4, c.OUTF, out=L('awards'))
-    py('unlockwrite.py', g['unlocks_zmt'], B('unlocks_b5.zmt'), *c.R3, out=L('unlocks'))
-    py('unlockwrite.py', B('unlocks_b5.zmt'), B('unlocks_fox.zmt'), c.FOXAW, out=L('unlocks'))
-    py('unlockwrite.py', B('unlocks_fox.zmt'), B('unlocks_r3.zmt'), c.ROBES, out=L('unlocks'))
-    py('unlockwrite.py', B('unlocks_r3.zmt'), B('unlocks_r4.zmt'), c.R4, out=L('unlocks'))
+    draft('unlockwrite.py', g['unlocks_zmt'], B('unlocks_b5.zmt'), *c.R3, out=L('unlocks'))
+    draft('unlockwrite.py', B('unlocks_b5.zmt'), B('unlocks_fox.zmt'), c.FOXAW, out=L('unlocks'))
+    draft('unlockwrite.py', B('unlocks_fox.zmt'), B('unlocks_r3.zmt'), c.ROBES, out=L('unlocks'))
+    draft('unlockwrite.py', B('unlocks_r3.zmt'), B('unlocks_r4.zmt'), c.R4, out=L('unlocks'))
     py('unlockwrite.py', B('unlocks_r4.zmt'), B('unlocks_final.zmt'), c.OUTF, out=L('unlocks'))
     # tiles: every added piece and outfit gets the "WS" swatch (same order of calls as the installed pack's builds)
-    py('swatchwrite.py', '--texture', WS_TEXTURE, g['swatches_zmt'], B('swatches_r3.zmt'), *c.R3, c.FOX, c.ROBES, out=L('tiles'))
-    py('swatchwrite.py', '--texture', WS_TEXTURE, B('swatches_r3.zmt'), B('swatches_r4.zmt'), c.R4, out=L('tiles'))
-    py('swatchwrite.py', '--texture', WS_TEXTURE, B('swatches_r4.zmt'), B('swatches_final.zmt'), c.OUTF, out=L('tiles'))
+    draft('swatchwrite.py', '--texture', WS_TEXTURE, g['swatches_zmt'], B('swatches_r3.zmt'), *c.R3, c.FOX, c.ROBES, out=L('tiles'))
+    draft('swatchwrite.py', '--texture', WS_TEXTURE, B('swatches_r3.zmt'), B('swatches_r4.zmt'), c.R4, out=L('tiles'))
+    draft('swatchwrite.py', '--texture', WS_TEXTURE, B('swatches_r4.zmt'), B('swatches_o.zmt'), c.OUTF, out=L('tiles'))
+    py('swatchwrite.py', '--texture', WS_TEXTURE, B('swatches_o.zmt'), B('swatches_final.zmt'), c.R('records', 'game_tiles.json'), out=L('tiles'))   # round 10: four game pieces without a picture
 
 
 def step_prices(c):
@@ -386,15 +456,16 @@ def step_prices(c):
     prev = c.g['price_zmt']
     for i, t in enumerate(['test6_prices', 'b3_prices', 'ownshop2_free_prices']):
         nxt = B(f'price_{i + 1}_{t}.zmt')
-        py('pricewrite.py', prev, nxt, R('price', t + '.tsv'), out=L('price'))
+        draft('pricewrite.py', prev, nxt, R('price', t + '.tsv'), out=L('price'))
         prev = nxt
-    py('outfitwrite.py', prev, B('price_outfit.zmt'), R('price', 'fox_outfit.tsv'), out=L('price'))
-    py('pricewrite.py', B('price_outfit.zmt'), B('price_fox.zmt'), R('price', 'fox_price.tsv'), out=L('price'))
-    py('pricewrite.py', B('price_fox.zmt'), B('price_fox2.zmt'), R('price', 'fox_piece_prices.tsv'), out=L('price'))
-    py('pricewrite.py', B('price_fox2.zmt'), B('price_r3.zmt'), R('price', 'robes_prices.tsv'), out=L('price'))
-    py('pricewrite.py', B('price_r3.zmt'), B('price_r4.zmt'), R('price', 'r4_prices.tsv'), out=L('price'))      # round 4: every piece free
-    py('outfitwrite_batch.py', B('price_r4.zmt'), B('price_outfits.zmt'), R('price', 'outfits.tsv'), out=L('price'))  # 2,386 outfit bundles
-    py('pricewrite.py', B('price_outfits.zmt'), B('price_final.zmt'), R('price', 'outfit_prices.tsv'), out=L('price'))  # every outfit free
+    draft('outfitwrite.py', prev, B('price_outfit.zmt'), R('price', 'fox_outfit.tsv'), out=L('price'))
+    draft('pricewrite.py', B('price_outfit.zmt'), B('price_fox.zmt'), R('price', 'fox_price.tsv'), out=L('price'))
+    draft('pricewrite.py', B('price_fox.zmt'), B('price_fox2.zmt'), R('price', 'fox_piece_prices.tsv'), out=L('price'))
+    draft('pricewrite.py', B('price_fox2.zmt'), B('price_r3.zmt'), R('price', 'robes_prices.tsv'), out=L('price'))
+    draft('pricewrite.py', B('price_r3.zmt'), B('price_r4.zmt'), R('price', 'r4_prices.tsv'), out=L('price'))      # round 4: every piece free
+    draft('outfitwrite_batch.py', B('price_r4.zmt'), B('price_outfits.zmt'), R('price', 'outfits.tsv'), out=L('price'))  # 2,387 outfit bundles
+    draft('pricewrite.py', B('price_outfits.zmt'), B('price_o1.zmt'), R('price', 'outfit_prices.tsv'), out=L('price'))  # every outfit free
+    py('pricewrite.py', B('price_o1.zmt'), B('price_final.zmt'), R('price', 'g11_prices.tsv'), out=L('price'))   # round 11: 30 game pieces without a price
 
 
 def step_text(c):
@@ -415,18 +486,17 @@ def step_text(c):
     m4 = json.load(open(B('r4_menu_text.json'), encoding='utf-8')); m4.update(json.load(open(B('labels_tabs_r4.json'), encoding='utf-8')))
     json.dump(m4, open(B('r4_menu_all.json'), 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
     py('textwrite.py', 'add', B('menu_r3.zldbmt'), B('menu_r4.zldbmt'), B('r4_menu_all.json'), out=L('text'))
-    py('textwrite.py', 'add', B('menu_r4.zldbmt'), B('menu_final.zldbmt'), R('text', 'outfit_menu.json'), out=L('text'))
+    py('textwrite.py', 'add', B('menu_r4.zldbmt'), B('menu_final.zldbmt'), R('text', 'outfit_menu.json'), B('labels_split.json'), out=L('text'))
     py('langlist.py', g['minigame_list'], B('list_final.zmt'), 'idb_clothing=idb_clothing_wardrobe000', 'idb_shop_menu=idb_shop_menu_wardrobe000', out=L('text'))
 
 
 def step_kits(c):
     B, R, L, g = c.B, c.R, c.L, c.g
-    py('kitwrite.py', g['kits_zmt'], B('kits_review.zmt'), g['zkits_dir'], f'--ids={R("kits", "kit_ids_review.txt")}', out=L('kits'))
-    py('kitbundlewrite.py', B('kits_review.zmt'), g['kits_zmt'], B('kits_fox.zmt'), R('kits', 'fox_kitbundle.tsv'), out=L('kits'))
-    py('kitretag.py', B('kits_fox.zmt'), g['kits_zmt'], B('kits_retag1.zmt'), '8B39C3FD=gorehead', out=L('kits'))
-    py('kitretag.py', B('kits_retag1.zmt'), g['kits_zmt'], B('kits_r3.zmt'), '21E21155=bras', out=L('kits'))
-    py('kitretag.py', B('kits_r3.zmt'), g['kits_zmt'], B('kits_r4.zmt'), *r4_retags(c), out=L('kits'))   # mannequin parts
-    py('kitstate.py', B('kits_r4.zmt'), g['kits_zmt'], B('kits_r9.zmt'), R('kits', 'r9_kitstate.tsv'), out=L('kits'))   # round 9: wear states, body masks
+    draft('kitwrite.py', g['kits_zmt'], B('kits_review.zmt'), g['zkits_dir'], f'--ids={R("kits", "kit_ids_review.txt")}', out=L('kits'))
+    draft('kitbundlewrite.py', B('kits_review.zmt'), g['kits_zmt'], B('kits_fox.zmt'), R('kits', 'fox_kitbundle.tsv'), out=L('kits'))
+    draft('kitretag.py', B('kits_fox.zmt'), g['kits_zmt'], B('kits_r3.zmt'), '21E21155=bras', out=L('kits'))
+    draft('kitretag.py', B('kits_r3.zmt'), g['kits_zmt'], B('kits_r4.zmt'), *r4_retags(c), out=L('kits'))   # mannequin heads: copies under ids of our own
+    draft('kitstate.py', B('kits_r4.zmt'), g['kits_zmt'], B('kits_r9.zmt'), R('kits', 'r9_kitstate.tsv'), out=L('kits'))   # round 9: wear states
     py('kitbundle_append.py', B('kits_r9.zmt'), g['kits_zmt'], B('kits_final.zmt'), R('kits', 'outfit_twins.tsv'), out=L('kits'))  # outfit kit twins
 
 
@@ -450,7 +520,7 @@ def pause_rows_for(c):
 
 
 def layer_row_for(c):
-    """LarpCity's "LARP settings" row: decided by FEATURE, not by version number (pause-rows-all.md §4): the layer's
+    """LarpCity's "LARP settings" row: decided by FEATURE, not by version number: the layer's
     larp.exe (<mods>\\..\\bin\\larp.exe) holds both its row key and its pause patch. Off for VODKA / older LarpCity,
     where the row would have nothing behind it."""
     if c.layer_row_arg in ('on', 'off'): return c.layer_row_arg == 'on', f'--layer-row {c.layer_row_arg}'
@@ -511,6 +581,9 @@ def step_pause(c):
     log(f'  Wardrobe row: {"from VISE" if by_vise else "in the layout file"} ({why_v})')
     if hs: log(f'  Homestead found: {hs}')
     if by_vise:      # the game's layout stays as it is; step_pack puts ROW_PLUGIN in instead
+        if vise_note(c.mods):
+            pause_notes.append(vise_note(c.mods))
+            log('  ' + pause_notes[-1])
         json.dump(rows, open(c.B('pause_rows.json'), 'w'))
         json.dump({'rows': [], 'larp_row': False, 'vise': True, 'homestead': bool(hs)}, open(c.B('pause_layout.json'), 'w'))
         return
@@ -532,7 +605,7 @@ def step_pause(c):
 
 def step_pool(c):
     """CClothingItem pool 0x4FB9004E (every inventory's pieces) and the UNLOCK FLAG pool 0xF83AF4A4 (one entry per
-    unlock-index id: pieces AND outfits; past it the store hides the tile, missing-tiles.md)."""
+    unlock-index id: pieces AND outfits; past it the store hides the tile)."""
     sets = [l.strip() for l in open(c.R('pool', 'pools.txt'), encoding='utf-8') if l.strip() and not l.startswith('#')]
     py('poolwrite.py', c.g['gameconfig_zmt'], c.B('gameconfig_final.zmt'), *[a for s in sets for a in ('--set', s)], out=c.L('datarpf'))
 
@@ -592,17 +665,23 @@ def step_pack(c):
 
 
 def make_addlist(c):
-    """mods\\WardrobeStudio_added.txt ("<id> <template> <j|l>" per line): the pieces the plugin can give. Round 3's
+    """mods\\WardrobeStudio_added.txt ("<id> <template> <j|l>" per line; a game piece has a tab and "g"
+    behind it: shown, never given): the pieces the plugin can give. Round 3's
     pieces, the 4 robes, round 4's pieces, then the game pieces that are
     outfit members (so an outfit is complete once the list is given)."""
     B, R, L = c.B, c.R, c.L
     who = f"--who={R('records', 'who.tsv')}"
     py('addlist.py', B('added_all.txt'), who, *c.R3, out=L('pack'))
     py('addlist.py', B('added_r4.txt'), who, c.ROBES, c.R4, out=L('pack'))
+    game = {l.strip() for l in open(R('records', 'game_items.txt'), encoding='utf-8') if l.strip() and not l.startswith('#')}
+    n = 0
     with open(B('added_final.txt'), 'w', encoding='utf-8', newline='') as f:
-        f.write(open(B('added_all.txt'), encoding='utf-8', newline='').read())
-        f.write(open(B('added_r4.txt'), encoding='utf-8', newline='').read())
-        f.write(open(R('records', 'added_extra.txt'), encoding='utf-8', newline='').read())
+        for p in (B('added_all.txt'), B('added_r4.txt'), R('records', 'added_extra.txt')):
+            for l in open(p, encoding='utf-8', newline='').read().splitlines(True):
+                if l.split() and l.split()[0] in game: l = l.rstrip('\r\n') + '\tg' + l[len(l.rstrip('\r\n')):]; n += 1
+                f.write(l)
+    log(f'  add list: {n} of {len(game)} game pieces marked g')
+    if n != len(game): raise Fail('add list: game pieces missing')
 
 
 def step_verify(c):
@@ -653,12 +732,12 @@ def run_further(c, d):
 # name, title, function, files it leaves in <work>/build (checked when the step is skipped)
 STEPS = [
     ('inputs',  'read the game files',                                step_inputs,  None),
-    ('shop',    'wardrobe menus (catalog_shop_sp)',                   step_shop,    ['shop_final.zmt', 'labels_sections.json', 'labels_tabs.json', 'labels_tabs_r4.json', 'shop_sections.zmt']),
+    ('shop',    'wardrobe menus (catalog_shop_sp)',                   step_shop,    ['shop_final.zmt', 'o_order.zmt', 'labels_split.json', 'labels_sections.json', 'labels_tabs.json', 'labels_tabs_r4.json', 'shop_sections.zmt']),
     ('catalog', 'items (catalog_sp), names, camera tags',             step_catalog, ['catalog_final.zmt', 'text_items.json']),
     ('awards',  'awards, unlocks, tiles',                             step_awards,  ['awards_final.zmt', 'unlocks_final.zmt', 'swatches_final.zmt']),
     ('prices',  'prices and outfit bundles (catalog_price_sp)',       step_prices,  ['price_final.zmt']),
     ('text',    'text tables (our names and menu labels)',            step_text,    ['names_final.zldbmt', 'menu_final.zldbmt', 'list_final.zmt']),
-    ('kits',    'kits (character_kits_wardrobe000), outfit twins',    step_kits,    ['kits_final.zmt', 'kits_fox.zmt', 'kits_retag1.zmt', 'kits_r3.zmt', 'kits_r4.zmt', 'kits_r9.zmt']),
+    ('kits',    'kits (character_kits_wardrobe000), outfit twins',    step_kits,    ['kits_final.zmt', 'kits_fox.zmt', 'kits_r3.zmt', 'kits_r4.zmt', 'kits_r9.zmt']),
     ('pause',   'pause-menu rows (one per installed mod)',            step_pause,   ['pause_layout.json']),
     ('pool',    'pool sizes (clothing items, unlock flags)',          step_pool,    ['gameconfig_final.zmt']),
     ('checks',  'checks (each written file, limits, runtime pools)',  step_checks,  []),
@@ -719,7 +798,7 @@ def verify_built(wb, g, c):
     rk = last(r, 3)
     log(f'  kits_final: {rk.strip()} (the game kit file\'s own known 2) / {x.strip()}')
     if 'inline_array: 2' not in rk or not x.strip().endswith(': 0'): bad.append('kits_final')
-    for a, b, what in (('kits_fox.zmt', 'kits_retag1.zmt', ['8B39C3FD=gorehead']), ('kits_retag1.zmt', 'kits_r3.zmt', ['21E21155=bras']),
+    for a, b, what in (('kits_fox.zmt', 'kits_r3.zmt', ['21E21155=bras']),
                        ('kits_r3.zmt', 'kits_r4.zmt', r4_retags(c))):
         t = last(py('kitretag.py', '--check', B(a), B(b), g['kits_zmt'], *what, out=L, ok=(0, 1)))
         log(f'  kitretag {what[0]}{" + %d more" % (len(what) - 1) if len(what) > 1 else ""}: {t}'); bad += [] if t.strip() == 'CHECK OK' else ['kit retag']
@@ -729,6 +808,13 @@ def verify_built(wb, g, c):
     log('  outfit twins (kitbundlewrite --same): ' + ' / '.join(t.strip().splitlines()[-2:])); bad += [] if last(t).strip() == 'LSCH identical' else ['kit twins']
     t = py('buycheck.py', B('awards_final.zmt'), B('added_final.txt'), '--locked=' + c.R('records', 'game_locked.txt'), *c.R3, c.ROBES, c.R4, c.OUTF, out=L, ok=(0, 1))
     log('  can be bought: ' + ' / '.join(t.strip().splitlines()[-2:])); bad += [] if last(t).strip() == 'BUY OK' else ['items that cannot be bought']
+    # round 10: every piece an outfit wears has a tile on our page (or stands on the list of exceptions with its reason)
+    t = last(py('tilecheck.py', B('shop_final.zmt'), B('price_final.zmt'), c.R('shop', 'no_tile_ok.tsv'), *OUR_PAGES, out=L, ok=(0, 1)))
+    log(f'  outfit pieces: {t}'); bad += [] if t.startswith('TILES OK') else ['outfit pieces without a tile']
+    t = last(py('pageorder.py', '--check', B('o_f.zmt'), B('o_order.zmt'), c.R('shop', 'game_tiles.txt'), *OUR_PAGES, out=L, ok=(0, 1)))
+    log(f'  page order: {t}'); bad += [] if 'OK' in t else ['page order']
+    t = last(py('splitwrite.py', '--check', B('o_order.zmt'), B('shop_final.zmt'), B('labels_split.json'), out=L, ok=(0, 1)))
+    log(f'  lists: {t}'); bad += [] if t.endswith('CHECK OK') else ['split lists']
     for tool, f in (('storewrite.py', 'shop_final'), ('pricewrite.py', 'price_final')):
         t = last(py(tool, '--roundtrip', B(f + '.zmt'), out=L, ok=(0, 1)))
         log(f'  {f} {t}'); bad += [] if t.endswith('True') else [f + ' round trip']
@@ -769,27 +855,27 @@ def verify_packed(out, wb, g):
              (f'{M}/rpf/data.rpf/6ab81b1b19b674e2.zmt', 'swatches_final.zmt'), (f'{M}/rpf/data.rpf/2a226ee66a346dc0.zmt', 'gameconfig_final.zmt')]
     bad = []
     for entry, built in pairs:
-        r = subprocess.run([VICERPF, 'cat', '--exe', exe, entry], capture_output=True)
+        r = start([VICERPF, 'cat', '--exe', exe, entry], capture_output=True)
         same = r.returncode == 0 and r.stdout == open(B(built), 'rb').read()
         log(f'  read back {built}: {"= built" if same else "DIFFERENT"}'); bad += [] if same else [built]
     for a in [f'{I}/catalog_shop_sp.rpf', f'{I}/catalog_price_sp.rpf', f'{I}/catalog_sp.rpf', f'{I}/catalog_awards_sp.rpf', lang,
               f'{M}/rpf/data.rpf', f'{M}/rpf/common.rpf']:
-        r = subprocess.run([VICERPF, 'verify', '--exe', exe, '--data', '--deep', a], capture_output=True, text=True)
+        r = start([VICERPF, 'verify', '--exe', exe, '--data', '--deep', a], capture_output=True, text=True)
         t = last(r.stdout)
         log(f'  verify {os.path.basename(a)}: {t}'); bad += [] if r.returncode == 0 and ' 0 problems' in t else [os.path.basename(a)]
     # every archive we rebuilt differs from the game's only in the entries we meant
     by_vise = os.path.isfile(f'{M}/{ROW_PLUGIN}')      # then the pause menu is the game's own
     for game_rel, ours, want in (('data.rpf', f'{M}/rpf/data.rpf', 2 if by_vise else 3), ('common.rpf', f'{M}/rpf/common.rpf', 1)):
-        r = subprocess.run([VICERPF, 'diff', '--exe', exe, os.path.join(os.path.dirname(exe), game_rel), ours], capture_output=True, text=True)
+        r = start([VICERPF, 'diff', '--exe', exe, os.path.join(os.path.dirname(exe), game_rel), ours], capture_output=True, text=True)
         t = [l for l in r.stdout.splitlines() if l.strip()]
         n = sum(1 for l in t if l[:1] in '~+-' and '.rpf (' not in l)
         log(f'  {game_rel} vs game: ' + '; '.join(t[-1:]) + f' ({n} entries of ours)')
         bad += [] if n == want else [game_rel + ' diff']
     # pause menu: the packed pause_menu_main.zmt must differ from the game's in its first 4096 bytes (LarpCity v1.4
-    # takes a file whose first 4 KiB equal the game's for its own and crashes at the first Esc; pause-rows-all.md §4)
+    # takes a file whose first 4 KiB equal the game's for its own and crashes at the first Esc)
     ent = 'data.rpf/7586dd004de05e68.rpf/5e9d2ab23d800c3a.zmt'
-    a = subprocess.run([VICERPF, 'cat', '--exe', exe, os.path.join(os.path.dirname(exe), ent)], capture_output=True).stdout
-    b = subprocess.run([VICERPF, 'cat', '--exe', exe, f'{M}/rpf/{ent}'], capture_output=True).stdout
+    a = start([VICERPF, 'cat', '--exe', exe, os.path.join(os.path.dirname(exe), ent)], capture_output=True).stdout
+    b = start([VICERPF, 'cat', '--exe', exe, f'{M}/rpf/{ent}'], capture_output=True).stdout
     if by_vise:
         ok4 = len(a) > 4096 and a == b
         log(f'  pause menu is the game\'s own (VISE adds the row): {"yes" if ok4 else "NO"}')
@@ -835,7 +921,7 @@ def game_running():
 
 
 # ------------------------------------------------------------------------------------- find the mods and game folders
-# Order from handoff research `layers-larpcity-vodka.md` §5. Never assumes where a layer sits on this PC.
+# Never assumes where a layer sits on this PC.
 def running_paths(names):
     """Full paths of running processes with these exe names (PowerShell Get-Process; empty if not available)."""
     stems = ','.join(os.path.splitext(n)[0] for n in names)
@@ -848,17 +934,24 @@ def running_paths(names):
         return []
 
 
-def vodka_config():
-    """VODKA launcher-config.json (location unconfirmed: %APPDATA%\\app.skuza.vodka, or beside the launcher)."""
+def vodka_config(part='paths'):
+    """One part of VODKA's launcher-config.json (%APPDATA%\\app.skuza.vodka, or beside the launcher)."""
     places = []
     if os.environ.get('APPDATA'): places.append(os.path.join(os.environ['APPDATA'], 'app.skuza.vodka', 'launcher-config.json'))
     for d in vodka_dirs(): places.append(os.path.join(d, 'launcher-config.json'))
     for p in places:
         try:
-            return json.load(open(p, encoding='utf-8')).get('paths', {})
+            with open(p, encoding='utf-8-sig') as f: d = json.load(f).get(part, {})
+            return d if isinstance(d, dict) else {}
         except (OSError, ValueError, AttributeError):
             continue
     return {}
+
+
+def native_mods_off(mods):
+    """True when VODKA's launcher has Native mods switched off: VODKA then loads nothing from the mods folder, VISE still
+    starts our plugin, and the wardrobe page stays empty."""
+    return (layer_of(mods) or '').startswith('VODKA') and vodka_config('launch').get('disableNativeMods') is True
 
 
 def vodka_dirs():
@@ -944,18 +1037,41 @@ def has_exe(d):
 
 VISE_MIN = '0.6.2'        # as the mod loader: 0.6.0 does not always draw menus
 VISE_ROWS_MIN = '0.6.0'   # for our pause-menu row only, also when ViceHook is the loader
+VISE_BEST = '0.9.1'       # the one to use, and the newest one tested. 0.8.0 works as well
+VISE_BAD = ('0.9.0',)     # with these a click on our row may do nothing
+VISE_PAGE = 'github.com/letilav0/VISE/releases/tag/v' + VISE_BEST
 
 
-def vise_old(mods, least=None):
-    """The version text of this layer's VISE when it is older than least (VISE_MIN if not given), else None. Also None when there is no VISE, or its
-    vise-bundle.json is missing or names no version: an install without that file is not held back."""
+def vise_version(mods):
+    """(version text, its three numbers) of this layer's VISE. None when there is no VISE, or its vise-bundle.json is missing or
+    names no version."""
     d = vise_dir(mods)
     try:
         with open(os.path.join(d or '', 'vise-bundle.json'), encoding='utf-8-sig') as f: v = json.load(f)['version']
         n = re.match(r'v?(\d+)\.(\d+)(?:\.(\d+))?', v)
-        return v if d and n and [int(x or 0) for x in n.groups()] < [int(x) for x in (least or VISE_MIN).split('.')] else None
+        return (v, [int(x or 0) for x in n.groups()]) if d and n else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def vise_old(mods, least=None):
+    """The version text of this layer's VISE when it is older than least (VISE_MIN if not given), else None. Also None when the version is
+    not known: an install without its vise-bundle.json is not held back."""
+    v = vise_version(mods)
+    return v[0] if v and v[1] < [int(x) for x in (least or VISE_MIN).split('.')] else None
+
+
+def vise_note(mods):
+    """What to tell the player about this layer's VISE: one of VISE_BAD, or newer than VISE_BEST. None when there is nothing to say."""
+    v = vise_version(mods)
+    num = lambda t: [int(x) for x in t.split('.')]
+    if v and v[1] in [num(b) for b in VISE_BAD]:
+        return (f'Your VISE is version {v[0]}. Please update it to VISE {VISE_BEST}: with yours, a click on the Wardrobe row in the pause menu '
+                f'may do nothing. Get it at {VISE_PAGE}')
+    if v and v[1] > num(VISE_BEST):
+        return (f'Your VISE is version {v[0]}. Wardrobe Studio is tested up to VISE {VISE_BEST}. If a click on the Wardrobe row in the pause menu '
+                f'does nothing, use VISE {VISE_BEST}. Get it at {VISE_PAGE}')
+    return None
 
 
 def plugin_dir(mods):
@@ -978,8 +1094,8 @@ def vise_rows_dir(mods):
     plugin; else None. A real ViceHook.dll in mods beside it changes nothing: whichever of the two loads our plugin, the row's
     file signals it through a named event, and a row in the layout file would push out the rows of other VISE mods.
     Decided by the version in vise-bundle.json (VISE_ROWS_MIN or newer, any later version too); only without that file by the
-    message of plugin hooks in its vise_core.dll, which came after the start crash of plugin rows was mended. Never by the row's
-    own log message: VISE 0.7.1 dropped it, the rows stayed."""
+    message of plugin hooks in its vise_core.dll, which came after the start crash of plugin rows was mended. Never by the
+    row's own log message: VISE 0.7.1 dropped it, the rows stayed."""
     v = vise_dir(mods)
     if not v or vise_old(mods, VISE_ROWS_MIN): return None
     # A fresh VISE folder (vise beside the exe, started by mods\vise_loader.dll) has no plugins folder until our files
@@ -992,7 +1108,7 @@ def vise_rows_dir(mods):
             with open(os.path.join(v, 'vise-bundle.json'), encoding='utf-8-sig') as f: known = bool(json.load(f).get('version'))
         except (OSError, ValueError, AttributeError):
             known = False
-        if not known:       # no version to go by: the message of plugin hooks (in VISE 0.6.0 up to 0.8.0 at least)
+        if not known:       # no version to go by: the message of plugin hooks (in VISE 0.6.0 up to 0.9.0)
             with open(os.path.join(v, 'vise_core.dll'), 'rb') as f: d = f.read()
             if b'hook at image+0x%llx' not in d: return None
         return os.path.relpath(os.path.join(v, 'plugins'), os.path.abspath(mods)).replace('\\', '/')

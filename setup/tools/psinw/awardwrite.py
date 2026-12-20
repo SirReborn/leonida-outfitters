@@ -4,7 +4,7 @@ reward item without purchasable, and the store then says "Currently sold out".)
 
     python -I awardwrite.py <game catalog_awards_sp.zmt> <out.zmt> <records.json>...
 
-Why (handoff/review-2026-12-11/B-unlock-visible-and-save.md): no native sets "unlocked"/"visible". On every save load
+Why: no native sets "unlocked"/"visible". On every save load
 the game clears the unlock flag table and re-applies the awards of each rank reached; rank 1 gives award 0xE3A29974,
 whose unlock list sets uf_visible + uf_unlocked + uf_purchasable on 25,015 items (the 0x8E the wardrobe needs).
 catalog_unlocks_sp is only the index of ids (unlockwrite.py); this file sets the bits.
@@ -72,8 +72,10 @@ def main():
     stdf = bytes(p.bdata[sbi][soff:soff + len(STD) * FLAG_SZ])
     buyf = next(stdf[i:i + FLAG_SZ] for i in range(0, len(stdf), FLAG_SZ) if u32(stdf, i) == BUY)
     added, given = [], set()
-    work = [(src, rec, json.load(open(path, encoding='utf-8')).get('flags')) for path in sys.argv[3:]
-            for src, rec in load_records([path])]
+    work = []
+    for path in sys.argv[3:]:   # the file's "flags" is read once per file, not once per record (57 s of the awards step)
+        only = json.load(open(path, encoding='utf-8')).get('flags')
+        work += [(src, rec, only) for src, rec in load_records([path])]
     for src, rec, only in work:
         new_id, like = rec['id'], rec['like']
         assert only in (None, 'purchasable'), f'{src}: unknown flags {only}'

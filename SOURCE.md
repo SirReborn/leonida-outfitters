@@ -14,7 +14,8 @@ in these files:
 | `setup/tools/psinw/` | Writes our pieces, sections, names and prices into copies of the game's lists |
 | `setup/supported.json` | SHA-256 of the game files the setup reads, to check your game version |
 
-The setup has no network code.
+The setup scripts have no network code. `vicerpf.exe` is a general tool for the game's archives: it also has a window, small web
+servers for your own PC and a download of a public name list. The setup uses none of these.
 
 ## What the mod is made of
 
@@ -43,7 +44,7 @@ The setup has no network code.
 - Game files. There are none here or in the zip.
 
 ## Check the download
-- The release page shows the SHA-256 of the zip. In PowerShell: `Get-FileHash wardrobe-studio-1.0.6.zip`
+- The release page shows the SHA-256 of the zip. In PowerShell: `Get-FileHash wardrobe-studio-1.0.8.zip`
 - `SHA256SUMS.txt` in the zip lists every file. The installer scripts there are the same files as here.
 
 ## Build it yourself
@@ -56,6 +57,19 @@ cmake --build plugin\build --config Release
 ```
 
 `uikit`, `wsarchives` and `viserow` build the same way, without the first line and without `-DRELEASE_BUILD=ON`.
+
+For `vicerpf.exe` you need Git and Rust 1.100.1 (`x86_64-pc-windows-msvc`):
+
+```
+git clone https://github.com/0x000NULL/vicerpf
+cd vicerpf
+git checkout 144a3d80cf8a8468e50ae70cc5b759322af81def
+git apply <this repository>\setup\tools\vicerpf\wardrobe-studio.patch
+cargo build --release --locked
+```
+
+The program is then `target\release\vicerpf.exe`. Ours was also built with Rust's `--remap-path-prefix`, which keeps the names of our
+folders out of the file.
 
 A file you build yourself will not have the same SHA-256 as the one in the zip: the result also depends on the folder
 it is built in.

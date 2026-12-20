@@ -19,7 +19,7 @@ which keeps our wardrobe sections and tabs).
         --kind B9FDE434 (2026-12-14): a LIST node instead (its children show as a sub menu); give it grid children.
         <after child> 00000000 (2026-12-14, pack round 4): the new node becomes the FIRST child.
     python -I storewrite.py --new-store <in.zmt> <out.zmt> <store name | hash> <shop type name | hash> [<store> <type>]...
-        NEW STORE (2026-12-12, research-out/own-store-build.md): a ShopInventory record (+0x30 array, 40 B:
+        NEW STORE (2026-12-12): a ShopInventory record (+0x30 array, 40 B:
         {u32 store id, u32 ShopType, +0x08 include pairs {u64 ref, u16 count, u16 cap, 4 pad}, +0x18 exclude pairs})
         with EMPTY include / exclude lists, inserted in key order (the array is binary-searched). Store id =
         joaat(lower-case name) or the hex given. Stock then = the ShopType's ShopDefaultInventory (shared func_37AB3E);
@@ -32,7 +32,7 @@ stock.tsv: one line per piece, tab or space separated, '#' = comment:
 - leaf `-`: the leaf of the shop type's menu tree that already holds the item (an existing game piece). A given leaf
   that does not hold the item gets a copy of the clothing entry {item, D3B360C4 "Item", 0, 0, 0, 0} at the end of
   its item list (needed for a piece the store tree has never had, e.g. our own).
-Layout (handoff/research-out/shop-items-and-prices.md section 2): root CBAF3E8B {+0x10 ShopTemplate A0FDCBA2[],
+Layout: root CBAF3E8B {+0x10 ShopTemplate A0FDCBA2[],
 +0x20 ShopDefaultInventory BE8EEB8D[], +0x30 ShopInventory 792235FD[]}; node 89140876 {Key, kind, ..., +0x18 child
 refs, +0x28 items 2A3854F6[]}; pair CD89D43A {Item, Menu}. The record arrays are only read, never resized (they stay
 sorted); a changed list is written as a new copy at the end of the last block of its type (packed) and its
@@ -422,6 +422,23 @@ def main(a):
         sh.new_grid(h(a[3]), h(a[4]), h(a[5]), h(a[6]) if len(a) > 6 else None, log, kind)
         print('\n'.join(log))
         open(a[2], 'wb').write(sh.p.build())
+        print('wrote', a[2])
+        return
+    if a[0] == '--new-grids':   # <in> <out> <list.tsv>: every line of the list as one --new-grid, in one program
+        raw, log = open(a[1], 'rb').read(), []
+        for ln in open(a[3], encoding='utf-8'):
+            x = ln.split('#')[0].split()
+            if not x:
+                continue
+            kind = 0x89BA4F9A
+            if '--kind' in x:
+                i = x.index('--kind'); kind = int(x[i + 1], 16); x = x[:i] + x[i + 2:]
+            sh = Shop(raw)          # read again for each line, exactly as one call per line does
+            sh.new_grid(h(x[0]), h(x[1]), h(x[2]), h(x[3]) if len(x) > 3 else None, log, kind)
+            raw = sh.p.build(False)
+        raw = Shop(raw).p.build()   # the checksum once, at the end
+        print('\n'.join(log))
+        open(a[2], 'wb').write(raw)
         print('wrote', a[2])
         return
     if a[0] == '--new-store':

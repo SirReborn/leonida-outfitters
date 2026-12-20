@@ -29,6 +29,19 @@ class Batch(Outfits):
         assert s.find(m, u32(data, 0))[1] is None, f'{u32(data, 0):08X} already in {MAPNAME[m]}'
         s.pend[m].append(bytes(data))
 
+    def add_outfit_bundle(s, key, items, tags, equipped=0):
+        if items:
+            return super().add_outfit_bundle(key, items, tags, equipped)
+        # round 11, bare outfit: the same record with an empty Items array (count 0, ref 0)
+        hb = last_block(s.p, OW.T_HASH); ho = append(s.p, hb, struct.pack('<I', OW.DEFAULT))
+        pr = bytearray(64)
+        struct.pack_into('<I', pr, 0, key); struct.pack_into('<I', pr, 8, key)
+        tb = last_block(s.p, OW.T_TAG)
+        to = append(s.p, tb, b''.join(struct.pack('<II', t, OW.TAG_TYPE) for t in sorted(tags)))
+        set_arr(s.p, pr, 0x10, tb, to, len(tags))
+        set_arr(s.p, pr, 0x30, hb, ho, 1)
+        s.insert_pair(M_BUNDLES, bytes(pr))
+
     def flush(s):
         for m in (M_BUNDLES, M_UI):
             if not s.pend[m]:
@@ -75,7 +88,7 @@ def main(a):
         if not ln:
             continue
         key = hx_or_name(ln[0])
-        items = [int(x, 16) for x in ln[1].split(',')]
+        items = [] if ln[1] == '-' else [int(x, 16) for x in ln[1].split(',')]   # '-' = no piece (bare outfit)
         tags = JASON_OUTFIT_TAGS if ln[2] == '-' else [int(x, 16) for x in ln[2].split(',')]
         like, name = int(ln[3], 16), int(ln[4], 16)
         sub = int(ln[5], 16) if len(ln) > 5 else name

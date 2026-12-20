@@ -4,14 +4,14 @@
     python -I kitbundlewrite.py --dump <kit.zmt> [key hex ...]     every bundle: section, key, tags, lists, members
     python -I kitbundlewrite.py --same <a.zmt> <b.zmt>             every block of a is byte-identical in b (b may have more)
 
-Why (handoff/research-out/outfit-entries-native-page.md): a wardrobe / shop OUTFIT entry (catalog_price_sp bundle
+Why: a wardrobe / shop OUTFIT entry (catalog_price_sp bundle
 tagged C196D54A) lists and wears only when its key passes func_378981 = `_DOES_KIT_EXIST(0, key)` or
 `_DOES_OUTFIT_EXIST(0, key)`. Each of the game's 107 multi-item outfits has a costume bundle of the SAME key in the
 bundle section 0 (root +0x68) of packs/base/data/character_kits_streamed.zmt; the CHARACTER_KITS on-loaded callback
 (exe 0x3E46D00, at 0x3E4714D) merges that section into OUTFIT store 0 ([0xAB56730] = kit manager 0xAB566B0 + 0x80),
 which `_DOES_OUTFIT_EXIST` searches (0x3E479C0 -> 0x6D2A80 -> 0x3E22FC0). Wearing then applies that bundle with each
 member in its own StateName (func_768241 -> func_605D1D, outfit flag 1). Our add-on kit file is a second
-CHARACTER_KITS file, merged the same way (always-loaded-kits.md), so a bundle written into ITS section 0 is resident.
+CHARACTER_KITS file, merged the same way, so a bundle written into ITS section 0 is resident.
 
 bundles.tsv, one bundle per line (tab or space separated, '#' = comment):
     <key hex | name> <template bundle hex> <item:state,item:state,...> [<category,category,... | auto>]

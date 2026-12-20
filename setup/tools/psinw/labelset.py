@@ -9,7 +9,7 @@ into 0x73186832 (the colour line). Run it on catwrite's output: catwrite gives e
 these arrays, so only that item changes. A hash array another item also points at is refused (editing it would
 rename that item too), and so is an item without that localization type (no array to put the label in).
 
-Where the labels live (handoff/review-2026-12-11/C-names-text-ui-assets.md): catalog_sp root map 0x50B297C8 (item id
+Where the labels live: catalog_sp root map 0x50B297C8 (item id
 -> 0xBE8D71A3 value), member 0xC9B8217D "localization" = array of {u32 0x3165B05D type, 0x33429E55 values = array
 of u32 text-label hashes}; the wardrobe shows the text of those hashes from the loaded text tables (idb_clothing +
 its extensions). The text itself goes into a text table: textwrite.py.

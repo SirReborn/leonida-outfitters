@@ -7,7 +7,7 @@ in the same menu sections as its template.
 78A16518, D1F7F979), never into a store menu, so an added piece is not put on sale anywhere.
 
 Same record files as catwrite.py ({"items": [{"id", "like"}]}). The wardrobe sorts owned items into its sections
-through this file (handoff/catalog-route-log.md, 21:15): menus (root 0x21102E94, struct 0xA0FDCBA2 {u32 id, node
+through this file: menus (root 0x21102E94, struct 0xA0FDCBA2 {u32 id, node
 refs 0x60744126}) are trees of nodes (0x89140876 {u32 key, child refs 0x60744126 at +0x18, items 0x4DF9D633 at +0x28
 = inline 0x2A3854F6 {u32 item, ...}}); per menu, a map (root 0xE85AA04F, struct 0xBE8EEB8D {u32 menu id, 0xA8A86A60 =
 SORTED inline 0xCD89D43A {u32 item, u32 leaf node key}}). 0x8B4AFEEF = joaat("menu_wardrobe").

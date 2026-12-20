@@ -3,7 +3,7 @@
     python -I sectionwrite.py <catalog_shop_sp.zmt from shopwrite> <out.zmt> <labels out.json> <sections.tsv> <records.json>...
 
 Run it after shopwrite and BEFORE tabwrite (tabwrite then gives the new sub-categories their "Wardrobe Studio" tab).
-Rule (handoff/wardrobe-menu-sections.md "Tabs"): node +0x04 is the node's kind; 0xB9FDE434 = a list whose child
+Rule: node +0x04 is the node's kind; 0xB9FDE434 = a list whose child
 nodes are a sub menu, 0x89BA4F9A = a grid of pieces. In the wardrobe menus only, each section named in
 sections.tsv (format: its header) that is a grid with pieces and no children becomes a list, and gets one child grid
 per sub-category that has at least one piece, in the table's order; pieces keep their order. The item -> leaf maps

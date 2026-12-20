@@ -1,6 +1,7 @@
-// Wardrobe Studio: works beside other mods that hook the same game functions. All rights reserved.
 #pragma once
+
 #include <windows.h>
+
 #include <cstdint>
 #include <cstdio>
 #include <cstring>

@@ -57,6 +57,19 @@ uint32_t padBlocked() { return live() ? g_padMask.load(std::memory_order_relaxed
 
 SHORT WINAPI hkKey(int vk) { return keyBlocked(vk) ? 0 : g_key(vk); }
 
+// Looked up about once a frame, not once per key: GetTickCount64 moves every 10 to 16 ms.
+bool gameInFront() {
+    static std::atomic<ULONGLONG> at{0};
+    static std::atomic<bool> front{false};
+    const ULONGLONG now = GetTickCount64();
+    if (at.exchange(now, std::memory_order_relaxed) != now) {
+        DWORD pid = 0;
+        if (const HWND fg = GetForegroundWindow()) GetWindowThreadProcessId(fg, &pid);
+        front.store(pid == GetCurrentProcessId(), std::memory_order_relaxed);
+    }
+    return front.load(std::memory_order_relaxed);
+}
+
 thread_local bool t_ours;  // UiKit's own read: never blocked
 
 DWORD WINAPI hkPad(DWORD slot, XINPUT_STATE* state) {
@@ -575,6 +588,13 @@ void inputWant(bool keys, bool pads) {
         std::lock_guard<std::mutex> lock(g_padLock);
         pollPadsLocked();  // SDL / GameInput: found and hooked here
     }
+}
+
+// g_key is the trampoline once UiKit blocks keys: beneath our block, so the answer is the key itself.
+UIKIT_API int uiKeyDown(int vk) {
+    if (vk <= 0 || vk >= 256 || !gameInFront()) return 0;
+    const KeyFn read = g_key;
+    return ((read ? read(vk) : GetAsyncKeyState(vk)) & 0x8000) ? 1 : 0;
 }
 
 UIKIT_API BOOL uiGetPadState(UiPadState* out) {

@@ -1,4 +1,4 @@
-"""rules.py <psin.zmt>...: check a PSIN file against the in-place loader rules (psin-loader-rules.md). Read-only."""
+"""rules.py <psin.zmt>...: check a PSIN file against the in-place loader rules. Read-only."""
 import sys, struct, collections
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # ws-setup: relative
 from psin import Psin, u16, u32, u64, checksum

@@ -4,9 +4,9 @@
 # (not the order given). Each row is a copy of the game's Help row: picking it sends a script event on the mod's
 # own channel with parameter OPEN (the mod's plugin reads its channel once the game unpauses), then follows the
 # flow link exit_to_game (closes the menu, as Back does). Always start from the GAME's own layout.
-# v2 (handoff\research-out\pause-rows-all.md):
+# v2:
 #  - FIRST-4-KIB RULE: LarpCity v1.4-rc.1 reads through and fails on any pause_menu_main whose first 4 KiB equal the
-#    game's (crash, pause-menu-layer-clash.md). The screen's own LayoutParams get horizontalAlignment and
+#    game's (crash). The screen's own LayoutParams get horizontalAlignment and
 #    verticalAlignment swapped, which changes the packed file's first 4 KiB; the caller must still check the PACKED
 #    entry (first 4096 bytes != the game's file's first 4096 bytes) and stop if equal.
 #  - --larp-row: also the layer's own "LARP settings" row right after Settings (a copy of the game's Settings row with

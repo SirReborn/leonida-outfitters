@@ -7,6 +7,123 @@ How versions after 1.0.0 work: 1.0.0 has every reviewed piece. Pieces that do no
 **Experimental** section. Each later version moves a batch of fixed pieces to their proper place and names
 them here, under "Fixed" ("these pieces can now be worn properly"), with each piece's new menu path.
 
+## [1.0.8] - 2026-12-19
+
+### Added
+- Wear Style for 2,512 more pieces, for Jason and Lucia. Depending on the piece, you can wear it tucked or untucked, open or
+  closed, with or without a belt or socks, and more. Choose it under Wear Style in the home wardrobe.
+- 479 of the game's own pieces now also have a tile on the Wardrobe Studio page, at the end of their lists.
+- New lists: Accessories > Towels for both; Tops > Shirts > Denim and Tops > Shirts > Camp Shirts for Jason; Bottoms > Shorts >
+  Lounge Shorts and Accessories > Jewelry > Personal Necklaces for Lucia.
+- Underwear has its own list for Lucia: Bottoms > Underwear, next to Bikini Bottoms. It holds 178 pieces that stood among the
+  bikini bottoms.
+- A new outfit for Jason: **Hazmat Suit**, with its respirator, gloves and boots. It is the last one in Outfits > Jobs >
+  Workers & Trades.
+
+### Changed
+- The longest lists are split into smaller ones by kind, for example T-Shirts into Oversized & Boxy, Logos & Slogans and more.
+  No list has more than 200 pieces now. This is for Wardrobe in the pause menu; the home wardrobe is as before.
+- Installing is much faster. Building the wardrobe files takes about a minute now; on our PC it was six to eight. When a step fails,
+  the installer names the tool that failed.
+- 30 of the game's own pieces that had no price now cost $8 to $1,480, close to what the game asks for similar pieces.
+- Thrillbilly MX Gear is there as a whole outfit only. Its pieces have no tiles of their own, because the game takes them off again
+  when one is missing.
+- Jason's "Duty Belt" that was really a set of magazine pouches is now called "Magazine Pouches". It is in Accessories > Belts & Gear,
+  142 to 149. Some other pieces in that list moved a few places.
+- 24 of Lucia's outfits in Outfits > Story > Mission Looks are gone from the page. The game itself made them without pants: they were
+  only a top and a jacket. Every piece is still there on its own under Tops. Two of Jason's, "Outfit (2)" and "Outfit (13)",
+  are gone too: they held only nails or piercings.
+- Lucia's outfit 21 in Story > Mission Looks (43 before) has a proper name: "Blue Satin Bandeau Set".
+- Nails, piercings and grillz are no longer in Wardrobe Studio. They belong in the salon and the tattoo parlour, where
+  ExtendedShops sells them. The Nails and Piercings lists are gone, and so are 56 earrings that ExtendedShops sells as its
+  own. Outfits no longer hold these pieces; they keep all their clothes. Pieces you already own are kept in your save.
+  Only the nipple piercings are still here, in One Pieces > Costume. Two small hoop earrings in
+  Jason's Experimental list are gone too.
+- Jason's hazmat suit and its gloves have proper names: **Hazmat Suit** (One Pieces > Jumpsuits) and **Chemical Gloves**
+  (Accessories > Gloves > Work & Sport).
+
+### Fixed
+- The game no longer crashes when you put on certain masks from Wardrobe in the pause menu: respirators, ski masks, novelty
+  masks and more, 146 in all. It happened at once when you clicked one of them, with or without body armor.
+- The mannequins in the shops have their heads again. Wardrobe Studio had taken them away, so caps and masks floated in the air.
+  Do you wear a mannequin head in your save? Put it on again after the update. Jason's are in Accessories > Masks > Costume,
+  Lucia's are now in One Pieces > Costume.
+- Your character's own body no longer shows through mannequin pieces, ghost pieces and the Merman tail, also in the wardrobe
+  preview. Set `hide_body=0` in WardrobeStudio.ini to turn this off. Take off mannequin, ghost and tail pieces first, or your
+  character's own body parts stay away.
+- 225 pieces can now be worn properly and have left Accessories > Experimental; 120 are still there. The new places, as you see them
+  in Wardrobe in the pause menu:
+  - Jason:
+    - Accessories > Badges & Patches: two graphic badges and a patch
+    - Accessories > Headwear > Cowboy Hats: 16 cowboy hats
+    - Accessories > Jewelry > Ties & Bandanas: eight bow ties, six neckerchiefs and three stethoscopes
+    - Accessories > Towels: 11 neck towels and five bath towels
+    - One Pieces > Costume: four pairs of demon horns, three costume tails, pasties and nipple piercings
+    - Tops > Body Armor: six sets of padded arm guards
+    - Tops > Shirts > Camp Shirts: 13 camp shirts
+    - Tops > Shirts > Rolled Sleeve Shirts: 24 rolled sleeve shirts
+    - Tops > Shirts > Uniform: a lab coat and a maintenance shirt
+  - Lucia:
+    - Accessories > Belts & Gear: magazine pouches and a pair of suspenders
+    - Accessories > Headwear > Headscarves: four shower caps
+    - Accessories > Helmets: two helmet cameras
+    - Accessories > Jewelry > Ties & Bandanas: 13 neckerchiefs, four neck bows, four neckties and three stethoscopes
+    - Accessories > Towels: four bath towels
+    - One Pieces > Bodysuits: a bodysuit
+    - One Pieces > Costume: 39 mannequin heads, upper bodies and lower bodies, a pyramid hood, demon horns, a demon tail, a
+      graphic bodysuit and nipple piercings
+    - Tops > Body Armor: three sets of padded arm guards
+    - Tops > Jackets > Leather Jackets: seven leather biker jackets
+    - Tops > Jackets > Suit: two trench coats
+    - Tops > Jackets > Work: 16 aprons
+    - Tops > Lingerie: seven sets of pasties and a lace teddy
+    - Tops > Shirts > Uniform: a lab coat
+    - Tops > Tank Tops > Graphic & Logo Tanks: the Rusty Anchor tank top
+- Jason's gloves have a camera view of their own. Before, the camera stayed where it was, for example at the feet after you looked at
+  footwear. It now shows the whole body.
+- Four of Lucia's leather biker jackets were broken near the legs. They are whole now.
+- A and D turn your character for as long as you hold them again, and the arrow keys only move through the pieces. With VISE 0.8.0,
+  A and D hardly turned the character; with TrueKeys installed as well, the arrow keys turned it instead. One press of V now
+  changes the wear style once, also when you hold the key a little longer.
+- Lucia's four "Patchwork Blazers" are cardigans. They are now called "Patchwork Cardigan" and are in Tops > Cardigans, 46 to 49.
+  Before, they were in Tops > Jackets > Suit.
+- Jason's "Rubber Gloves" are a novelty item. They are now called "Novelty Rubber Gloves" and are in Accessories > Gloves > Costume.
+  Before, they were in Accessories > Gloves > Work & Sport.
+- An update keeps your settings and studio spots when the plugin moves to VISE's `plugins` folder. The installer moves
+  them along.
+- The wardrobe page is empty when Native mods is off in the VODKA launcher. The installer now tells you so at the end.
+- With VISE 0.9.1, the Wardrobe row in the pause menu has its own icon, and a click on it closes the menu and opens the wardrobe.
+  Since 0.9.0, VISE no longer passes that click on to the game.
+- The installer names VISE 0.9.1 as the version to use, and tells you when yours is 0.9.0 or newer than 0.9.1.
+- The installer no longer stops at once when one of its programs crashes, as with `STOPPED: -I failed (3221225477)`. It runs the
+  program once more and goes on. If it crashes again, the installer tells you what to try, and it names its own files that are
+  damaged or missing.
+- Pants, tops and footwear stay off when you take them off in the wardrobe. The game no longer puts default clothes back on
+  while you build an outfit. After you load your save, the game may dress your character again.
+- A rare crash when opening a list in the wardrobe. The game did not check whether the list had a camera setting.
+- Shoes you take off stay off: the game no longer puts a random pair on when you leave home barefoot.
+- When an outfit you just bought does not go on, the page no longer ignores every later press. It is free again after about
+  10 seconds, without closing the wardrobe.
+- Jason's helmet 128 showed "Currently sold out". You can now buy it for $25.
+- With ExtendedShops installed, many outfits were bought but never put on. They held nails or piercings that ExtendedShops
+  takes as its own.
+- Outfits that began with a hat could be bought but never went on. Jason's **M7Mara (4)** (Outfits > Gangs), **Landscaper
+  (Budget 1)** (Outfits > Jobs > Workers & Trades) and **Costume Suit & Novelty Mask (2)** (Outfits > Costumes) are three of
+  them; these and 12 more outfits now go on like any other outfit.
+- On a fresh VISE install, the first run of the installer put the Wardrobe row into the pause-menu layout file instead of
+  letting VISE add it; only a second run did it the VISE way. A first install now already uses VISE's own row, so it no
+  longer clashes with other mods' rows (such as ExtendedShops) until the installer is run again.
+- With VISE beside `vodka.exe`, the plugin files were installed into `mods`, where VISE does not look for them: Pause >
+  Wardrobe did nothing. They now go once into VISE's `plugins` folder. If a real `ViceHook.dll` is also in `mods`, the
+  installer says that the two mod loaders compete and that it is better to remove ViceHook, so that VISE is the only loader.
+- With VISE loading `WardrobeStudio.asi` from its `plugins` folder, VISE could do so before `mods\UiKit.dll` was loaded.
+  The plugin now also looks for UiKit.dll beside its own module and in the mods folders next to VISE's plugins folder.
+
+### Known issues
+- With VISE 0.9.0, a click on the Wardrobe row may do nothing. Please use VISE 0.9.1 or 0.8.0. Versions newer than 0.9.1 are not
+  tested with this release.
+- A few other pieces of the game's own may still show "Currently sold out".
+
 ## [1.0.8-beta.3] - 2026-12-18
 
 Installer test build. Same pack as 1.0.7 (round 9); the plugin (still 1.0.6) is rebuilt with one startup fix.
@@ -40,7 +157,7 @@ Installer test build. Same mod files as 1.0.7.
 - On a fresh VISE install (no `plugins` folder yet), the first run of the installer now already uses VISE's own row
   instead of the pause-menu layout file.
 
-## [1.0.7-beta.1] - 2026-12-17
+## [1.0.7] - 2026-12-17
 
 ### Fixed
 - With VISE 0.7.1 or newer, Install.bat put in the old Wardrobe row, so Pause > Wardrobe opened ExtendedShops (or another

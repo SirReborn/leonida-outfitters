@@ -9,6 +9,9 @@
 // standing on one of them, so our copy gets its own name and icon in the layout tree before the game reads it.
 // When another mod holds a game function VISE needs, VISE makes no pause rows at all, for nobody. Then this file puts the
 // row in by itself (insertOwn): no other VISE mod has a row then, so there is nothing to stand in the way of.
+// VISE from ABI 1.9 on (0.9.0, 0.9.1) does not let a click on a plugin's row reach the game: 0.9.0 loses it, 0.9.1 tells
+// us and then drops it, whatever we answer. There our copy also gets the click event of the own row, so the row opens the
+// wardrobe by itself, and we run the game's click code for it after VISE is done (onRoute). Older VISE: nothing changed.
 // How a copied row has to be treated was learned from ExtendedShops by iMex6K; the code here is our own.
 // All rights reserved. VISE SDK header: MIT, vise\.
 #include <windows.h>
@@ -170,6 +173,21 @@ void setIcons(uint8_t* at, int depth, int& budget, int& changed) {
 }
 constexpr char kSettingsName[] = "PREFAB_List_Item_Settings", kOurName[] = "PREFAB_List_Item_Wardrobe";
 
+// The name of VISE's copy into was: the Settings name, or (from 0.9.1 on) that name with the row's number, 8 hex digits,
+// written over its first letters.
+bool copyName(const Element& e, char (&was)[sizeof kSettingsName]) {
+    memcpy(was, kSettingsName, sizeof was);
+    if (says(e, was)) return true;
+    if (!(e.flags & kTextLeaf) || e.len < sizeof was - 1 || !get(e.text, was, sizeof was - 1)) return false;
+    was[sizeof was - 1] = 0;
+    for (int i = 0; i < 8; i++)
+        if (!(was[i] >= '0' && was[i] <= '9') && !(was[i] >= 'A' && was[i] <= 'F')) return false;
+    return memcmp(was + 8, kSettingsName + 8, sizeof was - 9) == 0 && says(e, was);
+}
+bool g_eatsClicks = false;          // VISE with ABI 1.9 or newer, see the top
+std::atomic<int> g_event{0};        // 1: our row has its own click event. -1: one copy did not take it
+const char* addEvent(uint8_t* parts);
+
 void dress(uint8_t* at) {
     Element e;
     for (int up = 0; up < 10 && get(at, e); at = e.parent, up++) {
@@ -182,10 +200,14 @@ void dress(uint8_t* at) {
         // A second row of that name right after it is VISE's first copy: ours. Once it has our name nothing is done.
         Element ours;
         uint8_t* leaf = nullptr;
-        if (!r.next || !get(r.next, ours) || !(leaf = nameOf(ours, name)) || !says(name, kSettingsName)) return;
-        const bool renamed = rewrite(leaf, name, kSettingsName, kOurName);
+        char was[sizeof kSettingsName];
+        if (!r.next || !get(r.next, ours) || !(leaf = nameOf(ours, name)) || !copyName(name, was)) return;
+        const bool renamed = rewrite(leaf, name, was, kOurName);
         int budget = 1500, icons = 0;
         setIcons(ours.child, 0, budget, icons);
+        const char* noEvent = g_eatsClicks ? addEvent(ours.child) : nullptr;  // before the link: it finds the click by the old one
+        if (noEvent) g_event = -1;
+        else if (g_eatsClicks && !g_event.load()) g_event = 1;
         int links = 0;
         budget = 1500;
         setLink(ours.child, 0, budget, links);
@@ -193,10 +215,11 @@ void dress(uint8_t* at) {
         else if (!g_closes.load()) g_closes = 1;
         static std::atomic<int> told{0};
         if (told++ < 10) {
-            char t[96];
-            snprintf(t, sizeof t, "own name %s, %d icons set, click %s", renamed ? "given" : "NOT given", icons,
-                     links == 1 ? "closes the menu" : "does NOT close the menu");
-            log(renamed && icons && links == 1 ? VISE_LOG_INFO : VISE_LOG_WARN, t);
+            char t[160];
+            snprintf(t, sizeof t, "own name %s, %d icons set, click %s%s%s%s", renamed ? "given" : "NOT given", icons,
+                     links == 1 ? "closes the menu" : "does NOT close the menu", !g_eatsClicks ? "" : noEvent ? ", own event NOT in (" : ", own event in",
+                     noEvent ? noEvent : "", noEvent ? ")" : "");
+            log(renamed && icons && links == 1 && !noEvent ? VISE_LOG_INFO : VISE_LOG_WARN, t);
         }
         return;
     }
@@ -252,14 +275,35 @@ uint8_t* findLabel(uint8_t* at, int depth, int& budget, Element& out) {
     }
     return nullptr;
 }
+bool knownCode() { return isCode(kCopy, kCopyBytes) && isCode(kInsertAfter, kInsertBytes) && isCode(kSetName, kSetNameBytes); }
+uint8_t* copy(uint8_t* e) { return reinterpret_cast<uint8_t* (*)(void*)>(g_base + kCopy)(e); }
+void insertAfter(uint8_t* e, uint8_t* before) { reinterpret_cast<void (*)(void*, void*)>(g_base + kInsertAfter)(e, before); }
+void setName(uint8_t* e, const char* name) { reinterpret_cast<void (*)(void*, const char*, bool)>(g_base + kSetName)(e, name, true); }
+
+// A click on the row (parts: its first child) sends OPEN on channel WARDROBE. Null when that is in, else what went wrong.
+// The channel's name comes last: until then the click sends nothing.
+const char* makeEvent(uint8_t* parts) {
+    int budget = 1500;
+    Element e, op, click, param;
+    if (!findClick(parts, 0, budget, click) || !childNamed(click, "ScriptEventOp", op) || childNamed(op, "HashParameter", e)) return "event";
+    uint8_t* const channel = childNamed(op, "EventChannel", e);
+    if (!channel || !says(e, "0")) return "channel";
+    uint8_t* const open = copy(channel);
+    if (!open || !get(open, param) || !setText(open, param, "0", "OPEN")) return "parameter";
+    setName(open, "HashParameter");
+    insertAfter(open, channel);
+    return setText(channel, e, "0", "WARDROBE") ? nullptr : "channel text";
+}
+const char* addEvent(uint8_t* parts) {
+    if (!knownCode()) return "game functions changed";
+    __try { return makeEvent(parts); } __except (EXCEPTION_EXECUTE_HANDLER) { return "fault"; }
+}
+
 // Null when the row is in, else what went wrong. The copy joins the list last, so a half-made one is never seen.
 const char* makeOwn(uint8_t* settings) {
-    const auto copy = reinterpret_cast<uint8_t* (*)(void*)>(g_base + kCopy);
-    const auto insertAfter = reinterpret_cast<void (*)(void*, void*)>(g_base + kInsertAfter);
-    const auto setName = reinterpret_cast<void (*)(void*, const char*, bool)>(g_base + kSetName);
     __try {
         uint8_t* const row = copy(settings);
-        Element r, e, op;
+        Element r, e;
         if (!row || !get(row, r)) return "no copy";
         uint8_t* at = nameOf(r, e);
         if (!at || !setText(at, e, kSettingsName, kOurName)) return "name";
@@ -269,17 +313,8 @@ const char* makeOwn(uint8_t* settings) {
         budget = 1500;
         at = findLabel(r.child, 0, budget, e);
         if (!at || !setText(at, e, "PM_INDX_SET", "Wardrobe")) return "label";
-        setName(at, "RawText", true);  // the words themselves, not the name of a game text
-        budget = 1500;
-        Element click, param;
-        if (!findClick(r.child, 0, budget, click) || !childNamed(click, "ScriptEventOp", op) || childNamed(op, "HashParameter", e)) return "event";
-        uint8_t* const channel = childNamed(op, "EventChannel", e);
-        if (!channel || !says(e, "0")) return "channel";
-        uint8_t* const open = copy(channel);
-        if (!open || !get(open, param) || !setText(open, param, "0", "OPEN")) return "parameter";
-        setName(open, "HashParameter", true);
-        insertAfter(open, channel);
-        if (!setText(channel, e, "0", "WARDROBE")) return "channel text";
+        setName(at, "RawText");  // the words themselves, not the name of a game text
+        if (const char* bad = makeEvent(r.child)) return bad;
         int links = 0;
         budget = 1500;
         setLink(r.child, 0, budget, links);
@@ -300,7 +335,7 @@ void insertOwn(uint8_t* at) {
         if (i == kSettingsAt && !settings) return;
     }
     if (!settings || i < kSettingsAt + 2) return;  // the game's list has its hidden panel after Settings
-    const char* bad = isCode(kCopy, kCopyBytes) && isCode(kInsertAfter, kInsertBytes) && isCode(kSetName, kSetNameBytes) ? makeOwn(settings) : "game functions changed";
+    const char* bad = knownCode() ? makeOwn(settings) : "game functions changed";
     if (bad) g_ownOff = true;
     char t[128];
     if (bad) snprintf(t, sizeof t, "own row NOT made (%s): no Wardrobe row", bad);
@@ -338,6 +373,51 @@ void hookParser() {
     else log(st == MH_OK ? VISE_LOG_INFO : VISE_LOG_WARN, st == MH_OK ? "own icon and name: on" : "own icon and name: NOT on, it looks like Settings");
 }
 
+// ---- the click on a VISE that drops it ----
+// The game gives an input event to the screen part it is for in one function; VISE hooks it and answers for a plugin's row
+// instead of the game. We go on top of VISE's jump. When onSelect has said that the click is ours and VISE is done with it,
+// we run the game's own function, past VISE: it follows the link and sends the event of the row, as for any other row.
+constexpr uint64_t kRoute = 0x22BEE30;  // (router, event) -> int, 1: used up
+constexpr uint8_t kRouteStart[] = {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30};  // VISE's jump stands on these
+constexpr uint8_t kRouteRest[] = {0x48, 0x89, 0xCF, 0x48, 0x89, 0xD6, 0x8B, 0x49, 0x1C, 0x48, 0x8B, 0x57, 0x20, 0x49, 0x89, 0xF0, 0xE8};
+using Route = int (*)(void* router, void* event);
+Route g_route = nullptr, g_gameRoute = nullptr;
+std::atomic<bool> g_routeOn{false};
+std::atomic<DWORD> g_clickOn{0};  // the thread onSelect took our click on, 0: none
+
+int onRoute(void* router, void* event) {
+    const DWORD here = GetCurrentThreadId();
+    if (g_clickOn.load() == here) g_clickOn = 0;  // nothing left over from before
+    const int used = g_route(router, event);
+    if (g_clickOn.load() != here) return used;
+    g_clickOn = 0;
+    return g_gameRoute(router, event);
+}
+void hookRoute() {
+    static bool tried = false;
+    if (tried || !g_eatsClicks || !g_parse) return;  // after the parser's hook: MinHook is up and this file is pinned
+    auto* fn = reinterpret_cast<uint8_t*>(g_base + kRoute);
+    if (fn[0] != 0xE9 && !(fn[0] == 0xFF && fn[1] == 0x25)) return;  // VISE is not there yet
+    tried = true;
+    bool ok = isCode(kRoute + sizeof kRouteStart, kRouteRest);
+    if (ok) {  // the game's function without VISE's jump: its first instructions, then on into the rest of it
+        auto* p = static_cast<uint8_t*>(VirtualAlloc(nullptr, 64, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+        DWORD old = 0;
+        if (p) {
+            const uint8_t go[6] = {0xFF, 0x25};
+            const uint8_t* const rest = fn + sizeof kRouteStart;
+            memcpy(p, kRouteStart, sizeof kRouteStart);
+            memcpy(p + sizeof kRouteStart, go, sizeof go);
+            memcpy(p + sizeof kRouteStart + sizeof go, &rest, sizeof rest);
+        }
+        ok = p && VirtualProtect(p, 64, PAGE_EXECUTE_READ, &old) && FlushInstructionCache(GetCurrentProcess(), p, 64);
+        g_gameRoute = reinterpret_cast<Route>(p);
+    }
+    ok = ok && MH_CreateHook(fn, reinterpret_cast<void*>(&onRoute), reinterpret_cast<void**>(&g_route)) == MH_OK && MH_EnableHook(fn) == MH_OK;
+    g_routeOn = ok;
+    log(ok ? VISE_LOG_INFO : VISE_LOG_WARN, ok ? "click: on" : "click: NOT on, the wardrobe may open only when you close the pause menu");
+}
+
 // ---- a pick ----
 constexpr uint64_t kPauseFlags = 0x720E1FEEB8C2F549;      // MISC::_GET_PAUSE_STATE_FLAGS() -> int, above 0 while paused
 
@@ -354,6 +434,7 @@ bool native(uint64_t hash, int32_t* result = nullptr) {
 void VISE_CALL tick(void*, double) {
     if (!g_live.load()) return;
     hookParser();
+    hookRoute();
     const uint64_t at = g_pickedAt.load();
     if (!at) return;
     const uint64_t waited = GetTickCount64() - at;
@@ -380,8 +461,15 @@ int32_t VISE_CALL onSelect(void*, vise_handle_t) {
         log(VISE_LOG_INFO, "a pick while the pause menu is closed: not ours");
         return 0;
     }
+    // From ABI 1.9 on the answer does not count: onRoute runs the click. With its own event in, the row needs no signal.
+    const bool weRun = g_routeOn.load() && g_closes.load() == 1;
+    if (weRun) g_clickOn = GetCurrentThreadId();
+    if (weRun && g_event.load() == 1) {
+        log(VISE_LOG_INFO, "picked: the row's own click closes the menu and asks for the wardrobe");
+        return 1;
+    }
     // 0 lets the game follow the row's link, which closes the menu. Without that link it would open Settings: then 1.
-    const int32_t answer = g_closes.load() == 1 ? 0 : 1;
+    const int32_t answer = !weRun && g_closes.load() == 1 ? 0 : 1;
     if (g_pickedAt.load()) return answer;  // a pick is being served
     HANDLE signal = openSignal();
     if (!signal) {
@@ -389,7 +477,7 @@ int32_t VISE_CALL onSelect(void*, vise_handle_t) {
         return 1;
     }
     CloseHandle(signal);
-    if (answer) log(VISE_LOG_WARN, "picked: the wardrobe opens when you close the pause menu");
+    if (answer && !weRun) log(VISE_LOG_WARN, "picked: the wardrobe opens when you close the pause menu");
     g_pickedAt = GetTickCount64();
     return answer;
 }
@@ -443,7 +531,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     info->abi_major = VISE_ABI_MAJOR;
     info->abi_minor = 6;
     info->name = VIEW("Wardrobe Studio pause row");
-    info->version = VIEW("2.3");
+    info->version = VIEW("2.5");
     info->author = VIEW("the Wardrobe Studio authors");
     g_host = host;
     g_live = true;
@@ -462,6 +550,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
         else log(VISE_LOG_WARN, "VISE gave no tick: no Wardrobe row");
     } else {
         g_base = image.base_address;
+        g_eatsClicks = host->abi_minor >= 9;
         vise_pause_entry_desc_v1 row{};
         row.size = sizeof row;
         row.label = VIEW("Wardrobe");

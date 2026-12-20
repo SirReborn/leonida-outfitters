@@ -16,8 +16,8 @@ A tag already present is not added twice. An id that is not added by THIS call (
 
 Why: the wardrobe scene's camera area (shared func_60DD24) checks the item's tags (func_056B0F) BEFORE its class:
 tag 0x8850E18F -> "Torso", 0x2360C723 -> "legs" (class Feet -> 0x8F375C8B = same legs framing), 0xB8A3C323 -> "shorts"
-(only when the class gives "legs"). The class (= worn slot) stays as it is. Report:
-wardrobe-studio/handoff/research-out/camera-tag.md.
+(only when the class gives "legs"). The class (= worn slot) stays as it is.
+
 """
 import os
 import struct

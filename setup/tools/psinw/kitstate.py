@@ -8,7 +8,7 @@ ops.tsv (tab separated, no head line, '#' = comment), one op per line:
     <id> mask  <layer>=<64 hex digits>      every wear state of the asset hides these polygon groups (256 bits) of <layer>
     <id> layer <layer>                      every wear state of the asset gets this KitLayer
     <id> states <model id>                  an asset with no wear states of its own first gets a copy of this game asset's
-All names are 8 hex digits. Why: handoff/research-out/player-wear-state-list.md and body-part-removal-and-retag.md.
+All names are 8 hex digits.
 
 Formats: record F795E8BA (0x58): states list +8 {n, n, ref}, tag map +0x28 {.., ref +8, count u16 +0x10, cap u16 +0x12}.
   tag entry 00000100 (0x18): key, pad, list {n, n, ref to u32 (4A)}; state 37E52277 (0xB8): layer +0x40, mask map +0x58

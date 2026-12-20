@@ -2,7 +2,7 @@
 
     python -I tabwrite.py <catalog_shop_sp.zmt from shopwrite> <out.zmt> <labels out.json> <records.json>...
 
-Rule found in the game's data (handoff/wardrobe-menu-sections.md, "Tabs"): node +0x04 (`_0xA302AB2E`) is the node's
+Rule found in the game's data: node +0x04 (`_0xA302AB2E`) is the node's
 KIND. 0x89BA4F9A = a grid; a grid whose children are nodes of kind 0x70734FA0 shows them as TABS (Tops / T-Shirts:
 Plain, Brands ...); 0xB9FDE434 = a list whose children are a sub menu (Bottoms / Shorts).
 
