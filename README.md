@@ -195,11 +195,18 @@ If you use VISE, look for a `ViceHook.dll` in your `mods` folder. If you copied 
 <a name="report-a-problem"></a>
 <p><img src="docs/images/heads/report-a-problem.png" width="100%" alt="Report a problem"></p>
 
-[Open an issue](../../issues/new/choose) and pick **Bug report**, or **Suggestion** for an idea. The bug form asks for
+[Open an issue](../../issues/new/choose) and pick the form that fits:
+
+- **Clothing problem**: a piece in the wrong category, with a wrong tile, name or price, or that looks wrong.
+- **Hair or salon problem**: the same for hair, beards, make-up, nails and piercings.
+- **Bug report**: a crash, an install problem, or something that does not work.
+- **Suggestion**: an idea.
+
+The bug form asks for
 VODKA or LarpCity, the loader version and the lines from `ViceHook.log` (in the `mods` folder; with only VISE: `vise.log`, beside `vodka.exe` or `larp.exe`). Wardrobe Studio writes
 only file names into that log, but other programs may write your Windows user name there: **replace it before you
 paste**. If the install stopped, add `Install.log` from the extracted folder.
-For a piece that looks wrong, give its full menu path: category, sub-category and its place in the list.
+The clothing and hair forms need no log. Give the full menu path (category, sub-category and its place in the list) and a picture.
 
 > [!WARNING]
 > Fixes only come from our [Releases page](https://github.com/SirReborn/wardrobe-studio/releases). Never run a command someone posts in a comment.

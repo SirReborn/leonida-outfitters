@@ -1,0 +1,105 @@
+name: Clothing problem
+description: "A piece of clothing is in the wrong place, looks wrong, or has the wrong name, picture or price."
+labels: ["clothing"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For one piece, or several pieces with the same problem. No log needed.
+
+        If the game crashes, or the mod does not load or install, use **Bug report** instead.
+
+        **Fixes only come from our [Releases page](https://github.com/SirReborn/wardrobe-studio/releases). Never run a command someone posts in a comment.**
+  - type: input
+    id: mod-version
+    attributes:
+      label: Mod version
+      description: The version of the zip you downloaded.
+      placeholder: "for example: 1.0.8"
+    validations:
+      required: true
+  - type: dropdown
+    id: character
+    attributes:
+      label: Character
+      options:
+        - Jason
+        - Lucia
+        - Both
+    validations:
+      required: true
+  - type: dropdown
+    id: problem
+    attributes:
+      label: What is wrong
+      description: "Pick all that fit."
+      multiple: true
+      options:
+        - "It is in the wrong category"
+        - "The tile picture is wrong, blank or shows another piece"
+        - "The name does not fit"
+        - "The price does not fit"
+        - "Skin or another piece shows through"
+        - "Part of the body is missing"
+        - "It sits wrong or floats"
+        - "The color or texture is wrong"
+        - "Nothing shows when I put it on"
+        - "It takes off or changes other clothes"
+        - "A Wear Style is wrong or missing"
+        - "It is there twice"
+        - "It is in Experimental, but looks fine to me"
+        - "Something else (describe it below)"
+    validations:
+      required: true
+  - type: textarea
+    id: piece
+    attributes:
+      label: Which piece
+      description: "The name on the tile, and where it is: category, sub-category, tab and its place in the list. One line per piece."
+      placeholder: "Tops > Shirts > Denim, 4th tile, and the name on the tile"
+    validations:
+      required: true
+  - type: dropdown
+    id: menu
+    attributes:
+      label: Where you saw it
+      multiple: true
+      options:
+        - "Wardrobe at home"
+        - "Wardrobe in the pause menu"
+        - "A clothing store"
+        - "Somewhere else (describe it below)"
+    validations:
+      required: true
+  - type: input
+    id: should-be
+    attributes:
+      label: Where it should be
+      description: "Only if it is in the wrong category. The category, sub-category and tab you would put it in."
+      placeholder: "Tops > Shirts > Camp Shirts"
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: "What you expected and what you see. If it only happens together with other clothes, list what else the character wears."
+  - type: textarea
+    id: picture
+    attributes:
+      label: Picture
+      description: "The whole character in the game window. For a wrong tile, show the tile and the piece together."
+    validations:
+      required: true
+  - type: textarea
+    id: other-mods
+    attributes:
+      label: Other clothing mods
+      description: "Any other mod you use that adds or changes clothes."
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: My pictures show the game window only, with no Windows user name in them.
+          required: true
+        - label: I play story mode only.
+          required: true

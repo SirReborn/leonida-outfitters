@@ -1,0 +1,120 @@
+name: Hair or salon problem
+description: "A hairstyle, beard, make-up, nails or piercing is in the wrong place, looks wrong, or has the wrong name, picture or price."
+labels: ["salon"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For one style, or several styles with the same problem. No log needed.
+
+        If the game crashes, or the mod does not load or install, use **Bug report** instead.
+
+        **Fixes only come from our [Releases page](https://github.com/SirReborn/wardrobe-studio/releases). Never run a command someone posts in a comment.**
+  - type: input
+    id: mod-version
+    attributes:
+      label: Mod version
+      description: The version of the zip you downloaded.
+      placeholder: "for example: 1.0.8"
+    validations:
+      required: true
+  - type: dropdown
+    id: character
+    attributes:
+      label: Character
+      options:
+        - Jason
+        - Lucia
+        - Both
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What it is
+      multiple: true
+      options:
+        - "Hair"
+        - "Beard or mustache"
+        - "Eyebrows"
+        - "Eyelashes"
+        - "Make-up"
+        - "Face paint"
+        - "Nails"
+        - "Piercing"
+        - "Grillz"
+        - "Body hair"
+        - "Something else (describe it below)"
+    validations:
+      required: true
+  - type: dropdown
+    id: problem
+    attributes:
+      label: What is wrong
+      description: "Pick all that fit."
+      multiple: true
+      options:
+        - "It is in the wrong category"
+        - "It does not suit this salon"
+        - "The tile picture is wrong, blank or shows another style"
+        - "The name does not fit"
+        - "The price does not fit"
+        - "It does not look like its tile"
+        - "It sits in the wrong place on the head, face or body"
+        - "There is a gap, a bald spot or skin showing through"
+        - "It goes through a hat, glasses or clothes"
+        - "The color is wrong"
+        - "A color is missing"
+        - "Nothing changes when I pick it"
+        - "It changes or removes something else"
+        - "It is gone after loading or switching character"
+        - "It is there twice"
+        - "It is in Experimental, but looks fine to me"
+        - "Something else (describe it below)"
+    validations:
+      required: true
+  - type: textarea
+    id: style
+    attributes:
+      label: Which style
+      description: "The name on the tile and the color you picked. One line per style."
+    validations:
+      required: true
+  - type: input
+    id: salon
+    attributes:
+      label: Which salon
+      description: "The name of the salon, and the category or tab in its menu."
+    validations:
+      required: true
+  - type: input
+    id: should-be
+    attributes:
+      label: Where it should be
+      description: "Only if it is in the wrong category or salon."
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: "What you expected and what you see. Also name any hat, glasses or mask the character wears."
+  - type: textarea
+    id: picture
+    attributes:
+      label: Picture
+      description: "The head from the front, and from the side or back if the problem is there. For a wrong tile, show the tile and the style together."
+    validations:
+      required: true
+  - type: textarea
+    id: other-mods
+    attributes:
+      label: Other hair or clothing mods
+      description: "Any other mod you use that adds or changes hair or clothes."
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: My pictures show the game window only, with no Windows user name in them.
+          required: true
+        - label: I play story mode only.
+          required: true
