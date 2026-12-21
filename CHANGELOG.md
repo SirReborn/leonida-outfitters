@@ -7,6 +7,18 @@ How versions after 1.0.0 work: 1.0.0 has every reviewed piece. Pieces that do no
 **Experimental** section. Each later version moves a batch of fixed pieces to their proper place and names
 them here, under "Fixed" ("these pieces can now be worn properly"), with each piece's new menu path.
 
+## [1.0.9-beta.1] - 2026-12-21
+
+A test version: 1.0.8 with an installer made for Linux as well, not yet tried on a real Linux PC. The mod is the same as in 1.0.8.
+
+### Added
+- The installer looks in the usual places on Linux: VODKA's own settings, and the folders of Steam, Lutris, Bottles, Heroic,
+  PortProton and Wine.
+
+### Fixed
+- On Linux the installer did not let you choose any folder. You can now type or paste the path, also a Linux path such as
+  `/home/me/Games/VODKA/vodka.exe`. The same way opens on Windows when the folder window cannot.
+
 ## [1.0.8] - 2026-12-19
 
 ### Added

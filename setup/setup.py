@@ -51,7 +51,7 @@ EXE = 'game_scarlett_master.exe'
 # %LOCALAPPDATA%\vicerpf; with it the entries show under their names and none is found. So: never read theirs.
 os.environ['VICERPF_NAMES'] = os.path.join(HERE, 'no-name-list.txt')
 os.environ['VICERPF_PLUGINS'] = os.path.join(HERE, 'no-plugins')
-SETUP_VERSION = 'ws-setup 10.3 (pack round 21 recipe, 1.0.8)'
+SETUP_VERSION = 'ws-setup 10.3 (pack round 21 recipe, 1.0.9-beta.1)'
 LANGS = ['american', 'brazilian', 'chinesesimp', 'chinesetrad', 'french', 'german', 'italian', 'japanese', 'korean',
          'mexican', 'polish', 'russian', 'spanish']
 
@@ -935,14 +935,17 @@ def running_paths(names):
 
 
 def vodka_config(part='paths'):
-    """One part of VODKA's launcher-config.json (%APPDATA%\\app.skuza.vodka, or beside the launcher)."""
-    places = []
+    """One part of VODKA's launcher-config.json (%APPDATA%\\app.skuza.vodka, or beside the launcher; on Linux ~/.config/vodka,
+    with Linux paths in it)."""
+    linux = wine()
+    places = [os.path.join(h, '.config', n, 'launcher-config.json') for h in linux_homes() for n in ('vodka', 'app.skuza.vodka')] if linux else []
     if os.environ.get('APPDATA'): places.append(os.path.join(os.environ['APPDATA'], 'app.skuza.vodka', 'launcher-config.json'))
     for d in vodka_dirs(): places.append(os.path.join(d, 'launcher-config.json'))
     for p in places:
         try:
             with open(p, encoding='utf-8-sig') as f: d = json.load(f).get(part, {})
-            return d if isinstance(d, dict) else {}
+            if not isinstance(d, dict): return {}
+            return {k: typed_path(v) if linux and isinstance(v, str) else v for k, v in d.items()} if part == 'paths' else d
         except (OSError, ValueError, AttributeError):
             continue
     return {}
@@ -1168,24 +1171,80 @@ def mods_look(path):
     return next((m for m in there if loader_of(m) or vise_old(m)), there[0] if there else None), look
 
 
+def wine():
+    """True on Linux (Wine or Proton). PowerShell is an empty stand-in there: it does nothing and reports success."""
+    import ctypes
+    try: return hasattr(ctypes.WinDLL('ntdll'), 'wine_get_version')
+    except (OSError, AttributeError): return False
+
+
+def typed_path(t):
+    """A path as the player typed, pasted or dragged it in; a Linux one (/home/me/Games) as Wine names it (Z:\\home\\me\\Games)."""
+    t = t.strip()
+    if len(t) > 1 and t[0] == t[-1] and t[0] in '"\'': t = t[1:-1]
+    elif t.startswith('/'): t = re.sub(r'\\(.)', r'\1', t)      # a terminal puts \ before a space
+    if t.lower().startswith('file://'):
+        import urllib.parse
+        t = urllib.parse.unquote(t[7:])
+    if t.startswith('~/') and linux_homes(): t = linux_homes()[0] + t[1:]
+    if t.startswith('/'): t = 'Z:' + t
+    return os.path.normpath(t) if t else ''
+
+
+def linux_homes():
+    """The Linux home folders, the player's own first. Wine shows the whole Linux disk as Z:."""
+    import glob
+    own = re.sub(r'^\\\?\?\\(unix(?=\\))?', lambda m: 'Z:' if m[1] else '', os.environ.get('WINEHOMEDIR', ''))
+    out = []
+    for d in [own] + sorted(glob.glob('Z:\\home\\*') + glob.glob('Z:\\var\\home\\*')):
+        if d and os.path.isdir(d) and not any(same(d, x) for x in out): out.append(d)
+    return out
+
+
+def linux_roots(homes=None, disk='Z:\\'):
+    """(folder, how deep) to search on Linux: the Windows disks of Steam, Lutris, Bottles, Heroic, PortProton and plain Wine (many
+    are in folders that start with a dot, which the search skips), then the home folders and other drives."""
+    import glob
+    look = lambda base, *pats: [p for q in pats for p in sorted(glob.glob(os.path.join(glob.escape(base), *q.split('/'))))]
+    disks, near = [], []
+    for h in linux_homes() if homes is None else homes:
+        steam = [f'{s}/steamapps/compatdata/*/pfx/drive_c' for s in ('.local/share/Steam', '.steam/steam', '.var/app/com.valvesoftware.Steam/.local/share/Steam')]
+        disks += look(h, '.wine/drive_c', '.local/share/vodka/*/drive_c', '.local/share/vodka/*/pfx/drive_c', 'Games/*/drive_c', 'Games/umu/*/drive_c', 'Games/Heroic/Prefixes/*/drive_c', 'Games/Heroic/Prefixes/default/*/drive_c',
+                      '.local/share/bottles/bottles/*/drive_c', '.var/app/com.usebottles.bottles/data/bottles/bottles/*/drive_c',
+                      'PortProton/data/prefixes/*/drive_c', '.local/share/PortProton/data/prefixes/*/drive_c', *steam)
+        near += [(h, 4), (os.path.join(h, '.local', 'share'), 2)]
+    near += [(d, 4) for d in look(disk, 'run/media/*/*', 'media/*/*', 'mnt/*')]
+    # the disks come before the homes: a folder is read once, and from the home a disk in Games would not be read deep enough
+    return [(d, 2) for c in disks for d in look(c, 'users/*/AppData/Local', 'Program Files', 'Program Files (x86)')] + [(c, 3) for c in disks] + near
+
+
+def same(a, b):
+    """The same folder; on Linux one folder can have two names (C:\\... and Z:\\home\\...\\drive_c\\...)."""
+    if os.path.abspath(a).lower() == os.path.abspath(b).lower(): return True
+    try: return wine() and os.path.samefile(a, b)
+    except OSError: return False
+
+
 _seen = None
-SKIP_DIRS = {'windows', 'program files', 'program files (x86)', 'programdata', 'node_modules', 'system volume information', 'appdata'}
+SKIP_DIRS = {'dosdevices', 'windows', 'program files', 'program files (x86)', 'programdata', 'node_modules', 'system volume information', 'appdata'}
 
 
-def search_pc(seconds=15):
+def search_pc(seconds=None):
     """{exe name: [full paths]} of a layer or the game unzipped in a usual place (no launcher, nothing registered):
-    Desktop, Downloads, Documents, Games, Program Files and every fixed drive, a few folders deep, for at most `seconds`.
-    Reads folder names only."""
+    Desktop, Downloads, Documents, Games, Program Files and every fixed drive, a few folders deep, for at most `seconds`
+    (15, on Linux 30). Reads folder names only."""
     global _seen
     if _seen is not None: return _seen
     import ctypes, time
     want = {'vodka.exe', 'larp.exe', EXE.lower()}
     _seen = {w: [] for w in want}
-    end, home, done = time.time() + seconds, os.path.expanduser('~'), set()
-    roots = [(os.path.join(home, n), 4) for n in ('Desktop', 'Downloads', 'Documents', 'Games')]
+    linux = wine()
+    end, home, done = time.time() + (seconds or (30 if linux else 15)), os.path.expanduser('~'), set()
+    roots = linux_roots() if linux else []
+    roots += [(os.path.join(home, n), 4) for n in ('Desktop', 'Downloads', 'Documents', 'Games')]
     if os.environ.get('OneDrive'): roots += [(os.path.join(os.environ['OneDrive'], n), 4) for n in ('Desktop', 'Documents')]
     roots += [(os.environ[k], 3) for k in ('LOCALAPPDATA', 'ProgramFiles', 'ProgramFiles(x86)') if os.environ.get(k)]
-    roots += [(f'{c}:\\', 4) for c in 'CDEFGHIJKLMNOPQRSTUVWXYZ' if ctypes.windll.kernel32.GetDriveTypeW(f'{c}:\\') == 3]
+    roots += [(f'{c}:\\', 4) for c in 'CDEFGHIJKLMNOPQRSTUVWXY' + ('' if linux else 'Z') if ctypes.windll.kernel32.GetDriveTypeW(f'{c}:\\') == 3]
     for root, depth in roots:
         level = [root]
         for _ in range(depth + 1):

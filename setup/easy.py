@@ -27,34 +27,40 @@ def yes(q):
         if a in ('n', 'no'): return False
 
 
-def pick(title):
-    """The Windows folder window; a typed path when it cannot open."""
+def window(title, ps):
+    """What the player chose in a Windows window, '' when they closed it. No window could open (always so on Linux): what they type."""
+    if S.wine():
+        say(f'{title}: type or paste the full path, then press Enter. A Linux path is fine.')
+        return S.typed_path(input('Path: '))
     ps = ('Add-Type -AssemblyName System.Windows.Forms; [Console]::OutputEncoding=[Text.Encoding]::UTF8; '
-          '$o=New-Object Windows.Forms.Form -Property @{TopMost=$true}; $d=New-Object Windows.Forms.FolderBrowserDialog; '
-          f"$d.Description='{title}'; if($d.ShowDialog($o) -eq 'OK'){{$d.SelectedPath}}")
+          '$o=New-Object Windows.Forms.Form -Property @{TopMost=$true}; ' + ps)
     try:
-        r = subprocess.run(['powershell', '-NoProfile', '-STA', '-Command', ps], capture_output=True, text=True, encoding='utf-8')
-        if r.returncode == 0: return r.stdout.strip()
+        r = subprocess.run(['powershell', '-NoProfile', '-STA', '-Command', ps], capture_output=True, text=True, encoding='utf-8', errors='replace')
+        for l in r.stdout.splitlines():                           # only this line proves that the window was there
+            if l.startswith('CHOSEN:'): return l[7:].strip()
     except OSError:
         pass
-    return input(f'{title}\nPaste the folder here: ').strip().strip('"')
+    return S.typed_path(input(f'{title}\nPaste the full path here: '))
+
+
+def pick(title):
+    """A folder; when a file was typed, the folder it is in."""
+    d = window(title, "$d=New-Object Windows.Forms.FolderBrowserDialog; "
+               f"$d.Description='{title}'; $r=$d.ShowDialog($o); if($r -eq 'OK'){{'CHOSEN:'+$d.SelectedPath}}elseif($r){{'CHOSEN:'}}")
+    return os.path.dirname(d) if os.path.isfile(d) else d
 
 
 def pick_program(title):
     """A mods folder, found from a FILE the player points at; None when there is none (it then says where it looked). The window
     opens in %LOCALAPPDATA%: the launchers live there, and Windows hides that folder, so a folder window would not show it."""
-    ps = ('Add-Type -AssemblyName System.Windows.Forms; [Console]::OutputEncoding=[Text.Encoding]::UTF8; '
-          '$o=New-Object Windows.Forms.Form -Property @{TopMost=$true}; $d=New-Object Windows.Forms.OpenFileDialog; '
-          f"$d.Title='{title}'; $d.InitialDirectory=$env:LOCALAPPDATA; $d.RestoreDirectory=$true; "
-          "$d.Filter='Programs and ViceHook.dll|*.exe;ViceHook.dll|All files|*.*'; "
-          "if($d.ShowDialog($o) -eq 'OK'){$d.FileName}")
-    f = None
-    try:
-        r = subprocess.run(['powershell', '-NoProfile', '-STA', '-Command', ps], capture_output=True, text=True, encoding='utf-8')
-        if r.returncode == 0: f = r.stdout.strip()
-    except OSError:
-        pass
-    if f is None: f = input(f'{title}\nPaste its full path here: ').strip().strip('"')
+    f = window(title, "$d=New-Object Windows.Forms.OpenFileDialog; "
+               f"$d.Title='{title}'; $d.InitialDirectory=$env:LOCALAPPDATA; $d.RestoreDirectory=$true; "
+               "$d.Filter='Programs and ViceHook.dll|*.exe;ViceHook.dll|All files|*.*'; "
+               "$r=$d.ShowDialog($o); if($r -eq 'OK'){'CHOSEN:'+$d.FileName}elseif($r){'CHOSEN:'}")
+    if os.path.isdir(f):                                          # a typed folder: the known program in it, or beside it for mods
+        if os.path.basename(f).lower() == 'mods': f = os.path.dirname(f)
+        f = next((p for n in ('vodka.exe', 'vodka-znver5.exe', 'larp.exe', 'larp-znver5.exe', 'bin/larp.exe', 'bin/larp-znver5.exe')
+                  for p in [os.path.join(f, *n.split('/'))] if os.path.isfile(p)), f)
     d, looked = S.mods_look(f)
     if f.lower().endswith('.exe') and d: S.chosen_program = os.path.basename(f)
     if not d:
@@ -64,7 +70,8 @@ def pick_program(title):
             for m in looked: say(f'    {m}')
             say('  If that program only opens another one, choose the one that runs the game. If it is the right one, its mods folder')
             say('  is made when you install VISE or ViceHook for it: do that first.')
-        else: say('  That file is not a program. Choose the .exe you start the game with.')
+        elif not os.path.exists(f): say(f'  There is nothing at {f}. Check the spelling: Linux tells upper and lower case apart.' if S.wine() else f'  There is nothing at {f}.')
+        else: say('  That is not a program. Choose the .exe you start the game with.')
     return d
 
 
@@ -86,8 +93,11 @@ def add_loader(d):
     say(f'Do not copy the {LOADER} that is beside the program that runs the game, or in a folder named vise: it belongs to VISE and does not work in the mods folder.')
     if not yes('Open this folder now, so you can put it in?' + ('' if os.path.isdir(d) else ' (The folder is created first.)')): return False
     os.makedirs(d, exist_ok=True)
-    os.startfile(d)
-    say(f'The folder is open in a window. Copy {LOADER} into it.')
+    try:
+        os.startfile(d)
+        say(f'The folder is open in a window. Copy {LOADER} into it.')
+    except OSError:
+        say(f'Copy {LOADER} into that folder.')
     while not has_loader(d):
         if input('Press Enter when it is in, or type n to stop. ').strip().lower() in ('n', 'no'): return False
         if S.vise_copy(d): say(f'  This {LOADER} belongs to VISE and does not work here. Delete it, then put in the one from the ViceHook page, or install VISE completely.')
@@ -99,10 +109,10 @@ def add_loader(d):
 def mods_folder():
     """Every layer on this PC, also one that has no loader yet (named as such), then "somewhere else"."""
     found = []
-    say('Looking for the program you play GTA VI with, such as VODKA, LarpCity or LMB (up to 15 seconds)...')
+    say(f'Looking for the program you play GTA VI with, such as VODKA, LarpCity or LMB (up to {30 if S.wine() else 15} seconds)...')
     for w, d in S.mods_candidates(search=True):
         d = os.path.abspath(d)
-        if (has_loader(d) or S.layer_of(d)) and d.lower() not in [x.lower() for x in found]: found.append(d)
+        if (has_loader(d) or S.layer_of(d)) and not any(S.same(d, x) for x in found): found.append(d)
     if found: say('Which one do you play with?' if len(found) > 1 else 'Found:')
     else: say('It was not found by itself.')
     for i, d in enumerate(found, 1):
@@ -116,7 +126,8 @@ def mods_folder():
             if a.isdigit() and 1 <= int(a) <= n: break
         if int(a) < n: d = found[int(a) - 1]
     while not d:
-        say('In the window that opens, choose the program (.exe) that runs the game, for example vodka.exe or larp.exe.')
+        if S.wine(): say('Name the Windows program (.exe) that runs the game, for example /home/me/Games/VODKA/vodka.exe.')
+        else: say('In the window that opens, choose the program (.exe) that runs the game, for example vodka.exe or larp.exe.')
         say('It is fine to choose ViceHook.dll instead, if you know where it is.')
         d = pick_program('Choose the program that runs the game')
         if not d:
@@ -173,7 +184,7 @@ def choose(what, found, title, good, wrong, pick=None):
     uniq = []
     for w, d in found:
         d = os.path.abspath(d)
-        if good(d) and d.lower() not in [x[1].lower() for x in uniq]: uniq.append((w, d))
+        if good(d) and not any(S.same(d, x[1]) for x in uniq): uniq.append((w, d))
     if len(uniq) == 1:
         say(f'{what}:\n  {uniq[0][1]}')
         if yes('Is this right?'): return uniq[0][1]
@@ -187,7 +198,7 @@ def choose(what, found, title, good, wrong, pick=None):
         if int(a) <= len(uniq): return uniq[int(a) - 1][1]
     else:
         say(f'{what}: not found by itself.')
-    say(f'In the window that opens: {title[0].lower() + title[1:]}.')
+    if not S.wine(): say(f'In the window that opens: {title[0].lower() + title[1:]}.')
     while True:
         d = pick(title)
         if not d: raise S.Fail('no folder was chosen')
@@ -207,7 +218,14 @@ def game_folder(mods, given=None):
                   lambda d: os.path.isfile(os.path.join(d, S.EXE)), f'This folder has no {S.EXE}.')
 
 
+_asked = False
+
+
 def closed():
+    global _asked
+    if S.wine() and not _asked:                                   # Wine shows only the programs of its own prefix
+        accept('On Linux the installer may not see that the game is running. Is the game closed?')
+        _asked = True
     while S.game_running():
         input('The game is running. Close it, then press Enter. ')
 
@@ -218,6 +236,7 @@ def can_write(*dirs):
         try:
             open(p, 'w').close(); os.remove(p)
         except OSError:
+            if S.wine(): raise S.Fail(f'the setup may not write to {d}. Make that folder writable for your user, then run this again')
             raise S.Fail(f'Windows does not let the setup write to {d}. Right-click the .bat file and choose '
                          '"Run as administrator"')
 
