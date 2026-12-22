@@ -64,7 +64,7 @@ The main release holds both versions. Pick your preference during the install.
 <td><img src="docs/images/readme/disc-ambient_treasure_chest.png" width="44" align="left" hspace="10" vspace="8" alt="Chest emblem"> <b>Outfits to find</b><br>500 places in the world, more to come</td>
 </tr>
 <tr>
-<td><img src="docs/images/readme/disc-house.png" width="44" align="left" hspace="10" vspace="8" alt="House emblem"> <b>Its own white room</b><br>Clothes, Salon and Tattoo Parlor open there</td>
+<td><img src="docs/images/readme/disc-house.png" width="44" align="left" hspace="10" vspace="8" alt="House emblem"> <b>Its own white room</b><br>For Clothes, Salon and Tattoo Parlor</td>
 <td><img src="docs/images/readme/disc-store_mall.png" width="44" align="left" hspace="10" vspace="8" alt="Store emblem"> <b>Our own store</b><br>Leonida Outfitters, on Ocean Beach</td>
 </tr>
 <tr>
