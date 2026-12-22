@@ -78,7 +78,7 @@ inline bool make(Slot& s, void* detour, void* tramp, bool onTop, Say say) {
     const bool hooked = jumps(s.fn);
     if (hooked && !onTop) return false;
     if (hooked && isOurThunk(follow(s.fn))) {
-        snprintf(line, sizeof line, "%s is in use by Wardrobe Studio or Reborn just now", s.name);
+        snprintf(line, sizeof line, "%s is in use by another copy of this hook just now", s.name);
         say(line);
         return false;
     }
@@ -117,4 +117,17 @@ inline void queued(Slot& s, bool on) {
 }
 
 inline bool covered(const Slot& s) { return s.enabled && memcmp(s.fn, s.armed, sizeof s.armed) != 0; }
+
+inline bool passOn(const Slot& s, void* onward) {
+    if (s.armed[0] != 0xE9 || !onward) return false;
+    int32_t d;
+    memcpy(&d, s.armed + 1, 4);
+    uint8_t* relay = s.fn + 5 + d;
+    static constexpr uint8_t kJump[] = {0xFF, 0x25, 0, 0, 0, 0};
+    __try {
+        if (memcmp(relay, kJump, sizeof kJump) != 0) return false;
+        InterlockedExchange64(reinterpret_cast<volatile LONG64*>(relay + sizeof kJump), reinterpret_cast<LONG64>(onward));
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
 }

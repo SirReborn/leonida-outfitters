@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(WardrobeStudio LANGUAGES C CXX)
+project(WardrobeStudio VERSION 2.0.0 LANGUAGES C CXX)
 
 # Wardrobe Studio: a ViceHook plugin (.asi) for GTA VI 1.0.2.1. All rights reserved (see LICENSE).
 
@@ -31,19 +31,29 @@ add_library(ws_minhook STATIC
   src/third_party/minhook/src/hde/hde64.c)
 target_compile_options(ws_minhook PRIVATE /W0)
 
-# Release build (release-cleanup-1): -DRELEASE_BUILD=ON compiles the development-only code OUT. OFF (the default)
-# builds exactly what was built before.
-option(RELEASE_BUILD "Build for players: development-only code compiled out" OFF)
 add_library(WardrobeStudio SHARED
   src/main.cpp
   src/autoadd.cpp
   src/util.cpp
   src/config.cpp
   src/studio.cpp
+  src/room.cpp
+  src/third_party/kerosene/spawn.cpp
   src/store.cpp
   src/ui.cpp
   src/pauseentry.cpp
+  src/choicebox.cpp
+  src/salon.cpp
+  src/tattoopage.cpp
+  src/handview.cpp
+  src/feet.cpp
+  src/mousezoom.cpp
+  src/shotfix.cpp
+  src/tattoofree.cpp
+  src/tattooreplace.cpp
+  src/tattoohide.cpp
   src/nativeshop.cpp
+  src/phonehold.cpp
   src/vest.cpp
   src/scriptcode.cpp
   src/takeoff.cpp
@@ -53,11 +63,10 @@ add_library(WardrobeStudio SHARED
 )
 set_target_properties(WardrobeStudio PROPERTIES OUTPUT_NAME "WardrobeStudio" SUFFIX ".asi" PREFIX "")
 target_include_directories(WardrobeStudio PRIVATE "${VICEHOOK_SDK}/inc" src)
-target_link_libraries(WardrobeStudio PRIVATE "${VICEHOOK_SDK}/lib/ViceHook.lib" "${VICEHOOK_SDK}/lib/UiKit.lib" delayimp nlohmann_json::nlohmann_json ws_minhook)
+target_link_libraries(WardrobeStudio PRIVATE "${VICEHOOK_SDK}/lib/ViceHook.lib" "${VICEHOOK_SDK}/lib/UiKit.lib" delayimp gdi32 nlohmann_json::nlohmann_json ws_minhook)
 target_link_options(WardrobeStudio PRIVATE /DELAYLOAD:UiKit.dll)
-target_compile_definitions(WardrobeStudio PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE
-                           $<$<BOOL:${RELEASE_BUILD}>:RELEASE_BUILD=1>)
-# /Brepro: no time stamp in the file (as World Builder). No /Zi and no /DEBUG in Release, so no PDB path is written.
+target_compile_definitions(WardrobeStudio PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
+# /Brepro: no time stamp in the file. No /Zi and no /DEBUG in Release, so no PDB path is written.
 target_compile_options(WardrobeStudio PRIVATE /W4 /utf-8 /EHsc /permissive- /wd4100 /wd4505 /Brepro)
 target_link_options(WardrobeStudio PRIVATE /Brepro)
 

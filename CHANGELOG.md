@@ -1,11 +1,80 @@
 # Changelog
 
-All notable changes to Wardrobe Studio. Versions follow [Semantic Versioning](https://semver.org/). Each version's zip is on the
+All notable changes to Leonida Outfitters, called Wardrobe Studio before 2.0. Versions follow [Semantic Versioning](https://semver.org/). Each version's zip is on the
 Releases page.
 
 How versions after 1.0.0 work: 1.0.0 has every reviewed piece. Pieces that do not sit right yet are in the
 **Experimental** section. Each later version moves a batch of fixed pieces to their proper place and names
 them here, under "Fixed" ("these pieces can now be worn properly"), with each piece's new menu path.
+
+## [2.0.0] - 2026-12-22
+
+**Wardrobe Studio is now Leonida Outfitters.** One zip holds two versions, and Install.bat asks which one you want:
+**Wardrobe Studio**, a free store in your pause menu, or **Immersive**, where you buy clothes in stores and find outfits in the world.
+
+### The big ones
+- **Immersive (early version).** A second way to play. More than 23,000 pieces hang in over 60 stores, stalls and gas stations around Leonida, for in-game money.
+- **Our own store.** Leonida Outfitters on Ocean Beach is on the map, with the pieces no other store has.
+- **500 places with an outfit to find.** Outfits wait in lockers, coat racks, bags, boxes and trash cans at places that suit them, and glow a little when you are close. **Take** puts one
+  in your wardrobe, **Take and Wear** puts it on right away. One is inside our own store. All places are in `outfit-places.md`.
+- **A Salon in your pause menu.** Over 2,100 looks: hair, hair colors, beards, brows, makeup, nails, piercings and grillz.
+- **A Tattoo Parlor in your pause menu.** Over 1,500 tattoos for Jason and Lucia, well over a thousand of them new.
+- **A bright white room.** The wardrobe no longer opens in a garage. Clothes, Salon and Tattoo Parlor all open in a room of their own.
+
+### Immersive
+- Prices fit the place: a thrift store asks thrift store prices.
+- The game's salons and tattoo studios sell our hairstyles, colors, makeup, nails, tattoos, piercings and grillz.
+- What you buy or find is in your safehouse wardrobe.
+- These are only in Wardrobe Studio: Experimental pieces, bag straps, mannequin parts and clothes made for bigger bodies.
+- Want to switch? Run Install.bat again and choose the other version.
+
+### Wardrobe Studio
+- The row in the pause menu is now called **Wardrobe Studio**, and asks where you want to go: **Clothes**, **Salon** or **Tattoo Parlor**.
+- Nails, piercings and grillz are back, sorted and in the right place. Everything is still free.
+
+**Salon**
+- Many more hairstyles, beards, brows, makeup looks and nails, and many more colors for hair and beards.
+- The camera moves in close on Lucia's hand when you look at nails. Press H to see the other hand.
+- When you look at toenails, the camera moves to the foot and the shoes come off. They go back on afterwards.
+
+**Tattoo Parlor**
+- A new tattoo takes the place of an old one where the two really cover each other. Tattoos beside it stay.
+- The preview shows which tattoos will go before you pick one. To keep them all, set `tattoo_replace=0` under `[Tattoos]` in `WardrobeStudio.ini`.
+- Taking a tattoo off is free.
+- The tattoos Jason has from the start are under **Mementos**, so you can take them off and put them back on.
+- The camera looks properly at Jason's right ribs and the back of his head.
+
+**All three pages**
+- No phone calls or texts while a page is open.
+- In the Salon and the Tattoo Parlor, hold the right mouse button to zoom out and the left one to zoom in.
+- The white room is made ready shortly after your save has loaded.
+- Too bright or too dark? Change `room_brightness` (0 to 20) under `[Shop]` in `WardrobeStudio.ini`. With `own_room=0` the wardrobe opens in the garage again.
+
+### Fixed
+- The screen could stay black for good when the wardrobe did not open. It now tries once more, and if that fails it brings you back.
+- Mannequin heads can be worn again. They work like masks: choose one in the wardrobe, then put it on or take it off from the wheel.
+- Hairstyles and makeup from VISE and Kerosene did not work with Wardrobe Studio installed. They should work again now. Tell us if they don't.
+- Your saved outfits stay protected when the mod More Saved Outfits is installed as well, whichever of the two loads first. Use its version 1.0.1 or newer.
+- The camera shows the neck, not the hand, for Lucia's Layered Choker Set (Black & Silver).
+- Misspelled names of 28 pieces and outfits, for example "Brian'S Trucker Cap" and "Lc Baseball Cap".
+- If the wardrobe opens in the garage, a car parked there is hidden while you are inside, and is back when you leave.
+- On a game build it was not made for, Wardrobe Studio now says so and does nothing.
+
+### Installer
+- `Install.bat` and `Uninstall.bat` have a new look: choose with the arrow keys, and one progress bar shows the build. Esc stops at any question.
+- An update keeps your settings and outfits. You do not have to remove 1.0 first.
+- Ctrl+C no longer interrupts the installer while it puts files in place.
+- It tells you when you choose PengVIn. That is a native Linux program and does not load mods made for Windows.
+- `ViceHook.log` gets far fewer lines from Wardrobe Studio. For the full log, set `details=1` under `[Log]` in `WardrobeStudio.ini`.
+
+### Known issues
+- Outfits in the world are an early version. More places will come and some will move.
+- In Immersive, a new tattoo from the game's tattoo studios does not replace an old one under it yet.
+- Some tattoos seem to be missing a part, or sit in an odd place. In Wardrobe Studio they are under **Experimental**.
+- While you scroll fast through tattoos, your own tattoos can show up in the wrong place. Scroll past and back, and they are right again.
+- The camera is off for some rings, and shows one foot instead of both for toenails.
+- Aprons are under Tops > Jackets > Work. They will get a place of their own.
+- Lucia's hand trembles a little in the close-up of her nails. You only see it there.
 
 ## [1.0.9-beta.1] - 2026-12-21
 
@@ -48,7 +117,8 @@ A test version: 1.0.8 with an installer made for Linux as well, not yet tried on
 - Lucia's outfit 21 in Story > Mission Looks (43 before) has a proper name: "Blue Satin Bandeau Set".
 - Nails, piercings and grillz are no longer in Wardrobe Studio. They belong in the salon and the tattoo parlour, where
   ExtendedShops sells them. The Nails and Piercings lists are gone, and so are 56 earrings that ExtendedShops sells as its
-  own. Outfits no longer hold these pieces; they keep all their clothes. Pieces you already own are kept in your save.
+  own. They will return in a future update, when they are sorted properly. Outfits no longer hold these pieces; they keep
+  all their clothes. Pieces you already own are kept in your save.
   Only the nipple piercings are still here, in One Pieces > Costume. Two small hoop earrings in
   Jason's Experimental list are gone too.
 - Jason's hazmat suit and its gloves have proper names: **Hazmat Suit** (One Pieces > Jumpsuits) and **Chemical Gloves**
@@ -101,8 +171,7 @@ A test version: 1.0.8 with an installer made for Linux as well, not yet tried on
   Before, they were in Tops > Jackets > Suit.
 - Jason's "Rubber Gloves" are a novelty item. They are now called "Novelty Rubber Gloves" and are in Accessories > Gloves > Costume.
   Before, they were in Accessories > Gloves > Work & Sport.
-- An update keeps your settings and studio spots when the plugin moves to VISE's `plugins` folder. The installer moves
-  them along.
+- An update keeps your settings when the plugin moves to VISE's `plugins` folder. The installer moves them along.
 - The wardrobe page is empty when Native mods is off in the VODKA launcher. The installer now tells you so at the end.
 - With VISE 0.9.1, the Wardrobe row in the pause menu has its own icon, and a click on it closes the menu and opens the wardrobe.
   Since 0.9.0, VISE no longer passes that click on to the game.

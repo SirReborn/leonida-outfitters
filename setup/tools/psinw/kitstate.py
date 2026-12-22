@@ -2,6 +2,7 @@
 
     python -I kitstate.py <our kit.zmt> <game character_kits_streamed.zmt> <out.zmt> <ops.tsv>
     python -I kitstate.py --check <in.zmt> <out.zmt> <game character_kits_streamed.zmt> <ops.tsv>
+    --tag <kit tag> in front: `list` writes this tag instead of the wear-state list
 
 ops.tsv (tab separated, no head line, '#' = comment), one op per line:
     <id> list  <state>,<state>,...          the player wear-state list (kit tag 1C65C1AA) becomes exactly this
@@ -177,6 +178,7 @@ def check(in_path, out_path, game_path, ops):
 
 if __name__ == '__main__':
     v = sys.argv[1:]
+    if v[:1] == ['--tag']: T_LIST = int(v[1], 16); v = v[2:]      # another list of the asset than the wear states, e.g. its camera places
     if len(v) == 5 and v[0] == '--check': sys.exit(0 if check(v[1], v[2], v[3], ops_of(v[4])) else 1)
     if len(v) != 4: sys.exit(__doc__)
     build(v[0], v[1], v[2], ops_of(v[3]))

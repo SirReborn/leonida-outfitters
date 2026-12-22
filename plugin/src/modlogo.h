@@ -5,10 +5,7 @@
 
 namespace modlogo {
 
-constexpr const char* kReborn = "reborn";
 constexpr const char* kWardrobeStudio = "wardrobestudio";
-constexpr const char* kAnimMenu = "animmenu";
-constexpr const char* kWorldBuilder = "worldbuilder";
 
 inline int sizeAt(int i) { return i < 33 ? 16 + i : i < 57 ? 50 + (i - 33) * 2 : 100 + (i - 57) * 4; }
 constexpr int kSizeCount = 33 + 24 + 8;
@@ -30,7 +27,7 @@ inline std::wstring file(const std::wstring& dir, const char* key, int px) {
 }
 
 inline const char* keyOf(const std::string& token) {
-    static const char* const kKeys[] = {kReborn, kWardrobeStudio, kAnimMenu, kWorldBuilder};
+    static const char* const kKeys[] = {kWardrobeStudio};
     if (token.compare(0, 5, "logo:") != 0) return nullptr;
     for (const char* k : kKeys)
         if (token.compare(5, std::string::npos, k) == 0) return k;

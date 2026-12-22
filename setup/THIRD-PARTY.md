@@ -9,5 +9,5 @@
 | Python 3.12.10, the unchanged "embeddable package" from python.org | `python/` | Python Software Foundation | PSF-2.0, and the licences of the parts inside it (OpenSSL, SQLite, libffi, zlib and others): `python/LICENSE.txt` | runs setup.py and the writers |
 
 The Python writers in `tools/psinw/` and `setup.py` are Wardrobe Studio's own code. The recipe holds no game files:
-item and template ids, hashes, our own names and prices. The game's files are read from your own game when the
+item and template ids, hashes, our own names and prices, and our own pictures of the hairstyles (`ttdb_ui.ttpf`). The game's files are read from your own game when the
 setup runs and are never part of the download.

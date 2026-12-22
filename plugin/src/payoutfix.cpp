@@ -3,8 +3,7 @@
 // item rows when its item files are loaded (0x1EB6880), and adds to what is linked already. Our pack brings second copies
 // of those files, so the linking can run twice: the amount is multiplied by itself ($6,250 became $39,062,500). Here every
 // modifier linked more than once to a row is put back to once. In the game's own file and in ours no row names one modifier
-// twice, so a repeat is always the fault. The same can be read from outside the
-// game: tools\re\awardmods.py.
+// twice, so a repeat is always the fault.
 #include "payoutfix.h"
 
 #include "common.h"

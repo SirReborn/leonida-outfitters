@@ -312,7 +312,7 @@ const char* makeOwn(uint8_t* settings) {
         if (icons != 2) return "icon";
         budget = 1500;
         at = findLabel(r.child, 0, budget, e);
-        if (!at || !setText(at, e, "PM_INDX_SET", "Wardrobe")) return "label";
+        if (!at || !setText(at, e, "PM_INDX_SET", "Wardrobe Studio")) return "label";
         setName(at, "RawText");  // the words themselves, not the name of a game text
         if (const char* bad = makeEvent(r.child)) return bad;
         int links = 0;
@@ -531,7 +531,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     info->abi_major = VISE_ABI_MAJOR;
     info->abi_minor = 6;
     info->name = VIEW("Wardrobe Studio pause row");
-    info->version = VIEW("2.5");
+    info->version = VIEW("2.7");
     info->author = VIEW("the Wardrobe Studio authors");
     g_host = host;
     g_live = true;
@@ -553,7 +553,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
         g_eatsClicks = host->abi_minor >= 9;
         vise_pause_entry_desc_v1 row{};
         row.size = sizeof row;
-        row.label = VIEW("Wardrobe");
+        row.label = VIEW("Wardrobe Studio");
         row.on_select = onSelect;
         const vise_status_t s = host->register_pause_entry(host->ctx, &row, &g_row);
         if (s == VISE_OK && host->register_tick(host->ctx, tick, nullptr, &g_tick) != VISE_OK) {

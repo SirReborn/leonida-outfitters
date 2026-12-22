@@ -18,6 +18,7 @@ extern HMODULE g_module;
 
 std::string fmt(const char* pattern, ...);
 void log(const char* pattern, ...);
+void detail(const char* pattern, ...);
 void notify(const char* pattern, ...);
 uint32_t joaat(const char* text);
 

@@ -29,7 +29,11 @@ bool write(uint64_t at, const uint8_t* bytes, size_t n) {
     DWORD old = 0, ignored = 0;
     if (!open && !VirtualProtect(to, n, PAGE_READWRITE, &old)) return false;
     bool ok = true;
-    if (n == 4 && (at & 3) == 0) {
+    if (n == 2 && (at & 1) == 0) {
+        uint16_t v;
+        memcpy(&v, bytes, 2);
+        __try { InterlockedExchange16(reinterpret_cast<volatile SHORT*>(at), SHORT(v)); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; }
+    } else if (n == 4 && (at & 3) == 0) {
         uint32_t v;
         memcpy(&v, bytes, 4);
         __try { InterlockedExchange(reinterpret_cast<volatile LONG*>(at), LONG(v)); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; }
@@ -78,5 +82,11 @@ bool restore(uint64_t program, Patch& p) {
     if (!p.on || !write(at, p.game, p.size)) return false;
     p.on = false;
     return true;
+}
+
+bool restoreOurs(uint64_t program, Patch& p) {
+    const uint64_t at = codeAt(program, p.offset, p.size, p.name);
+    if (at && !holds(at, p.game, p.size) && !holds(at, p.ours, p.size)) return false;
+    return restore(program, p);
 }
 }

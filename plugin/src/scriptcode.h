@@ -31,4 +31,5 @@ struct Patch {
 bool isGame(uint64_t program, const Patch& p);
 bool put(uint64_t program, Patch& p, const uint8_t* bytes);
 bool restore(uint64_t program, Patch& p);
+bool restoreOurs(uint64_t program, Patch& p);
 }

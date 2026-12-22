@@ -1,6 +1,6 @@
 # About this source
 
-This is the code of Wardrobe Studio, published so you can see what it does. It is source-available, not open source: see
+This is the code of Leonida Outfitters (called Wardrobe Studio before 2.0), published so you can see what it does. It is source-available, not open source: see
 [TERMS.md](TERMS.md).
 
 ## What the installer does
@@ -10,8 +10,11 @@ in these files:
 | File | What it does |
 |---|---|
 | `setup/easy.py` | The questions you see: folders, build, install, uninstall |
+| `setup/look.py` | How the installer looks: colors, choices, progress bar |
 | `setup/setup.py` | Checks your game version, builds the files, backs up, installs, puts everything back |
 | `setup/tools/psinw/` | Writes our pieces, sections, names and prices into copies of the game's lists |
+| `setup/tools/psinw/immersive.py` | Immersive version: puts our pieces, prices and racks into copies of the game's stores |
+| `setup/icons.py` | Makes the three pictures of the choice box from your own copy of the game |
 | `setup/supported.json` | SHA-256 of the game files the setup reads, to check your game version |
 
 The setup scripts have no network code. `vicerpf.exe` is a general tool for the game's archives: it also has a window, small web
@@ -21,10 +24,11 @@ servers for your own PC and a download of a public name list. The setup uses non
 
 | Folder | What it becomes |
 |---|---|
-| `plugin/` | `WardrobeStudio.asi`: the Wardrobe row in the pause menu, opens the wardrobe page, your studio spots |
+| `plugin/` | `WardrobeStudio.asi`: the Wardrobe Studio row in the pause menu, opens the wardrobe, salon and tattoo pages and puts you back afterwards |
 | `uikit/` | `UiKit.dll`: draws messages on the screen and reads keyboard and pad |
 | `wsarchives/` | `WardrobeStudioArchives.dll`: lets the game load the files the setup built |
-| `viserow/` | `0-WardrobeStudioRow.asi`: the Wardrobe row in the pause menu when you use VISE |
+| `viserow/` | `0-WardrobeStudioRow.asi`: the Wardrobe Studio row in the pause menu when you use VISE |
+| `worldoutfits/` | `WorldOutfits.asi`: the outfits you find in the world (Immersive version only) |
 | `shared/` | The ViceHook plugin SDK and the header of UiKit |
 
 ## Files in the zip you cannot read as text
@@ -33,18 +37,20 @@ servers for your own PC and a download of a public name list. The setup uses non
 |---|---|
 | `setup/python/` | The official Python 3.12.10 embeddable package (64-bit) from python.org, unchanged. SHA-256 of their zip: `4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3` |
 | `setup/tools/vicerpf/vicerpf.exe` | [vicerpf](https://github.com/0x000NULL/vicerpf) by Ethan Aldrich (MIT), commit `144a3d80cf8a8468e50ae70cc5b759322af81def`, with `setup/tools/vicerpf/wardrobe-studio.patch` |
-| `mods/WardrobeStudio.asi`, `mods/UiKit.dll`, `mods/WardrobeStudioArchives.dll` | Built from this source |
+| `mods/WardrobeStudio.asi`, `mods/UiKit.dll`, `mods/WardrobeStudioArchives.dll`, `mods/WorldOutfits.asi` | Built from this source |
 | `setup/recipe/pause/0-WardrobeStudioRow.asi` | Built from `viserow/` |
-| `setup/recipe/pack/data/ttdb/ui/ttdb_ui.ttpf` | Our own picture: the pink WS tile |
+| `setup/recipe/pack/data/ttdb/ui/ttdb_ui.ttpf` | Our own pictures: the pink WS tile and the hairstyle tiles |
 
 ## What is left out
 - **`setup/recipe/`**: the lists with our piece names, sorting, sections and outfits. They are in the zip, because the
   setup needs them, but not here. Without them the setup in this repository does not run.
+- **The table of tattoos that cover each other** (`plugin/src/tattoooverlap.inc`). An empty one is here in its place, so a plugin you build
+  yourself does not take old tattoos off.
 - Most comments in `plugin/src`.
 - Game files. There are none here or in the zip.
 
 ## Check the download
-- The release page shows the SHA-256 of the zip. In PowerShell: `Get-FileHash wardrobe-studio-1.0.8.zip`
+- The release page shows the SHA-256 of the zip. In PowerShell: `Get-FileHash leonida-outfitters-2.0.0.zip`
 - `SHA256SUMS.txt` in the zip lists every file. The installer scripts there are the same files as here.
 
 ## Build it yourself
@@ -56,7 +62,7 @@ cmake -S plugin -B plugin\build -G "Visual Studio 17 2022" -A x64 -DRELEASE_BUIL
 cmake --build plugin\build --config Release
 ```
 
-`uikit`, `wsarchives` and `viserow` build the same way, without the first line and without `-DRELEASE_BUILD=ON`.
+`uikit`, `wsarchives`, `viserow` and `worldoutfits` build the same way, without the first line and without `-DRELEASE_BUILD=ON`.
 
 For `vicerpf.exe` you need Git and Rust 1.100.1 (`x86_64-pc-windows-msvc`):
 

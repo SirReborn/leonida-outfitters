@@ -2,10 +2,15 @@
 #include "config.h"
 
 #include <algorithm>
-#include <cstdlib>
+
+#include "inifile.h"
 
 namespace cfg {
 bool nativeShopTeleport = true;
+bool pages = true;
+bool choiceBox = true;
+bool ownRoom = true;
+int roomBrightness = 15;
 bool turnKeysBlock = true;
 bool turnKeysGuard = true;
 int truekeysArrows = 1;
@@ -13,42 +18,44 @@ int autoAddPerSecond = 20;
 bool autoAddEnabled = false;
 bool keepVest = true;
 bool takeOffAny = true;
+bool mannequinHeads = true;
 bool ownWorn = true;
 bool hideBody = true;
 bool noFiller = true;
+bool tattooReplace = true;
 bool keepSaved = true;
 bool wearStyle = false;
-bool ownedLog = true;
+bool details = false;
 
 namespace {
-
-int setting(const wchar_t* section, const wchar_t* key, int preset) {
-    const std::wstring file = ws::moduleDir() + L"WardrobeStudio.ini";
-    wchar_t value[32] = {};
-    GetPrivateProfileStringW(section, key, L"", value, DWORD(std::size(value)), file.c_str());
-    if (value[0]) return _wtoi(value);
-    WritePrivateProfileStringW(section, key, std::to_wstring(preset).c_str(), file.c_str());
-    return preset;
+int setting(const wchar_t* section, const wchar_t* key, int preset, const char* about) {
+    return inifile::number(ws::moduleDir() + L"WardrobeStudio.ini", section, key, preset, about);
 }
 }
 
 void load() {
-    nativeShopTeleport = setting(L"Shop", L"native_shop_teleport", 1) != 0;
-    turnKeysBlock = setting(L"Shop", L"turn_keys_block", 1) != 0;
-    turnKeysGuard = setting(L"Shop", L"turn_keys_guard", 1) != 0;
-    truekeysArrows = setting(L"Shop", L"truekeys_arrows", 1);
-    const int pace = setting(L"AutoAdd", L"per_second", 20);
+    nativeShopTeleport = setting(L"Shop", L"native_shop_teleport", 1, "1 = the pages open in their own room or in the garage, 0 = where you stand") != 0;
+    pages = setting(L"Shop", L"pages", 1, "1 = the pause menu row opens the clothes, salon and tattoo pages, 0 = they stay closed, for the Immersive version") != 0;
+    choiceBox = setting(L"Shop", L"choice_box", 1, "1 = the pause menu row asks for wardrobe, salon or tattoo parlor, 0 = it opens the wardrobe at once") != 0;
+    ownRoom = setting(L"Shop", L"own_room", 1, "1 = the pages open in the white room, 0 = in the garage") != 0;
+    roomBrightness = std::clamp(setting(L"Shop", L"room_brightness", 15, "how bright the white room is, 0 to 20"), 0, 20);
+    turnKeysBlock = setting(L"Shop", L"turn_keys_block", 1, "1 = A and D only turn the character on the page, 0 = they move in the grid as well") != 0;
+    turnKeysGuard = setting(L"Shop", L"turn_keys_guard", 1, "1 = the grid stands still while A or D is held, 0 = it can move") != 0;
+    truekeysArrows = setting(L"Shop", L"truekeys_arrows", 1, "arrow keys in the grid beside the mod TrueKeys: 1 = when it is installed, 2 = always, 0 = off");
+    const int pace = setting(L"AutoAdd", L"per_second", 20, "how many pieces a second are added when enabled is 1");
     autoAddPerSecond = pace > 0 ? std::min(pace, 1000) : 20;
 
-    autoAddEnabled = setting(L"AutoAdd", L"enabled", 0) == 1;
-    keepVest = setting(L"Vest", L"keep_worn", 1) != 0;
-    takeOffAny = setting(L"Wardrobe", L"take_off_any", 1) != 0;
-    ownWorn = setting(L"Wardrobe", L"own_worn", 1) != 0;
-    hideBody = setting(L"Wardrobe", L"hide_body", 1) != 0;
-    noFiller = setting(L"Wardrobe", L"no_filler", 1) != 0;
-    wearStyle = setting(L"Shop", L"wear_style", 0) != 0;
-    keepSaved = setting(L"Outfits", L"keep_saved", 1) != 0;
-    ownedLog = setting(L"Log", L"owned_log", 1) != 0;
-    ws::log("pause row opens the game's shop page %s", nativeShopTeleport ? "at the studio spot" : "where you stand");
+    autoAddEnabled = setting(L"AutoAdd", L"enabled", 0, "0 = you take the pieces yourself for $0, 1 = every piece is put into your wardrobe at once") == 1;
+    keepVest = setting(L"Vest", L"keep_worn", 1, "1 = an empty bulletproof vest stays on, 0 = the game takes it off") != 0;
+    takeOffAny = setting(L"Wardrobe", L"take_off_any", 1, "1 = every worn piece can be taken off, 0 = only what the game allows") != 0;
+    mannequinHeads = setting(L"Wardrobe", L"mannequin_heads", 1, "1 = a mannequin head goes on when you choose it, 0 = it does not") != 0;
+    ownWorn = setting(L"Wardrobe", L"own_worn", 1, "1 = free pieces you wear count as yours, so the look can be saved as an outfit, 0 = they do not") != 0;
+    hideBody = setting(L"Wardrobe", L"hide_body", 1, "1 = your own body does not show through mannequin, ghost and tail pieces, 0 = it does") != 0;
+    noFiller = setting(L"Wardrobe", L"no_filler", 1, "1 = the game adds no pants, top or shoes by itself, 0 = it does") != 0;
+    wearStyle = setting(L"Shop", L"wear_style", 0, "not finished, leave it at 0") != 0;
+    tattooReplace = setting(L"Tattoos", L"tattoo_replace", 1, "1 = a new tattoo takes off the ones it covers, 0 = all of them stay") != 0;
+    keepSaved = setting(L"Outfits", L"keep_saved", 1, "1 = the game does not empty a saved outfit that holds a piece you do not own, 0 = it does") != 0;
+    details = setting(L"Log", L"details", 0, "1 = much more is written to ViceHook.log, only useful when looking for a fault") != 0;
+    ws::log("the pages %s", !pages ? "are switched off in WardrobeStudio.ini" : nativeShopTeleport ? "open at the studio spot" : "open where you stand");
 }
 }

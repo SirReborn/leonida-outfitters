@@ -4,7 +4,10 @@
 #include "pauseentry.h"
 
 #include "autoadd.h"
+#include "choicebox.h"
+#include "config.h"
 #include "nativeshop.h"
+#include "salon.h"
 #include "studio.h"
 
 namespace pauseentry {
@@ -72,17 +75,20 @@ void tick() {
     }
     if (pickedOnVise()) open = true;
     if (!open) return;
-    if (nativeshop::busy()) {
-        ws::log("pause entry: row picked while the game's shop page is being opened / is up: ignored");
+    if (!cfg::pages) {
+        ws::log("pause entry: row picked, but the pages are switched off in WardrobeStudio.ini: ignored");
+        return;
+    }
+    if (nativeshop::busy() || salon::busy() || studio::away()) {
+        ws::log("pause entry: row picked while the game's shop page is being opened / is up, or on the way back: ignored");
         return;
     }
     if (autoadd::running()) {
         ws::log("pause entry: row picked while pieces are added (%d %%): not opened", autoadd::percent());
-        ws::notify("Wardrobe Studio: Wardrobe opens after adding (%d %%)", autoadd::percent());
+        ws::notify("Wardrobe Studio: Clothes open after adding (%d %%)", autoadd::percent());
         return;
     }
-    ws::log("pause entry: opening the game's shop page");
-    studio::openShopFromPause();
+    choicebox::open();
 }
 
 }

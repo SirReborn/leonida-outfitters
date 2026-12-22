@@ -1,21 +1,21 @@
-# Wardrobe Studio Setup (version 4)
+# Wardrobe Studio Setup (version 5)
 
 **Most players do not need this page: double-click `Install.bat` in the folder above.** It does all the steps below.
 This page is for doing it by hand in a command window. Python is included: where a command says `python`, use
 `python\python.exe` from this folder, or your own Python 3.10 or newer.
 
 Wardrobe Studio adds over 24,000 pieces (colours included), new sections, more than 2,300 outfits in the game's own Outfits page and our own
-shop page to the game's own wardrobe. To do that,
+shop page to the game's own wardrobe, and hairstyles, hair colours, make-up, nails, piercings, grillz and tattoos to its salon and tattoo pages. To do that,
 the game's item files have to be changed. Those files belong to the game, so we do not put them in the download.
 **This setup makes them on your PC, from your own game.** The download only holds what Wardrobe Studio adds: lists of
-piece numbers, section names, our own piece names and prices.
+piece numbers, section names, our own piece names and prices, and our own pictures of the hairstyles.
 
 ## What you need
 - The game, version **1.0.2.1** (the setup checks it and stops if your version is different).
 - The Wardrobe Studio plugin in your `mods` folder (from the same download).
 - About **2 GB free disk space** while it runs (it leaves about 520 MB behind).
 - A mod loader: a `ViceHook.dll` in your `mods` folder (whichever one you use), or VISE 0.9.1. It is not in this download.
-  VISE 0.8.0 works too, and 0.6.2 is the oldest that works. With 0.9.0, a click on the Wardrobe row in the pause menu may do nothing.
+  VISE 0.8.0 works too, and 0.6.2 is the oldest that works. With 0.9.0, a click on the Wardrobe Studio row in the pause menu may do nothing.
 - The game **closed**.
 
 ## Steps
@@ -27,12 +27,13 @@ piece numbers, section names, our own piece names and prices.
    `python setup.py check --game "<your game folder>"`
    It reads the files it needs from your game and compares each one with the version Wardrobe Studio was made for.
    It changes nothing. "game supported" means you can go on.
-3. Build the files (about a minute, longer on a slow PC):
+3. Build the files (one to three minutes, longer on a slow PC):
    `python setup.py build --game "<your game folder>" --mods "<your mods folder>" --out "<a new empty folder>" --keep-work`
    At the end it checks every file it made and writes `setup.log`. With `--mods`, the pause menu gets one row for
-   each of our mods it finds there (Wardrobe, Animations, World Builder), and on LarpCity v1.4 or newer
+   each of our mods it finds there (Wardrobe Studio, Animations, World Builder), and on LarpCity v1.4 or newer
    also LarpCity's own "LARP settings" row (`--layer-row on|off` to choose yourself). The pause menu holds 11 rows at most. `--keep-work` keeps its work
    folder (about 1 GB), so a later change of the pause-menu rows does not need a full build.
+   For the Immersive version add `--edition immersive`. Its outfits plugin and its settings are put in place by `Install.bat` only.
 4. Install them (game closed):
    `python setup.py install --game "<your game folder>" --mods "<your mods folder>" --from "<the folder of step 3>"`
    Before it copies anything, it makes a backup of every file it would replace.
@@ -46,10 +47,10 @@ save without Wardrobe Studio, the added pieces leave that save. The game's own c
 can take the pieces again for free.
 
 ## After you add or remove one of our other mods, or update LarpCity
-With VISE, the Wardrobe row is added by VISE each time the game starts, so it stands beside the rows of other VISE mods: the
+With VISE, the Wardrobe Studio row is added by VISE each time the game starts, so it stands beside the rows of other VISE mods: the
 setup puts `0-WardrobeStudioRow.asi` into VISE's `plugins` folder for that. If you add VISE later, or take it out, run
 the setup again, so that the row is there. If another mod of this set has a row in the pause menu too, all of its rows
-and Wardrobe are made the usual way instead.
+and Wardrobe Studio's are made the usual way instead.
 
 The pause-menu rows are made by this setup. Build only the rows again (needs the kept work folder):
 `python setup.py build --game "<your game folder>" --mods "<your mods folder>" --out "<the folder of step 3>" --keep-work --only pause,pack,verify,manifest`

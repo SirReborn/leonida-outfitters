@@ -4,42 +4,70 @@
 #include "bodyhide.h"
 #include "nofill.h"
 #include "common.h"
+#include "choicebox.h"
 #include "config.h"
 #include "instance.h"
 #include "nativeshop.h"
 #include "pauseentry.h"
+#include "phonehold.h"
+#include "room.h"
+#include "salon.h"
 #include "store.h"
 #include "studio.h"
 #include "takeoff.h"
+#include "tattoopage.h"
 #include "payoutfix.h"
 #include "ui.h"
 #include "vest.h"
 
 namespace {
+
+void otherBuild() {
+    ws::log("off: made for game build %u (GTA VI 1.0.2.1), this is %u. Nothing is changed in this game", ws::kGameBuild, getGameVersion());
+    ui::toast("Wardrobe Studio is off: it needs GTA VI 1.0.2.1");
+    for (;;) {
+        ui::tick();
+        ui::waitFrame();
+    }
+}
+
 void scriptMain() {
     if (!instance::running()) {
         while (!instance::claim()) WAIT(500);
         keyboardHandlerRegister(ui::onKey);
         ws::log("the other copy of Wardrobe Studio is gone: this one runs now");
     }
+    if (getGameVersion() != ws::kGameBuild) return otherBuild();
     nativeshop::noteFiber();
     cfg::load();
     store::load();
+    phonehold::load();
     studio::load();
+    room::load();
+    salon::load();
+    choicebox::salon = &salon::open;
+    tattoopage::load();
+    choicebox::tattoo = &tattoopage::open;
     autoadd::load();
-    ws::log("Wardrobe Studio 1.0.8 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
+    ws::log("Wardrobe Studio 2.0.0 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
     for (;;) {
         payoutfix::tick();
         ui::tick();
         nativeshop::tick();
         pauseentry::tick();
+        choicebox::tick();
+        salon::tick();
+        tattoopage::tick();
         studio::tick();
+        phonehold::tick();
+        room::tick();
+        if (cfg::pages) room::ahead(choicebox::up() || studio::away() || nativeshop::busy() || salon::busy() || tattoopage::busy());
         vest::tick();
         takeoff::tick();
         bodyhide::tick();
         nofill::tick();
-        if (!nativeshop::busy()) autoadd::tick();
-        WAIT(0);
+        if (!nativeshop::busy() && !salon::busy() && !tattoopage::busy()) autoadd::tick();
+        ui::waitFrame();
     }
 }
 }
@@ -62,8 +90,11 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         }
         scriptRegister(module, scriptMain);
         scriptRegister(module, ws::jobs::workerMain);
+        for (int i = 0; i < room::kHelpers; ++i) scriptRegister(module, room::helperMain);
         break;
     case DLL_PROCESS_DETACH:
+        salon::onUnload(reserved != nullptr);
+        tattoopage::onUnload(reserved != nullptr);
         nativeshop::onUnload(reserved != nullptr);
         vest::onUnload(reserved != nullptr);
         takeoff::onUnload(reserved != nullptr);

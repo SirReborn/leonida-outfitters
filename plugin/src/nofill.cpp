@@ -4,8 +4,6 @@
 #include "nofill.h"
 #include "bodyhide.h"
 
-#include <intrin.h>
-
 #include <algorithm>
 #include <atomic>
 #include <cstring>
@@ -13,6 +11,7 @@
 
 #include "third_party/minhook/include/MinHook.h"
 #include "overhook.h"
+#include "fillsite.h"
 #include "common.h"
 #include "config.h"
 #include "nativeshop.h"
@@ -35,8 +34,6 @@ scriptcode::Patch g_random{0x2D17C4, 4, {0xD7, 0x32, 0xAA, 0x50}, {}, false, scr
 constexpr uint8_t kAlwaysReturn[4] = {0xD7, 0x32, scriptcode::operand(1, 0), 0x50};
 static_assert(scriptcode::operand(3, 0) == 0xAA);
 
-constexpr uint64_t kFill = 0x2772770;
-constexpr uint8_t kFillGame[] = {0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xEC, 0xA8};
 constexpr uint32_t kNoBottom = 2, kNoTop = 4, kAddShoes = 0x80;
 constexpr uint32_t kMark = 1;
 constexpr uint32_t kAll = kNoBottom | kNoTop | kAddShoes;
@@ -83,9 +80,8 @@ uint64_t g_base = 0;
 bool g_canAsk = false;
 int g_told = 0;
 
-using Fill = uint64_t (*)(uint32_t, uint64_t, const void*, const void*, const void*, uint32_t);
-Fill g_fill = nullptr;
-overhook::Slot g_hook{kFill, "no filler: the look fill"};
+fillsite::Stub g_stub;
+overhook::Slot g_hook{fillsite::kSite, "no filler: the look fill"};
 std::atomic<uint64_t> g_lead[2];
 std::atomic<uint64_t> g_marked{0};
 std::atomic<bool> g_inUse{false};
@@ -116,7 +112,7 @@ bool gameCompletes(int lead, const void* item, bool marked) {
     return wears && g_canAsk && !reinterpret_cast<uint64_t (*)(uint32_t, uint32_t)>(g_base + kOutfit)(0, key);
 }
 
-uint64_t onFill(uint32_t set, uint64_t ped, const void* item, const void* over1, const void* over2, uint32_t flags) {
+uint32_t flagsFor(uint64_t ped, const void* item, uint32_t flags, uint64_t caller) {
     const uint64_t model = ped ? *reinterpret_cast<const uint64_t*>(ped + 0x20) : 0;
     const int lead = !model ? -1 : model == g_lead[0].load(std::memory_order_relaxed) ? 0 : model == g_lead[1].load(std::memory_order_relaxed) ? 1 : -1;
     if (lead >= 0) {
@@ -128,7 +124,7 @@ uint64_t onFill(uint32_t set, uint64_t ped, const void* item, const void* over1,
         const bool marked = (flags & kMark) != 0;
         if (gameCompletes(lead, item, marked)) ours = marked ? (flags & ~(kMark | kNoBottom | kNoTop)) | kAddShoes : flags;
         if (ours != (flags & ~kMark)) {
-            const uint64_t from = (reinterpret_cast<uint64_t>(_ReturnAddress()) - g_base) | uint64_t(flags) << 40;
+            const uint64_t from = (caller - g_base) | uint64_t(flags) << 40;
             for (auto& r : g_route) {
                 uint64_t was = 0;
                 if (r.load(std::memory_order_relaxed) == from || r.compare_exchange_strong(was, from) || was == from) break;
@@ -136,7 +132,7 @@ uint64_t onFill(uint32_t set, uint64_t ped, const void* item, const void* over1,
         }
         flags = ours;
     }
-    return g_fill(set, ped, item, over1, over2, flags);
+    return flags;
 }
 
 void sayHook(const char* line) { ws::log("%s", line); }
@@ -145,13 +141,13 @@ void hookFill() {
     static bool tried = false;
     if (tried) return;
     tried = true;
-    g_hook.fn = reinterpret_cast<uint8_t*>(g_base + kFill);
-    const bool known = overhook::jumps(g_hook.fn) || memcmp(g_hook.fn, kFillGame, sizeof kFillGame) == 0;
+    g_hook.fn = reinterpret_cast<uint8_t*>(g_base + fillsite::kSite);
+    const bool known = overhook::jumps(g_hook.fn) || memcmp(g_hook.fn, fillsite::kSiteGame, sizeof fillsite::kSiteGame) == 0;
     MH_STATUS st = MH_ERROR_UNSUPPORTED_FUNCTION;
     if (known) {
         st = MH_Initialize();
         if (st == MH_ERROR_ALREADY_INITIALIZED) st = MH_OK;
-        if (st == MH_OK && overhook::make(g_hook, reinterpret_cast<void*>(&onFill), reinterpret_cast<void*>(&g_fill), true, sayHook)
+        if (st == MH_OK && (g_stub.code || fillsite::build(g_stub, &flagsFor)) && overhook::make(g_hook, g_stub.code, g_stub.onward, true, sayHook)
             && overhook::queue(g_hook, true, sayHook)) {
             st = MH_ApplyQueued();
             if (st == MH_OK) overhook::queued(g_hook, true);
@@ -340,6 +336,7 @@ void tick() {
 
 void onUnload(bool processExit) {
     if (processExit) return;
+    fillsite::letGo(g_stub);
     if (overhook::g_keep && g_hook.enabled) MH_DisableHook(g_hook.fn);
     if (g_random.on) ws::log("no filler: unload: the random footwear rule %s", scriptcode::restore(scriptcode::gamemodes(), g_random) ? "put back" : "NOT put back");
     if (!g_flags.on) return;

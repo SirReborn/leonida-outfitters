@@ -5,6 +5,10 @@
 namespace cfg {
 extern bool nativeShopTeleport;
 
+extern bool pages;
+extern bool choiceBox;
+extern bool ownRoom;
+extern int roomBrightness;
 extern bool turnKeysBlock;
 
 extern bool turnKeysGuard;
@@ -19,11 +23,13 @@ extern bool keepVest;
 extern bool takeOffAny;
 extern bool hideBody;
 extern bool noFiller;
+extern bool mannequinHeads;
 extern bool ownWorn;
+extern bool tattooReplace;
 extern bool keepSaved;
 
 extern bool wearStyle;
 
-extern bool ownedLog;
+extern bool details;
 void load();
 }

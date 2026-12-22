@@ -2,25 +2,26 @@
 
     python -I langlist.py <game textdatabases_minigame000.zmt> <out.zmt> <base>=<ext> ...
 
-Each pair is two joaat hashes (hex or a name): the game's base table and our extension table. Only the pair array,
-the block size before it, its count / capacity and the checksum change.
+Each pair is two joaat hashes (hex or a name): the game's base table and our extension table. Any number of pairs: the file
+is laid out again around them (written in place there is only room for two).
 """
 import os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from psin import checksum
+from psin import Psin
 from textwrite import key_of
+
+def make(data, pairs):
+    p = Psin(data)
+    assert len(p.blocks) == 2 and p.at(p.root_ref)[1] == 1 and len(p.bdata[1]) == 0x30, 'an unknown table list'
+    p.bdata[0] = bytearray(b''.join(struct.pack('<II', *x) for x in pairs)); struct.pack_into('<II', p.bdata[1], 0x10, len(pairs), len(pairs))
+    return p.build()
 
 def main():
     if len(sys.argv) < 4: sys.exit(__doc__)
-    a = bytearray(open(sys.argv[1], 'rb').read())
-    assert a[0x30 + 8:0x50] == bytes(0x18) or True
     pairs = [tuple(key_of(x) for x in p.split('=')) for p in sys.argv[3:]]
-    assert 1 <= len(pairs) <= 4, 'room for 4 pairs in the block'
-    struct.pack_into('<I', a, 0xC, 8 * len(pairs))
-    for i, (b, e) in enumerate(pairs): struct.pack_into('<II', a, 0x30 + 8 * i, b, e)
-    struct.pack_into('<II', a, 0x50, len(pairs), len(pairs))
-    checksum(a)
-    open(sys.argv[2], 'wb').write(a)
+    out = make(open(sys.argv[1], 'rb').read(), pairs); q = Psin(out)
+    assert bytes(q.bdata[0]) == b''.join(struct.pack('<II', *x) for x in pairs) and struct.unpack_from('<II', q.bdata[1], 0x10) == (len(pairs),) * 2, 'the list does not read back'
+    open(sys.argv[2], 'wb').write(out)
     print(f'wrote {sys.argv[2]}: {len(pairs)} pairs ' + ', '.join(f'{b:08X}->{e:08X}' for b, e in pairs))
 
 if __name__ == '__main__':

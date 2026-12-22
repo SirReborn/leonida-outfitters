@@ -285,7 +285,7 @@ void unlockPass() {
         if (r < 0) { g_unlockState = -1; ws::log("unlock: FAULT (caught) at %08X: off until restart", g_pieces[g_unlockAt].id); return; }
         if (!r) continue;
         g_unlockSet++;
-        if (g_unlockLogged < 200) { g_unlockLogged++; ws::log("unlock: %08X flags %02X -> unlocked", g_pieces[g_unlockAt].id, before); }
+        if (g_unlockLogged < 200) { g_unlockLogged++; ws::detail("unlock: %08X flags %02X -> unlocked", g_pieces[g_unlockAt].id, before); }
     }
     if (g_unlockAt < g_pieces.size()) return;
     if (g_unlockSet) ws::log("unlock: %d locked pieces of our outfits unlocked (not written to the save)", g_unlockSet);
@@ -315,7 +315,7 @@ void addOne(int32_t inv, Piece& p) {
     if (faulted) { g_off = true; ws::log("autoadd: the add of %08X FAULTED (caught): automatic add is off until restart", p.id); return; }
     if (!req) p.fails++, g_run.refused++;
     else { g_addedInRun++; p.sent++; }
-    if (!req || g_addedInRun <= kLogFirst) ws::log("autoadd: %08X slot %08X -> request 0x%llX", p.id, slot, (unsigned long long)req);
+    if (!req || g_addedInRun <= kLogFirst) (req ? ws::detail : ws::log)("autoadd: %08X slot %08X -> request 0x%llX", p.id, slot, (unsigned long long)req);
 }
 }
 
@@ -460,7 +460,7 @@ void tick() {
         return;
     }
 
-    if (g_auditWanted && g_slotsLogged && g_queue.empty()) { auditSlice(inv, w); return; }
+    if (cfg::details && g_auditWanted && g_slotsLogged && g_queue.empty()) { auditSlice(inv, w); return; }
     if (g_scanAt == 0 && t < g_nextScan) return;
     if (g_scanWho != w) { g_scanWho = w; g_scanAt = 0; g_found.clear(); g_ownedInPass = g_listedInPass = 0; }
     size_t checked = 0;
@@ -503,7 +503,7 @@ void tick() {
         g_run.start = g_run.logAt = t;
         g_run.who = who;
     }
-    if (g_found.empty() && !g_slotsLogged) { g_slotsLogged = true; logSlots(inv); }
+    if (g_found.empty() && !g_slotsLogged) { g_slotsLogged = true; if (cfg::details) logSlots(inv); }
     if (!g_found.empty()) g_slotsLogged = false;
     g_queue.swap(g_found);
     g_found.clear();

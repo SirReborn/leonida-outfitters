@@ -9,7 +9,6 @@
 // cannot interleave, so everything a plugin draws must be in one window (UiKit's), and UiKit's pad read is the one
 // its own pad block never touches.
 //
-// Offline tools (animmenu\tests, worldbuilder\tests) still build against the fork's own SDK and overlay.cpp.
 #pragma once
 #include <windows.h>
 #include <cstdint>

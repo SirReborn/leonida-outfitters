@@ -9,13 +9,13 @@ body:
 
         If the game crashes, or the mod does not load or install, use **Bug report** instead.
 
-        **Fixes only come from our [Releases page](https://github.com/SirReborn/wardrobe-studio/releases). Never run a command someone posts in a comment.**
+        **Fixes only come from our [Releases page](https://github.com/SirReborn/leonida-outfitters/releases). Never run a command someone posts in a comment.**
   - type: input
     id: mod-version
     attributes:
       label: Mod version
-      description: The version of the zip you downloaded.
-      placeholder: "for example: 1.0.8"
+      description: The version of the zip you downloaded, and which one you chose (Wardrobe Studio or Immersive).
+      placeholder: "for example: 2.0.0 Immersive"
     validations:
       required: true
   - type: dropdown

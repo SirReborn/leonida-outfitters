@@ -1,4 +1,4 @@
-// uikit.h: UiKit.dll, the drawing and input helper our plugins (Reborn, Animation menu, Wardrobe Studio, World
+// uikit.h: UiKit.dll, the drawing and input helper our plugins (Wardrobe Studio, World
 // Builder) ship beside them in the mods folder. Plugins import from the player's ViceHook.dll only the functions
 // every ViceHook.dll has (upstream, Kerosene's build, VISE's copy: sdk\ViceHook-common.def) and take the overlay
 // (shapes, fonts, text, images) and the input blocks / pad state from here, so they run on any of those loaders.
@@ -128,7 +128,7 @@ UIKIT_API int uiGetPadKind();
 #define UI_MENU_CLOSED 0
 #define UI_MENU_ACTIVE 1   // has the screen: draw, take input
 #define UI_MENU_WAITING 2  // open, under a newer menu (or just coming back): draw nothing, take no input
-// name: the mod's name as players see it ("Reborn"); the same name again (after a reload) gives the same id. 0 = bad name.
+// name: the mod's name as players see it ("Wardrobe Studio"); the same name again (after a reload) gives the same id. 0 = bad name.
 UIKIT_API int uiMenuRegister(const char* name, uint32_t flags);
 // The menu opened, or its key was pressed while it waited: it takes the screen and the one that had it waits. 0 when
 // refused: the menu on the screen can't be covered, or both hold the camera; the menu that has the screen then gets a
@@ -151,7 +151,7 @@ UIKIT_API int uiMenuNotice(int id, char* buf, int size);
 #define UI_LAYER_DARNER 1
 #define UI_LAYER_LARP 2     // larp, LarpCity (CNF) and the forks that run as larp.exe
 #define UI_LAYER_VODKA 3
-UIKIT_API int uiLayer();               // by the game program's name, as Reborn has done
+UIKIT_API int uiLayer();               // by the game program's name
 UIKIT_API const char* uiLayerName();   // "VIctory", "darner", "larp (CNF)", "Vodka"
 #define UI_KEY_WORLDBUILDER 0
 #define UI_KEY_ANIMMENU 1

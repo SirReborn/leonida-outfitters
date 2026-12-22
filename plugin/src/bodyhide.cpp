@@ -305,7 +305,7 @@ void half(const Ped& ped, const Player& who, Half& h, const std::vector<Piece>& 
 }
 
 constexpr uint64_t kFillShoesRva = 0x027727B9;
-bool g_fillOff = false;
+bool g_fillOff = false, g_bareFeet = false;
 void fillShoes(bool off) {
     static bool refused = false;
     if (off == g_fillOff || refused) return;
@@ -351,7 +351,7 @@ void step() {
     }
     lookAt(ped, *who, buf);
     copies(ped, *who, buf);
-    fillShoes(std::any_of(std::begin(who->half), std::end(who->half), [](const Half& h) { return h.footwear() && (h.off.item || h.base.item); }));
+    fillShoes(g_bareFeet || std::any_of(std::begin(who->half), std::end(who->half), [](const Half& h) { return h.footwear() && (h.off.item || h.base.item); }));
 }
 
 bool g_copiesOff = false;
@@ -393,7 +393,7 @@ bool handleOf(uint64_t entity, Ped* out) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         static int next = 0, said = 0;
         g_dead[next++ % 8] = {entity, kind};
-        if (said++ < 10) ws::log("body: the rest of a character that is gone: skipped from now on");
+        if (said++ < 10) ws::detail("body: the rest of a character that is gone: skipped from now on");
         return false;
     }
     memcpy(out, h, 16);
@@ -506,8 +506,33 @@ void tick() {
     const double us = double(b.QuadPart - a.QuadPart) * 1e6 / double(f.QuadPart);
     c.sum += us;
     c.most = std::max(c.most, us);
-    if (++c.n == 1800) ws::log("body: cost with the wardrobe %s: %.1f microseconds a frame on average, %.0f at most", open ? "open" : "closed", c.sum / c.n, c.most);
+    if (++c.n == 1800) ws::detail("body: cost with the wardrobe %s: %.1f microseconds a frame on average, %.0f at most", open ? "open" : "closed", c.sum / c.n, c.most);
 }
+
+bool footwear(const Ped& ped, std::vector<viewlogic::Piece>* worn, std::string* others) {
+    static std::vector<Piece> buf(512);
+    worn->clear();
+    if (g_fault || !ready()) return false;
+    const int n = readWorn(ped, buf.data(), int(buf.size()));
+    if (n < 20) return false;
+    for (int i = 0; i < n; ++i) {
+        const Piece& p = buf[i];
+        const auto in = [&](const auto& cats) { return std::find(std::begin(cats), std::end(cats), p.cat) != std::end(cats); };
+        if (in(kCatFootwear) || in(kCatSocks)) worn->push_back({p.item, p.cat, p.key.lo, p.key.hi});
+        else if (others && p.key.lo) *others += ws::fmt(" %08X/%08X", p.item, p.cat);
+    }
+    return true;
+}
+void takeOff(const Ped& ped, uint32_t item) { vh::invoke<void>(kTakeOff, ped, static_cast<uint64_t>(item)); }
+bool putOn(const Ped& ped, viewlogic::Piece piece, bool freshKey, bool load) {
+    if (g_fault || !ready()) return false;
+    Key key{piece.lo, piece.hi};
+    if ((freshKey || !key.lo) && !buildKey(ped, piece.item, &key)) return false;
+    if (!resident(key)) { if (load) request(key); return false; }
+    vh::invoke<BOOL>(kWear, ped, key.lo, static_cast<uint64_t>(key.hi), static_cast<uint64_t>(1));
+    return true;
+}
+void bareFeet(bool on) { g_bareFeet = on; }
 
 bool copyStands() {
     return std::any_of(std::begin(g_copies), std::end(g_copies), [](const Copy& c) { return c.at != 0; });

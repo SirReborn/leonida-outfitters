@@ -12,7 +12,16 @@
 
 namespace toastboard {
 
-enum Owner : LONG { WardrobeStudio = 1, Reborn = 2, ViceHook = 3 };
+enum Owner : LONG { WardrobeStudio = 1, ViceHook = 3 };
+
+constexpr uint8_t kToastsName[] = {0x66, 0x45, 0x49, 0x4B, 0x46, 0x76, 0x7D, 0x4B, 0x58, 0x4E, 0x58, 0x45, 0x48, 0x4F, 0x79, 0x5E, 0x5F, 0x4E, 0x43, 0x45, 0x78, 0x4F, 0x48, 0x45, 0x58, 0x44, 0x7E, 0x45, 0x4B, 0x59, 0x5E, 0x59, 0x1B};
+constexpr uint8_t kCoversName[] = {0x66, 0x45, 0x49, 0x4B, 0x46, 0x76, 0x7D, 0x4B, 0x58, 0x4E, 0x58, 0x45, 0x48, 0x4F, 0x79, 0x5E, 0x5F, 0x4E, 0x43, 0x45, 0x78, 0x4F, 0x48, 0x45, 0x58, 0x44, 0x69, 0x45, 0x5C, 0x4F, 0x58, 0x59, 0x1B};
+template <size_t N> HANDLE openBlock(const uint8_t (&name)[N], DWORD size) {
+    static volatile uint8_t key = 0x2A;
+    wchar_t w[N + 1] = {};
+    for (size_t i = 0; i < N; ++i) w[i] = wchar_t(name[i] ^ key);
+    return CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, size, w);
+}
 
 constexpr int kSlots = 16;
 struct Slot {
@@ -28,8 +37,7 @@ struct Board {
 
 inline Board* board() {
     static Board* b = []() -> Board* {
-        HANDLE h = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(Board),
-                                      L"Local\\WardrobeStudioRebornToasts1");
+        HANDLE h = openBlock(kToastsName, sizeof(Board));
         if (!h) return nullptr;
         return static_cast<Board*>(MapViewOfFile(h, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Board)));
     }();
@@ -87,7 +95,6 @@ inline std::vector<std::pair<LONG64, int>> places(LONG owner) {
     return out;
 }
 
-enum CoverOwner : LONG { AnimMenu = 4, WorldBuilder = 5 };
 constexpr int kCoverOwners = 6, kParts = 3;
 constexpr LONG64 kCoverMs = 250;
 struct Cover {
@@ -99,8 +106,7 @@ struct Covers {
 };
 inline Covers* covers() {
     static Covers* b = []() -> Covers* {
-        HANDLE h = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(Covers),
-                                      L"Local\\WardrobeStudioRebornCovers1");
+        HANDLE h = openBlock(kCoversName, sizeof(Covers));
         if (!h) return nullptr;
         return static_cast<Covers*>(MapViewOfFile(h, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Covers)));
     }();

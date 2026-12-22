@@ -39,9 +39,9 @@ constexpr uint8_t kNoJump[4] = {0xD7, 0x32, scriptcode::operand(1, 0), 0x56};
 static_assert(scriptcode::operand(14, 0) == 0x03);
 
 scriptcode::Patch g_savedJump{0x76BD28, 4, {0x69, 0x19, 0xAA, 0xDD}};
-scriptcode::Patch g_savedPush{0x76BD24, 4, {0xA7, 0xB6, 0x1A, 0x90}};
+scriptcode::Patch g_savedPush{0x76BD26, 2, {0x1A, 0x90}};
 constexpr uint8_t kJumpIfNot[4] = {0x20, 0xA6, scriptcode::operand(10, 0), 0xDD};
-constexpr uint8_t kPushArgument[4] = {0xA7, 0xB6, 0x31, 0x95};
+constexpr uint8_t kPushArgument[2] = {0x31, 0x95};
 static_assert(scriptcode::operand(3, 0) == 0xAA && scriptcode::operand(10, 0) == 0x77);
 uint64_t g_savedIn = 0;
 int g_savedTold = 0;
@@ -66,6 +66,21 @@ static_assert(scriptcode::operand(17, 0) == 0x30);
 scriptcode::Patch g_empty{0x605B98, 8, {0x56, 0x3B, 0x5D, 0x2A, 0xB1, 0x0F, 0x3C, 0x2D}};
 constexpr uint8_t kNoPieceNotWorn[8] = {0x93, 0xBF, 0x5D, 0x2A, scriptcode::operand(17, 0), scriptcode::operand(0, 1), scriptcode::operand(0, 2), scriptcode::operand(0, 3)};
 static_assert(scriptcode::operand(uint8_t(-220), 0) == 0xB1 && scriptcode::operand(0xFF, 1) == 0x0F);
+
+constexpr uint32_t kGorehead = 0x3D1D8833u;
+constexpr int kHeadPlaces = 4;
+scriptcode::Patch g_heads[kHeadPlaces] = {
+    {0x1E1878, 4, {0x1D, 0x94, 0xA7, 0xB6}}, {0x1E1850, 4, {0x73, 0x4D, 0x60, 0x6E}},
+    {0x1E1854, 4, {0x39, 0x5D, 0x7B, 0x94}}, {0x1E18C8, 4, {0x69, 0x19, 0xBB, 0x19}}};
+constexpr uint8_t kHeads[kHeadPlaces][4] = {
+    {scriptcode::operand(4, 0), scriptcode::operand(0, 1), scriptcode::operand(0, 2), scriptcode::operand(0, 3)},
+    {scriptcode::operand(uint8_t(kGorehead), 0), scriptcode::operand(uint8_t(kGorehead >> 8), 1),
+     scriptcode::operand(uint8_t(kGorehead >> 16), 2), scriptcode::operand(uint8_t(kGorehead >> 24), 3)},
+    {0x51, 0x3B, scriptcode::operand(178, 0), scriptcode::operand(0, 1)},
+    {0x69, 0x19, scriptcode::operand(uint8_t(-126), 0), 0x19}};
+static_assert(scriptcode::operand(184, 0) == 0x1D && scriptcode::operand(0xBE, 0) == 0x73 && scriptcode::operand(0xF8, 3) == 0x6E &&
+              scriptcode::operand(38, 0) == 0x7B && scriptcode::operand(102, 0) == 0xBB);
+int g_headsTold = 0;
 
 struct Rule {
     scriptcode::Patch& code;
@@ -95,9 +110,31 @@ bool keepRule(Rule& r) {
     return true;
 }
 
+bool headsBack(uint64_t program) {
+    for (int i = kHeadPlaces - 1; i >= 0; i--)
+        if (!scriptcode::restoreOurs(program, g_heads[i])) return false;
+    return true;
+}
+
+void keepHeads() {
+    const uint64_t program = scriptcode::shared();
+    if (!program) return;
+    int game = 0, ours = 0;
+    for (const auto& p : g_heads) {
+        if (scriptcode::isGame(program, p)) game++;
+        else if (p.on) ours++;
+    }
+    if (ours == kHeadPlaces) return;
+    bool ok = game == kHeadPlaces || (ours && headsBack(program));
+    for (int i = 0; ok && i < kHeadPlaces; i++) ok = scriptcode::put(program, g_heads[i], kHeads[i]);
+    if (!ok) headsBack(program);
+    if (g_headsTold != (ok ? 1 : 2)) ws::log("mannequin heads: %s", ok ? "can be worn: on" : "NOT on, the script is not as expected");
+    g_headsTold = ok ? 1 : 2;
+}
+
 bool savedBack() {
-    const bool push = scriptcode::restore(g_savedIn, g_savedPush);
-    return scriptcode::restore(g_savedIn, g_savedJump) && push;
+    const bool push = scriptcode::restoreOurs(g_savedIn, g_savedPush);
+    return scriptcode::restoreOurs(g_savedIn, g_savedJump) && push;
 }
 
 void keepSaved() {
@@ -260,11 +297,11 @@ void logWorn() {
         if (!busy && g_fresh.empty()) g_pageOn = false;
     }
     if (cfg::ownWorn && !busy && INTERIOR::GET_INTERIOR_FROM_ENTITY(p) != 0) autoadd::wearing(items.data(), n, "indoors");
-    if (!cfg::ownedLog || items.empty() || items == was) return;
+    if (!cfg::details || items.empty() || items == was) return;
     was = items;
     const uint64_t inv = (uint64_t)(int64_t)vh::invoke<int32_t>(INV_ID_FROM_PED, p);
     const uint32_t outfit = (uint32_t)vh::invoke<int32_t>(ACTIVE_OUTFIT, (uint64_t)(name == "Lucia" ? ws::kLucia : ws::kJason), (uint64_t)0);
-    ws::log("worn: %s, %d pieces, stored outfit %08X", name.c_str(), n, outfit);
+    ws::detail("worn: %s, %d pieces, stored outfit %08X", name.c_str(), n, outfit);
     for (int i = 0; i < n; i++) {
         const uint64_t item = worn[i].item;
         alignas(16) uint8_t info[0x40] = {};
@@ -278,7 +315,7 @@ void logWorn() {
         t_trueMark = true;
         const int marked = known && owned ? autoadd::markedWorn((int)(int32_t)inv, worn[i].item, &slot) : -1;
         t_trueMark = false;
-        ws::log("worn:   %08X category %08X class %08X slot %08X marked worn %s | item record %s, unlock entry %s, visible %s, owned %s (%d / %d)%s",
+        ws::detail("worn:   %08X category %08X class %08X slot %08X marked worn %s | item record %s, unlock entry %s, visible %s, owned %s (%d / %d)%s",
                 worn[i].item, worn[i].category, cls, slot, marked < 0 ? "?" : marked ? "yes" : "NO", known ? "yes" : "NO", entry ? "yes" : "NO", visible ? "yes" : "NO", owned ? "yes" : "NO", a, b,
                 known && (!visible || !owned) ? "  <- blocks saving, unless a hat or glasses" : "");
     }
@@ -294,6 +331,7 @@ void tick() {
         keepRule(g_cameraRule);
         keepRule(g_emptyRule);
         if (cfg::takeOffAny) keepRule(g_takeOffRule);
+        if (cfg::mannequinHeads) keepHeads();
         if (found) next = ws::now() + 1000;
     }
     logWorn();
@@ -317,6 +355,9 @@ void onUnload(bool processExit) {
     if (overhook::g_keep && g_getItem) MH_DisableHook(reinterpret_cast<uint8_t*>(g_base + kGetItem));
     if (g_savedJump.on || g_savedPush.on)
         ws::log("saved outfits: unload: the game's check %s", savedBack() ? "put back" : "NOT put back");
+    bool heads = false;
+    for (const auto& p : g_heads) heads = heads || p.on;
+    if (heads) ws::log("mannequin heads: unload: the game's rule %s", headsBack(scriptcode::shared()) ? "put back" : "NOT put back");
     for (Rule* r : {&g_takeOffRule, &g_armourRule, &g_cameraRule, &g_emptyRule})
         if (r->code.on) ws::log("%s: unload: the game's rule %s", r->name, scriptcode::restore(scriptcode::shared(), r->code) ? "put back" : "NOT put back");
 }

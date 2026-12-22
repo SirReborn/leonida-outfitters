@@ -7,7 +7,10 @@
 #include "autoadd.h"
 #include "cashthunk.h"
 #include "config.h"
+#include "keptanswer.h"
+#include "pagecall.h"
 #include "scriptcode.h"
+#include "stallwatch.h"
 #include "takeoff.h"
 #include "ui.h"
 
@@ -77,6 +80,9 @@ std::atomic<bool> g_upFlag{false}, g_closingFlag{false};
 std::atomic<int32_t> g_frame{-1};
 void* g_fiber[2] = {};
 uint64_t g_openAt = 0;
+stallwatch::Watch g_stall;
+std::atomic<uint64_t> g_otherTh{0};
+std::atomic<uint32_t> g_otherN{0};
 std::mutex g_posLock;
 float g_pos[3] = {}, g_head = 0.f;
 bool g_posOk = false, g_male = true;
@@ -84,12 +90,12 @@ int g_goalId = 0;
 void goalOn() {
     if (g_goalId) return;
     g_goalId = vh::invoke<int>(kActivateGoalContext, kGoalItemShop);
-    ws::log("native shop: goal context %08X (item shop: holds phone calls) activated, id %d", kGoalItemShop, g_goalId);
+    ws::detail("native shop: goal context %08X (item shop: holds phone calls) activated, id %d", kGoalItemShop, g_goalId);
 }
 void goalOff() {
     if (!g_goalId) return;
     vh::invoke<void>(kDeactivateGoalContext, g_goalId);
-    ws::log("native shop: goal context id %d deactivated (the phone resumes after its own 30 s pause)", g_goalId);
+    ws::detail("native shop: goal context id %d deactivated (the phone resumes after its own 30 s pause)", g_goalId);
     g_goalId = 0;
 }
 
@@ -132,39 +138,6 @@ double msNow() {
     return double(t.QuadPart) * 1000.0 / double(f.QuadPart);
 }
 
-constexpr double kLagMs = 20.0;
-struct LagStats { uint32_t n = 0, over = 0; double sum = 0, worst = 0; } g_lag;
-void lagProbe(uint64_t c, double ms) {
-    g_lag.n++; g_lag.sum += ms;
-    if (ms > g_lag.worst) g_lag.worst = ms;
-    if (ms < kLagMs) return;
-    g_lag.over++;
-    const uint64_t model = f64(c + 0x70), menu = f64(c + 0x78);
-    const uint64_t page = menu ? f64(menu + 0x48) : 0;
-    const uint64_t ds = page ? f64(page + 0xC8) : 0;
-    const uint64_t hist = model ? f64(model + 0x28) : 0;
-    const int depth = hist ? int(f32(hist + 0x10)) : -1;
-    const uint64_t gridDs = ds ? f64(ds + 0xF8) : 0;
-    const int rows = ds ? int(f32(ds + 0xF0)) : -1;
-    const int tiles = gridDs ? int(f32(gridDs + 0xF4)) : -1, focus = gridDs ? int(f32(gridDs + 0xF0)) : -1;
-    ws::log("native shop: LAG store page tick %.1f ms | level %d | list rows %d | grid tiles %d, focus %d | page ok %d",
-            ms, depth, rows, tiles, focus, int(ds && model && f64(page + 0xB8) == model));
-}
-void lagSummary() {
-    if (!g_lag.n) return;
-    ws::log("native shop: LAG summary (store page): %u ticks, %u over %.0f ms, mean %.2f ms, worst %.1f ms", g_lag.n,
-            g_lag.over, kLagMs, g_lag.sum / g_lag.n, g_lag.worst);
-    g_lag = LagStats{};
-}
-double g_lastFrameMs = 0;
-void frameGap(bool storeUp) {
-    const double now = msNow(), gap = g_lastFrameMs ? now - g_lastFrameMs : 0;
-    g_lastFrameMs = now;
-    if (gap >= 100.0)
-        ws::log("native shop: LAG frame gap %.0f ms (%s)", gap, storeUp ? "store page up (see the tick line before)"
-                                                                         : "store page not up: home wardrobe or world");
-}
-
 int g_slot = -1;
 uint64_t g_slotTriedAt = 0;
 uint8_t* blockAt(int slot, bool checked) {
@@ -194,7 +167,7 @@ uint64_t curThread() {
         for (int k = 0; k < 128 && g_slot < 0; ++k)
             if (isGameSlot(k)) g_slot = k;
         static bool told = false;
-        if (g_slot >= 0) ws::log("native shop: the game's TLS slot is %d", g_slot);
+        if (g_slot >= 0) ws::detail("native shop: the game's TLS slot is %d", g_slot);
         else if (!told) ws::log("native shop: no game TLS slot found from this thread (tried again every 0.5 s)");
         told = true;
     }
@@ -415,8 +388,8 @@ bool scanOnce() {
     scanNatives(want);
     g_cash.fn = want[g_cash.id];
     for (Carrier& c : g_car) c.fn = want[c.id];
-    ws::log("native shop: native scan %.0f ms: PLAYER_PED_ID %s game+0x%llX, DOES_ENTITY_EXIST %s game+0x%llX "
-            "(vi-native-db: 0x4504480 / 0x3C07510)", msNow() - t0, g_car[0].fn ? "at" : "NOT FOUND",
+    ws::detail("native shop: native scan %.0f ms: PLAYER_PED_ID %s game+0x%llX, DOES_ENTITY_EXIST %s game+0x%llX "
+            "(expected: 0x4504480 / 0x3C07510)", msNow() - t0, g_car[0].fn ? "at" : "NOT FOUND",
             ull(g_car[0].fn ? uint64_t(g_car[0].fn) - g_base : 0), g_car[1].fn ? "at" : "NOT FOUND",
             ull(g_car[1].fn ? uint64_t(g_car[1].fn) - g_base : 0));
     const MH_STATUS st = MH_Initialize();
@@ -446,18 +419,18 @@ bool createHooks() {
     return makeCarriers();
 }
 
-int armHooks(bool on) {
+int armHooks(bool on, bool withCash = true) {
     bool queued[2] = {};
     for (int i = 0; i < 2; ++i) queued[i] = overhook::queue(g_car[i], on, sayHook);
     bool cashQueued = false;
-    if (g_cash.created && g_cash.enabled != on) {
+    if (g_cash.created && g_cash.enabled != on && (withCash || !on)) {
         if (on) g_data[kCashFlag] = 0, memset(g_data + kCashSkipped, 0, 4);
         cashQueued = overhook::queue(g_cash, on, sayHook);
     }
     const MH_STATUS st = MH_ApplyQueued();
     if (cashQueued && st == MH_OK) overhook::queued(g_cash, on);
-    if (on) {
-        ws::log("native shop: cash list guard %s", overhook::works(g_cash) ? "on" : "OFF");
+    if (on && withCash) {
+        (overhook::works(g_cash) ? ws::detail : ws::log)("native shop: cash list guard %s", overhook::works(g_cash) ? "on" : "OFF");
     } else if (g_data && g_data[kCashFlag]) {
         uint32_t skipped = 0;
         memcpy(&skipped, g_data + kCashSkipped, 4);
@@ -470,7 +443,7 @@ int armHooks(bool on) {
         if (queued[i] && st == MH_OK) overhook::queued(g_car[i], on);
         n += overhook::works(g_car[i]) ? 1 : 0;
     }
-    ws::log("native shop: carriers %s (PLAYER_PED_ID %s, DOES_ENTITY_EXIST %s)", on ? "armed" : "disarmed",
+    ws::detail("native shop: carriers %s (PLAYER_PED_ID %s, DOES_ENTITY_EXIST %s)", on ? "armed" : "disarmed",
             g_car[0].enabled ? "hooked" : "-", g_car[1].enabled ? "hooked" : "-");
     return n;
 }
@@ -484,6 +457,7 @@ int32_t g_stepFrame = -2;
 double g_stepAt = 0;
 int g_polls = 0, g_makeTries = 0;
 uint32_t g_ticks = 0, g_idleRun = 0;
+bool g_owed = false;
 bool g_pageSeen = false, g_haveSeen = false, g_preloaded = false;
 int g_depthSeen = -1;
 bool g_depthOk = true;
@@ -515,7 +489,6 @@ void adopt() {
 void styleEnd(const char* why);
 void finish(int result, const char* fmt, ...) {
     styleEnd("page closed");
-    lagSummary();
     char m[300];
     va_list a;
     va_start(a, fmt);
@@ -555,16 +528,16 @@ bool call(uint64_t th, uint64_t prog, uint32_t off, const char* what, const uint
     FnRef fn{off, 0, prog};
     uint64_t r[4] = {};
     uint8_t before = 0xFF, after = 0xFF;
-    if (!quiet) {
+    if (!quiet && cfg::details) {
         std::string s;
         for (uint32_t k = 0; k < argc; ++k) s += ws::fmt(" %llX", ull(args[k]));
-        ws::log("native shop: call %s = %08X+0x%X, %u cell(s) in, %u out:%s", what, q32(prog + 0x10), off, argc, retc, s.c_str());
+        ws::detail("native shop: call %s = %08X+0x%X, %u cell(s) in, %u out:%s", what, q32(prog + 0x10), off, argc, retc, s.c_str());
     }
     const double t0 = msNow();
     const DWORD x = scriptCall(th, &fn, argc, args, r, retc, &before, &after);
     memcpy(ret, r, sizeof r);
     if (!quiet || x)
-        ws::log("native shop: call %s: %s, ret %llX, thread state %u before / %u after (restored), %.2f ms", what,
+        (x ? ws::log : ws::detail)("native shop: call %s: %s, ret %llX, thread state %u before / %u after (restored), %.2f ms", what,
                 x == 0 ? "returned" : x == kNoResult ? "DID NOT RETURN (VM suspect: every later call refused)"
                         : x == kVmSuspect ? "refused (VM suspect)" : "FAULTED (VM suspect: every later call refused)",
                 ull(r[0]), before, after, msNow() - t0);
@@ -587,7 +560,7 @@ Snap snap(uint64_t c, int32_t ret) {
 }
 bool differs(const Snap& a, const Snap& b) { return a.ret != b.ret || a.f20 != b.f20 || a.f40 != b.f40 || a.fsm != b.fsm || a.set != b.set; }
 void logSnap(const char* tag, uint32_t n, const Snap& s) {
-    ws::log("native shop: %s %u: ret %d | +0x20 %X | +0x40 %d | FSM state %d | UI app %s | tree %s | menu %s | purchase %s | "
+    ws::detail("native shop: %s %u: ret %d | +0x20 %X | +0x40 %d | FSM state %d | UI app %s | tree %s | menu %s | purchase %s | "
             "scene %s | request %s", tag, n, s.ret, s.f20, s.f40, s.fsm, (s.set & 1) ? "SET" : "-", (s.set & 2) ? "SET" : "-",
             (s.set & 4) ? "SET" : "-", (s.set & 8) ? "SET" : "-", (s.set & 16) ? "SET" : "-", (s.set & 32) ? "set" : "0");
 }
@@ -603,7 +576,7 @@ const char* threadOk(uint64_t th) {
     if (!sb) return "scriptbase E435BF6C not found in the root's or shared's imports";
     if (!importOf(root, kStoryProg) || !importOf(root, kStoryModes)) return "the root program does not import 17CA1D94 and 0E8E47D1";
     if ((g_sh && g_sh != sh) || (g_sb && g_sb != sb)) {
-        ws::log("native shop: programs changed (shared %llX -> %llX, scriptbase %llX -> %llX): records looked up again, a new "
+        ws::detail("native shop: programs changed (shared %llX -> %llX, scriptbase %llX -> %llX): records looked up again, a new "
                 "controller will be made", ull(g_sh), ull(sh), ull(g_sb), ull(sb));
         g_rW = 0;
         g_idx = -1;
@@ -621,7 +594,7 @@ const char* find(uint64_t th) {
         g_rW = typeRecord(g_sh, kTW); g_rC = typeRecord(g_sh, kTC); g_rB = typeRecord(g_sh, kTB);
         g_rList = typeRecord(g_sb, kTList); g_rRun = typeRecord(g_sb, kTRun);
         if (!g_rW || !g_rC || !g_rB || !g_rList || !g_rRun) { g_rW = 0; return "a type record did not check out (see above)"; }
-        ws::log("native shop: type records confirmed by hash (W %llX, item shop %llX, barber %llX, List %llX, holder %llX)",
+        ws::detail("native shop: type records confirmed by hash (W %llX, item shop %llX, barber %llX, List %llX, holder %llX)",
                 ull(g_rW), ull(g_rC), ull(g_rB), ull(g_rList), ull(g_rRun));
     }
     std::vector<uint64_t> holders;
@@ -649,7 +622,7 @@ const char* find(uint64_t th) {
         }
         if (c.w) cands.push_back(c);
     }
-    ws::log("native shop: heap scan %.0f ms: %zu list holder(s), %d wardrobe, %d item shop, %d barber object(s); %zu list(s) "
+    ws::detail("native shop: heap scan %.0f ms: %zu list holder(s), %d wardrobe, %d item shop, %d barber object(s); %zu list(s) "
             "hold a wardrobe controller", msNow() - t0, holders.size(), nW, nC, nB, cands.size());
     if (cands.size() > 1) {
         std::vector<Cand> keep;
@@ -662,7 +635,7 @@ const char* find(uint64_t th) {
     const uint64_t R = cands[0].r, W = cands[0].wObj;
     for (uint32_t o : {0x98u, 0xA0u, 0xB0u, 0xB8u, 0xC8u, 0xD0u, 0x150u})
         if (!hasType(q64(W + o))) return "a field of W the factory needs is null or not a script object";
-    ws::log("native shop: R %llX (list %llX, %d items), W %llX", ull(R), ull(cands[0].L.list), cands[0].L.count, ull(W));
+    ws::detail("native shop: R %llX (list %llX, %d items), W %llX", ull(R), ull(cands[0].L.list), cands[0].L.count, ull(W));
     g_R = R;
     g_W = W;
     return nullptr;
@@ -681,11 +654,11 @@ const char* make(uint64_t th, uint64_t gc0, bool male, bool* retry) {
     const uint64_t a[13] = {g_R, q64(W + 0xA0), q64(W + 0xA8), q64(W + 0xB0), q64(W + 0xB8), 0, q64(W + 0xD0), q64(W + 0xC8),
                             q64(W + 0x150), 0, 0, 0, q64(W + 0x98)};
     const uint64_t gc1 = gcCount();
-    if (gc1 != gc0) ws::log("native shop: GC count %llu at the find, %llu before the factory", ull(gc0), ull(gc1));
+    if (gc1 != gc0) ws::detail("native shop: GC count %llu at the find, %llu before the factory", ull(gc0), ull(gc1));
     uint64_t r[4];
     if (!call(th, g_sh, kFnFactory, "FACTORY func_78AAA7", a, 13, r, 1)) return "factory call failed";
     const uint64_t c = r[0], gc2 = gcCount();
-    ws::log("native shop: factory returned %llX %s; GC count %llu before, %llu after", ull(c), tname(c).c_str(), ull(gc1), ull(gc2));
+    ws::detail("native shop: factory returned %llX %s; GC count %llu before, %llu after", ull(c), tname(c).c_str(), ull(gc1), ull(gc2));
     if (!isObj(c, g_rC)) return "the factory result is not a type 0x1C4B object: NOT rooted";
 
     if (gc2 != gc1) { *retry = true; return "a GC ran inside the factory call: NOT rooted (it will be collected)"; }
@@ -710,7 +683,7 @@ const char* make(uint64_t th, uint64_t gc0, bool male, bool* retry) {
     List L2;
     e = readList(g_R, L2);
     const uint64_t slot = (!e && idx >= 0 && idx < L2.count) ? slotOf(L2, idx) : 0;
-    ws::log("native shop: List.Add returned index %d; count %d -> %d; slot %llX %s", idx, n0, e ? -1 : L2.count, ull(slot),
+    ws::detail("native shop: List.Add returned index %d; count %d -> %d; slot %llX %s", idx, n0, e ? -1 : L2.count, ull(slot),
             slot == c ? "== the new controller" : tname(slot).c_str());
     if (e || idx < 0 || L2.count != n0 + 1 || !isObj(slot, g_rC) || (slot != c && gc3 == gc2))
         return "List.Add did not leave our controller at the returned index";
@@ -728,15 +701,13 @@ void release(uint64_t th, uint64_t c) {
 constexpr uint32_t kFnCamPush = 0x3A9A7F;
 constexpr float kPitchMin = -0.30f, kPitchMaxTop = 0.30f, kFloorGap = 0.20f;
 constexpr uint32_t kInputLookLr = 0xA987235Fu;
-std::atomic<int> g_camMode{1};
 std::atomic<float> g_rendZ{0.f}, g_rendPitch{0.f}, g_rendHead{0.f};
 std::atomic<bool> g_rendOk{false};
 std::atomic<uint64_t> g_probeScene{0};
-float g_camOrigLim[2] = {};
 bool g_camHaveOrig = false, g_camOff = false;
-uint64_t g_camPushAt = 0, g_camLogAt = 0;
+uint64_t g_camPushAt = 0;
 float g_camPushed[2] = {9.f, 9.f}, g_camWant = kPitchMaxTop, g_camDistWas = 0.f;
-int g_camLastMode = -1;
+bool g_camLost = false;
 
 float g_camIdleDist = 0.f, g_camDistNow = 0.f;
 uint32_t g_camZfWas = 0;
@@ -756,13 +727,13 @@ bool camStep(uint64_t th, uint64_t c) {
     const uint64_t scene = f64(c + 0x148), cam = scene ? f64(scene + 0x248) : 0, shot = scene ? f64(scene + 0x78) : 0;
     g_probeScene = scene;
     if (!cam || !shot || f64(scene + 0x68) != cam) {
-        if (g_camLastMode != -2) ws::log("native shop: camera: not reachable (scene %llX, cam %llX, shot %llX)", ull(scene), ull(cam), ull(shot));
-        g_camLastMode = -2;
+        if (!g_camLost) ws::log("native shop: camera: not reachable (scene %llX, cam %llX, shot %llX)", ull(scene), ull(cam), ull(shot));
+        g_camLost = true;
         return true;
     }
-    float lim[2] = {}, blk[2] = {}, dist = 0.f;
+    g_camLost = false;
+    float lim[2] = {}, dist = 0.f;
     fastRead(shot + 0x38, lim, 8);
-    fastRead(cam + 0xB8, blk, 8);
     fastRead(cam + 0xD0, &dist, 4);
     if (!g_camHaveOrig) {
         if (!(lim[0] < 0.f && lim[0] > -3.2f && lim[1] > 0.f && lim[1] < 3.2f)) {
@@ -770,12 +741,10 @@ bool camStep(uint64_t th, uint64_t c) {
             g_camOff = true;
             return true;
         }
-        g_camOrigLim[0] = lim[0], g_camOrigLim[1] = lim[1];
         g_camHaveOrig = true;
         g_camIdleDist = dist;
-        ws::log("native shop: camera: the game's shot pitchLimits %.3f %.3f, orbit distance %.3f (shot %llX, cam %llX)", lim[0], lim[1], dist, ull(shot), ull(cam));
+        ws::detail("native shop: camera: the game's shot pitchLimits %.3f %.3f, orbit distance %.3f (shot %llX, cam %llX)", lim[0], lim[1], dist, ull(shot), ull(cam));
     }
-    const int mode = g_camMode.load();
     const float floorZ = g_pos[2] - kFloorBelowCentre;
     const float z = g_rendZ.load(), pitch = g_rendPitch.load();
 
@@ -789,11 +758,10 @@ bool camStep(uint64_t th, uint64_t c) {
             g_camWant += std::clamp(want - g_camWant, -0.02f, 0.02f);
     }
     g_camDistWas = dist;
-    float wantLim[2] = {g_camOrigLim[0], g_camOrigLim[1]};
-    if (mode == 1) wantLim[0] = kPitchMin, wantLim[1] = std::max(g_camWant, kPitchMin + 0.10f);
+    float wantLim[2] = {kPitchMin, std::max(g_camWant, kPitchMin + 0.10f)};
 
     const uint32_t zf = f32(cam + 0x40);
-    if (mode == 1 && (zf & 64) && !(g_camZfWas & 64)) {
+    if ((zf & 64) && !(g_camZfWas & 64)) {
         const uint64_t slot = f64(cam + 0x158);
         float sv[7] = {};
         if (slot) fastRead(slot + 0x08, sv, sizeof sv);
@@ -807,7 +775,7 @@ bool camStep(uint64_t th, uint64_t c) {
             zl[0] = std::min(kPitchMin, std::min(sp, zl[1]) - 0.15f);
 
             const bool fits = g_camPushed[1] <= zl[1] + 0.03f && g_camPushed[1] >= sp + 0.05f && g_camPushed[0] <= sp - 0.03f;
-            ws::log("native shop: camera: ZOOM START (flags %X): target pivot %.2f m above the floor, pitch %.3f, distance %.2f -> %s pitchLimits %.3f %.3f (in force %.3f %.3f)",
+            ws::detail("native shop: camera: ZOOM START (flags %X): target pivot %.2f m above the floor, pitch %.3f, distance %.2f -> %s pitchLimits %.3f %.3f (in force %.3f %.3f)",
                     zf, sz, sp, sd, fits ? "no push needed, wanted" : "push", zl[0], zl[1], g_camPushed[0], g_camPushed[1]);
             if (!fits) {
                 writeBytes(shot + 0x38, zl, 8);
@@ -818,7 +786,7 @@ bool camStep(uint64_t th, uint64_t c) {
                 g_camPushAt = GetTickCount64();
             }
         } else {
-            ws::log("native shop: camera: ZOOM START not pushed (flags %X, slot %llX, [cam+0x180] %llX, target z %.2f pitch %.3f distance %.2f): the idle limit stays",
+            ws::detail("native shop: camera: ZOOM START not pushed (flags %X, slot %llX, [cam+0x180] %llX, target z %.2f pitch %.3f distance %.2f): the idle limit stays",
                     zf, ull(slot), ull(f64(cam + 0x180)), sz, sp, sd);
         }
     }
@@ -830,14 +798,14 @@ bool camStep(uint64_t th, uint64_t c) {
     g_camDistNow = dist;
     if (zoom) g_camZoomAt = t;
     if (zoom != g_camZoomWas) {
-        ws::log("native shop: camera: zoom %s (distance %.2f, idle %.2f, pivot %.2f m above the floor, limit wanted %.3f)",
+        ws::detail("native shop: camera: zoom %s (distance %.2f, idle %.2f, pivot %.2f m above the floor, limit wanted %.3f)",
                 zoom ? "ON: no pushes now" : "off", dist, g_camIdleDist, pivotH, wantLim[1]);
         g_camZoomWas = zoom;
     }
 
-    if ((zf & 64) && !(zf & (32 | 128)) && dist < g_camIdleDist - 0.3f && std::fabs(dist - g_camDistWas2) < 0.002f && mode == 1 &&
+    if ((zf & 64) && !(zf & (32 | 128)) && dist < g_camIdleDist - 0.3f && std::fabs(dist - g_camDistWas2) < 0.002f &&
         g_rendOk.load() && (pitch > g_camPushed[1] + 0.03f || z < floorZ + 0.10f) && t - g_camOverAt >= 1000) {
-        ws::log("native shop: camera: IN ZOOM the pitch %.3f is over the pushed limit %.3f or the camera is at the floor (camera z %.2f, floor %.2f, distance %.2f)",
+        ws::detail("native shop: camera: IN ZOOM the pitch %.3f is over the pushed limit %.3f or the camera is at the floor (camera z %.2f, floor %.2f, distance %.2f)",
                 pitch, g_camPushed[1], z, floorZ, dist);
         g_camOverAt = t;
     }
@@ -846,24 +814,18 @@ bool camStep(uint64_t th, uint64_t c) {
     g_camPitchWas = pitch, g_camHeadWas = head;
     const bool first = g_camPushed[0] > 5.f;
 
-    if (mode == 1 && !first && g_rendOk.load() && pitch < wantLim[0] + 0.02f) wantLim[0] = std::max(pitch - 0.02f, -1.3f);
+    if (!first && g_rendOk.load() && pitch < wantLim[0] + 0.02f) wantLim[0] = std::max(pitch - 0.02f, -1.3f);
     const bool off = !zoom && t - g_camZoomAt >= 400 && (first || t - g_camMovedAt >= kStillMs) &&
                      (std::fabs(g_camPushed[0] - wantLim[0]) > 0.03f || std::fabs(g_camPushed[1] - wantLim[1]) > 0.03f);
     if (off && f8(cam + 0x10) == 1 && t - g_camPushAt >= 1200) {
         writeBytes(shot + 0x38, wantLim, 8);
-        ws::log("native shop: camera mode %d: push pitchLimits %.3f %.3f (shot had %.3f %.3f; pivot %.2f m above the floor, distance %.2f, camera z %.2f pitch %.3f)",
-                mode, wantLim[0], wantLim[1], lim[0], lim[1], pivotH, dist, z, pitch);
+        ws::detail("native shop: camera: push pitchLimits %.3f %.3f (shot had %.3f %.3f; pivot %.2f m above the floor, distance %.2f, camera z %.2f pitch %.3f)",
+                wantLim[0], wantLim[1], lim[0], lim[1], pivotH, dist, z, pitch);
         const uint64_t a[2] = {cam, shot};
         uint64_t r[4];
         if (!call(th, g_sh, kFnCamPush, "camera push func_3A9A7F", a, 2, r, 0, g_camPushed[0] < 5.f)) return false;
         g_camPushed[0] = wantLim[0], g_camPushed[1] = wantLim[1];
         g_camPushAt = t;
-    }
-    if (mode != g_camLastMode || t - g_camLogAt >= 1000) {
-        ws::log("native shop: camera mode %d: camera z %.2f (floor %.2f) pitch %.3f | distance %.2f pivot %.2f above floor | want max %.3f | shot %.3f %.3f | block %.3f %.3f | rig bits %X",
-                mode, z, floorZ, pitch, dist, pivotH, g_camWant, lim[0], lim[1], blk[0], blk[1], f32(f64(f64(cam + 0x8) + 0x8) + 0xE8));
-        g_camLastMode = mode;
-        g_camLogAt = t;
     }
     return true;
 }
@@ -1015,12 +977,12 @@ bool waitStep(uint64_t th, uint64_t c) {
     const uint64_t now = GetTickCount64(), scene = f64(page + 0xB0), ds = f64(page + 0xC8), grid = ds ? f64(ds + 0xF8) : 0;
     const uint32_t item = scene ? f32(scene + 0x8C) : 0;
     if (!bits) {
-        if (g_wait.bits) ws::log("native shop: %08X: done after %llu ms", g_wait.item, ull(now - g_wait.since));
+        if (g_wait.bits) ws::detail("native shop: %08X: done after %llu ms", g_wait.item, ull(now - g_wait.since));
         g_wait = Wait{};
         return true;
     }
     if (bits != g_wait.bits) {
-        ws::log("native shop: %08X: waiting for%s%s (state %X, limit %s)", item, bits & kWaitBuy ? " the purchase" : "",
+        ws::detail("native shop: %08X: waiting for%s%s (state %X, limit %s)", item, bits & kWaitBuy ? " the purchase" : "",
                 bits & kWaitWear ? " the put-on" : "", state, f32(page + 0x84) ? "runs" : "none");
         g_wait = {now, bits, item};
         return true;
@@ -1046,15 +1008,6 @@ void styleKeys() {
     was = down;
 }
 void camFiber() {
-    static bool pgWas = false;
-    const bool pg = (GetAsyncKeyState(VK_PRIOR) & 0x8000) != 0;
-    if (pg && !pgWas) {
-        const int m = g_camMode.load() ? 0 : 1;
-        g_camMode = m;
-        ui::toast(m ? "Camera limits on" : "Camera limits off (the game's own)");
-        ws::log("native shop: camera: Page Up -> mode %d", m);
-    }
-    pgWas = pg;
     const Vector3 rot = vh::invoke<Vector3>(0x7A22D9359FD97A42ull, 2);
     const Vector3 pos = vh::invoke<Vector3>(0x13D4BE90ACAD1FDAull);
     g_rendZ = pos.z;
@@ -1275,12 +1228,12 @@ void turnFiber() {
     const uint64_t focus = scene ? f64(scene + 0x250) : 0;
     if (turn != turnWas) {
         if (turnWas) {
-            ws::log("native shop: camera: A / D turn %d released after %llu ms: %d frames fed, read back on the next frame as set: pad 0 %d, pad 2 %d",
+            ws::detail("native shop: camera: A / D turn %d released after %llu ms: %d frames fed, read back on the next frame as set: pad 0 %d, pad 2 %d",
                     turnWas, ull(tNow - turnSince), frames, seen0, seen2);
             std::string nav;
             for (int i = 0; i < kNavCount; i++)
                 if (navMax[i] > 0.05f) nav += ws::fmt(" %s %.2f", kNavActions[i].name, navMax[i]);
-            ws::log("native shop: A / D %s from the game, grid guard %s; the game saw while held (before the guard):%s; "
+            ws::detail("native shop: A / D %s from the game, grid guard %s; the game saw while held (before the guard):%s; "
                     "focused item [scene+0x250] changed %d time(s) in %d frame(s)%s",
                     cfg::turnKeysBlock ? "kept" : "NOT kept (turn_keys_block = 0)", cfg::turnKeysGuard ? "on" : "off",
                     nav.empty() ? " none" : nav.c_str(), focusMoves, focusFrames, scene ? "" : " (no scene: not read)");
@@ -1288,7 +1241,7 @@ void turnFiber() {
         focusWas = focus;
         focusMoves = focusFrames = 0;
 
-        if (turnWas && frames >= 30) ws::log("native shop: camera: A / D pattern: %s", pat.c_str());
+        if (turnWas && frames >= 30) ws::detail("native shop: camera: A / D pattern: %s", pat.c_str());
         pat.clear();
         turnSince = tNow;
         frames = seen0 = seen2 = 0;
@@ -1380,7 +1333,7 @@ void step(uint64_t th) {
                 }
             }
             if (c && q64(c + 0x98) == q64(g_W + 0xA0) && q64(c + 0x60) == 0 && male == g_madeMale) {
-                ws::log("native shop: reusing our controller at list index %d (%llX)%s", g_idx, ull(c),
+                ws::detail("native shop: reusing our controller at list index %d (%llX)%s", g_idx, ull(c),
                         g_adopted ? " (taken over from before the plugin reload)" : "");
                 g_adopted = false;
                 g_state = kPreload;
@@ -1391,6 +1344,7 @@ void step(uint64_t th) {
                     c ? " (the old one stays in the list)" : "");
             keep(-1, true);
         }
+        g_owed = false;
         bool retry = false;
         if (const char* e = make(th, gc0, male, &retry)) {
             if (retry && ++g_makeTries < kMakeTries) {
@@ -1400,7 +1354,7 @@ void step(uint64_t th) {
             }
             return finish(kResFailBeforePage, "make: %s", e);
         }
-        ws::log("native shop: made + rooted at index %d (%s)", g_idx, male ? "Jason" : "Lucia");
+        ws::detail("native shop: made + rooted at index %d (%s)", g_idx, male ? "Jason" : "Lucia");
         g_state = kPreload;
         return;
     }
@@ -1409,6 +1363,11 @@ void step(uint64_t th) {
         const uint64_t c = ctl(&why);
         if (!c) return finish(kResFailBeforePage, "controller not found (%s)", why);
         g_lastC = c;
+        if (g_owed) {
+            g_owed = false;
+            release(th, c);
+            ws::log("native shop: the preload of the open that stalled is released");
+        }
         const Snap s = snap(c, 0);
         logSnap("before the open", 0, s);
         if (s.f40 != -1 || (s.fsm != 0 && s.fsm != 255) || (s.set & (1 | 32))) {
@@ -1432,7 +1391,7 @@ void step(uint64_t th) {
         ++g_polls;
         if (!call(th, g_sh, kFnLoaded, "loaded? func_16C142", a, 1, r, 1, g_polls > 1)) return finish(kResFailBeforePage, "loaded? call failed");
         if ((r[0] & 0xFF) == 1) {
-            ws::log("native shop: preload ready after %d frame(s)", g_polls);
+            ws::detail("native shop: preload ready after %d frame(s)", g_polls);
             g_state = kOpen;
         } else if (g_polls >= kPollFrames) {
             release(th, c);
@@ -1468,13 +1427,12 @@ void step(uint64_t th) {
         if (!call(th, g_sh, kFnOpen, "OPEN func_16C08E", a, 11, r, 1)) return finish(kResFailBeforePage, "open call failed");
         const Snap s = snap(c, 0);
         logSnap("after the open", 0, s);
-        if ((s.f20 & 1) || s.f40 == -2) ws::log("native shop: open started the controller: ticking from the next frame");
+        if ((s.f20 & 1) || s.f40 == -2) ws::detail("native shop: open started the controller: ticking from the next frame");
         else ws::log("native shop: the open did NOT start the controller (pause menu or map still open?): ticking it to idle, then release");
         g_ticks = g_idleRun = 0;
         g_holdSeen = -2;
         g_camHaveOrig = g_camOff = false;
-        g_camLastMode = -1;
-        g_camMode = 1;
+        g_camLost = false;
         g_camPushed[0] = g_camPushed[1] = 9.f;
         g_camWant = kPitchMaxTop;
         g_camZoomWas = false;
@@ -1492,15 +1450,13 @@ void step(uint64_t th) {
         const uint64_t c = ctl(&why);
         if (!c) return finish(g_pageSeen ? kResOk : kResFailBeforePage, "controller lost from the list slot (%s): ticking stopped", why);
         if (c != g_lastC) {
-            ws::log("native shop: controller moved %llX -> %llX (the list slot followed)", ull(g_lastC), ull(c));
+            ws::detail("native shop: controller moved %llX -> %llX (the list slot followed)", ull(g_lastC), ull(c));
             g_lastC = c;
         }
         const uint64_t a[1] = {c};
         uint64_t r[4];
-        const double tickT0 = msNow();
         if (!call(th, g_sh, kFnTick, "tick func_05B0F7", a, 1, r, 1, g_ticks > 0))
             return finish(g_pageSeen ? kResOk : kResFailBeforePage, "tick call failed: ticking stopped");
-        lagProbe(c, msNow() - tickT0);
         g_ticks++;
         const Snap s = snap(c, static_cast<int32_t>(r[0]));
         if (!g_haveSeen || differs(s, g_seen)) {
@@ -1548,7 +1504,7 @@ void step(uint64_t th) {
                 now = int(f8(ds + 0x31) & 1) | int(f8(ds + 0x38) & 1) << 1;
 
                 if (g_depthOk && g_depthSeen > 0 && depth >= 0 && depth < g_depthSeen) {
-                    ws::log("native shop: level %d -> %d with back held %llu ms", g_depthSeen, depth, ull(heldMs));
+                    ws::detail("native shop: level %d -> %d with back held %llu ms", g_depthSeen, depth, ull(heldMs));
                     if (heldMs >= kHoldCloseMs) {
                         const uint64_t x[2] = {page, kOne};
                         ws::log("native shop: hold completed below the top level: closing the page (store page func_6D3673)");
@@ -1560,7 +1516,7 @@ void step(uint64_t th) {
             }
             if (now != g_holdSeen) {
                 if (now < 0) ws::log("native shop: hold to close: page / data source not reachable (menu %llX page %llX ds %llX)", ull(menu), ull(page), ull(ds));
-                else ws::log("native shop: hold to close at tick %u: level %d, single Back %s, hold Exit %s (ds %llX)", g_ticks, depth, (now & 1) ? "ON" : "off", (now & 2) ? "ON" : "off", ull(ds));
+                else ws::detail("native shop: hold to close at tick %u: level %d, single Back %s, hold Exit %s (ds %llX)", g_ticks, depth, (now & 1) ? "ON" : "off", (now & 2) ? "ON" : "off", ull(ds));
                 g_holdSeen = now;
             }
         }
@@ -1628,6 +1584,9 @@ StackKind stackKind() {
     return own ? kStackGame : kStackFiber;
 }
 
+pagecall::Step g_guest = nullptr;
+uint64_t g_guestTh = 0;
+bool g_guestDead = false;
 uint64_t gate() {
     const int32_t fr = g_frame.load(std::memory_order_relaxed);
     const double t = msNow();
@@ -1638,7 +1597,13 @@ uint64_t gate() {
     uint32_t name = 0;
     if (!fastRead(th + 0x20, &root, 8) || !fastRead(root + 0x10, &name, 4) || name != kHostRoot) return 0;
     const int st = g_state.load();
-    if (st != kArmed && st != kFind && th != g_th) return 0;
+    if (st == kIdle) {
+        if (g_guestTh && th != g_guestTh) return 0;
+    } else if (st != kArmed && st != kFind && th != g_th) {
+        g_otherTh = th;
+        g_otherN++;
+        return 0;
+    }
     if (const StackKind k = stackKind(); k != kStackGame) {
         static bool told[3] = {};
         if (!told[k]) ws::log(k == kStackFiber ? "native shop: a carrier call came from a mod's fiber: no step there (the next one on the game's stack does it)"
@@ -1654,17 +1619,32 @@ uint64_t gateGuarded() {
     __try { return gate(); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 
-HMODULE carrierBody(void*) {
+void guestStep(uint64_t th) {
+    __try {
+        if (g_guest && !g_guestDead) g_guest(th);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_guestDead = true;
+        ws::log("page call: FAULT %08lX inside a page's step: no more steps for this page", GetExceptionCode());
+    }
+}
+
+HMODULE carrierBody(void* call) {
     const int st = g_state.load(std::memory_order_relaxed);
-    if (st == kIdle || st == kFinished) return nullptr;
+    if ((st == kIdle && !g_guest) || st == kFinished) return nullptr;
     const void* f = GetCurrentFiber();
     if (f == g_fiber[0] || f == g_fiber[1]) return nullptr;
     bool expected = false;
     if (!g_inStep.compare_exchange_strong(expected, true)) return nullptr;
     HMODULE held = nullptr;
-    if (const uint64_t th = gateGuarded()) {
+    keptanswer::Kept answer;
+    if (const uint64_t th = keptanswer::keep(call, &answer) ? gateGuarded() : 0) {
         GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&carrierBody), &held);
-        stepGuarded(th);
+        if (st == kIdle) guestStep(th);
+        else stepGuarded(th);
+        if (keptanswer::giveBack(answer)) {
+            static uint32_t times = 0;
+            if (++times == 1) ws::log("native shop: a step of ours wrote over the answer a game script was waiting for (%d cell(s)): put back, from now on without a line", answer.n);
+        }
     }
     g_inStep = false;
     return held;
@@ -1684,6 +1664,23 @@ void readPlayer() {
     if (w != "Other") g_male = w == "Jason";
     g_posOk = true;
 }
+
+void watchStall() {
+    const int st = g_state.load();
+    const bool watched = st >= kFind && st <= kTick && !(st == kTick && g_upFlag.load() && !g_closingFlag.load());
+    if (!g_stall.tick(GetTickCount64(), watched, g_stepAt)) return;
+    bool expected = false;
+    if (!g_inStep.compare_exchange_strong(expected, true)) return;
+    if (g_state.load() == st && g_stepAt == g_stall.step) {
+        ws::log("native shop: STALLED in state %d after %d poll(s), %u tick(s): no step on thread %llX for %llu ms; host calls on another thread: %u (last %llX)",
+                st, g_polls, g_ticks, ull(g_th), ull(g_stall.waited), g_otherN.load(), ull(g_otherTh.load()));
+        if (st == kTick) keep(-1, true);
+        else if (g_preloaded) g_owed = true;
+        g_preloaded = false;
+        finish(g_pageSeen && st == kTick ? kResOk : kResFailBeforePage, "stalled: given up");
+    }
+    g_inStep = false;
+}
 }
 
 void noteFiber() {
@@ -1700,6 +1697,7 @@ bool open() {
         return false;
     };
     if (busy()) return no("already running");
+    if (g_guest) return no("another page of ours is at work");
     if (g_vmSuspect) return no("an earlier script call failed (reload the plugin with Insert)");
     if (!g_base) {
         g_base = reinterpret_cast<uint64_t>(getGameBase());
@@ -1716,6 +1714,10 @@ bool open() {
     g_frame = vh::invoke<int>(kGetFrameCount);
     readPlayer();
     g_cancel = false;
+    g_fallback = false;
+    g_stall = {};
+    g_otherTh = 0;
+    g_otherN = 0;
     g_upFlag = false;
     g_closingFlag = false;
     g_preloaded = false;
@@ -1732,7 +1734,7 @@ bool open() {
     }
     takeoff::pageOpens();
     goalOn();
-    ws::log("native shop: open requested (%s); the chain runs on the story000 host thread from here", w.c_str());
+    ws::detail("native shop: open requested (%s); the chain runs on the story000 host thread from here", w.c_str());
     autoadd::checkPage();
     return true;
 }
@@ -1761,8 +1763,10 @@ bool pageUp() { return g_upFlag.load(); }
 bool closing() { return g_closingFlag.load(); }
 
 void tick() {
-    if (!g_inStep.load()) frameGap(g_state.load() == kTick && g_upFlag.load());
-    if (g_state.load() == kIdle) return;
+    if (g_state.load() == kIdle) {
+        if (g_guest && !g_inStep.load()) g_frame = vh::invoke<int>(kGetFrameCount);
+        return;
+    }
     if (g_inStep.load()) {
 
         if (g_state.load() == kTick && g_upFlag.load() && !g_closingFlag.load()) {
@@ -1798,6 +1802,7 @@ void tick() {
         g_arrowOn = false;
     }
     if (g_state.load() < kTick) readPlayer();
+    watchStall();
     int expect = kArmed;
     if (GetTickCount64() - g_openAt > kStartTimeoutMs && g_state.compare_exchange_strong(expect, kFinished)) {
         g_result = kResFailBeforePage;
@@ -1839,7 +1844,7 @@ void onUnload(bool processExit) {
     g_state = kFinished;
     if (g_data) g_data[kAlive] = 0;
     arrowHookOff();
-    overhook::g_keep = overhook::covered(g_car[0]) || overhook::covered(g_car[1]) || overhook::covered(g_cash);
+    overhook::g_keep = overhook::g_keep   || overhook::covered(g_car[0]) || overhook::covered(g_car[1]) || overhook::covered(g_cash);
     if (overhook::g_keep) {
         armHooks(false);
         g_mhInit = false;
@@ -1850,4 +1855,111 @@ void onUnload(bool processExit) {
     g_mhInit = false;
     ws::log("native shop: unload: hooks removed (%s)", MH_StatusToString(s));
 }
+}
+
+namespace pagecall {
+using namespace nativeshop;
+
+const char* refused() {
+    if (nativeshop::busy()) return "the wardrobe page is at work";
+    if (g_guest) return "another page of ours is at work";
+    if (g_vmSuspect) return "an earlier script call failed";
+    if (!g_base) g_base = reinterpret_cast<uint64_t>(getGameBase());
+    if (!g_base) return "the game is still starting";
+    const auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(g_base + reinterpret_cast<IMAGE_DOS_HEADER*>(g_base)->e_lfanew);
+    if (getGameVersion() != ws::kGameBuild || nt->OptionalHeader.SizeOfImage != kImageSize) return "not game build 1.0.2.1";
+    return nullptr;
+}
+bool arm(Step step, uint64_t onlyThread) {
+    if (const char* why = refused()) return ws::log("page call: not now: %s", why), false;
+    if (!createHooks()) return false;
+    g_frame = vh::invoke<int>(kGetFrameCount);
+    g_stepFrame = -2;
+    g_stepAt = 0;
+    g_guestTh = onlyThread;
+    g_guestDead = false;
+    g_guest = step;
+    if (armHooks(true, false) > 0) return true;
+    disarm();
+    return false;
+}
+void disarm() {
+    if (!g_guest) return;
+    g_guest = nullptr;
+    g_guestTh = 0;
+    armHooks(false);
+}
+bool inStep() { return g_inStep.load(); }
+
+const char* prepare(uint64_t thread) {
+    if (const char* why = threadOk(thread)) return why;
+    if (!g_rW) {
+        g_rW = typeRecord(g_sh, kTW); g_rC = typeRecord(g_sh, kTC); g_rB = typeRecord(g_sh, kTB);
+        g_rList = typeRecord(g_sb, kTList); g_rRun = typeRecord(g_sb, kTRun);
+        if (!g_rW || !g_rC || !g_rB || !g_rList || !g_rRun) { g_rW = 0; return "a type record did not check out"; }
+    }
+    g_guestTh = thread;
+    return nullptr;
+}
+uint64_t shared() { return g_sh; }
+uint64_t scriptbase() { return g_sb; }
+uint64_t gcCount() { return nativeshop::gcCount(); }
+bool call(uint64_t thread, uint64_t program, uint32_t offset, const char* what, const uint64_t* args, uint32_t argc, uint64_t ret[4],
+          uint32_t retc, bool quiet) {
+    return nativeshop::call(thread, program, offset, what, args, argc, ret, retc, quiet);
+}
+const char* find(const TypeId& type, Found* out) {
+    *out = Found{};
+    out->record = typeRecord(g_sh, nativeshop::TypeId{type.index, type.hash, type.name});
+    if (!out->record) return "the page's type did not check out";
+    std::vector<uint64_t> holders;
+    const double t0 = msNow();
+    scanHeaps([&](uint64_t obj, uint64_t h) {
+        if (h == g_rRun && holders.size() < 256 && std::find(holders.begin(), holders.end(), obj) == holders.end()) holders.push_back(obj);
+    });
+    int found = 0, others = 0;
+    for (const uint64_t r : holders) {
+        List L;
+        if (readList(r, L)) continue;
+        for (int32_t i = 0; i < L.count; ++i) {
+            const uint64_t o = f64(L.arr + 0x28 + uint64_t(L.esz) * uint32_t(i)), h = f64(o) & kHeaderMask;
+            const bool ours = h == out->record;
+            if (!ours && h != g_rW && h != g_rC && h != g_rB) continue;
+            const bool runs = static_cast<int32_t>(f32(o + 0x40)) == -2;
+            if (runs && !ours) ++others;
+            if (!ours || found++) continue;
+            out->holder = r;
+            out->index = i;
+            out->running = runs;
+        }
+    }
+    ws::detail("page call: search %.0f ms: %zu list(s), %d of %s, place %d%s", msNow() - t0, holders.size(), found, type.name, out->index,
+            out->running ? ", its page is open" : "");
+    if (!found) return "the game has not made this page's controller";
+    if (found > 1) return "more than one controller of this kind";
+    if (others || out->running) return "a wardrobe, shop or salon page is already open";
+    return nullptr;
+}
+uint64_t object(const Found& f) {
+    if (f.index < 0 || (nativeshop::f64(f.holder) & kHeaderMask) != g_rRun) return 0;
+    const uint64_t list = nativeshop::f64(f.holder + 8);
+    if ((nativeshop::f64(list) & kHeaderMask) != g_rList) return 0;
+    const uint64_t arr = nativeshop::f64(list + 8);
+    const uint32_t esz = nativeshop::f32(arr + 0x10);
+    if (uint32_t(f.index) >= nativeshop::f32(list + 0x10) || esz < 8 || esz > 64 || (esz & 7)) return 0;
+    const uint64_t o = nativeshop::f64(arr + 0x28 + uint64_t(esz) * uint32_t(f.index));
+    return o && (nativeshop::f64(o) & kHeaderMask) == f.record ? o : 0;
+}
+uint64_t f64(uint64_t p) { return nativeshop::f64(p); }
+uint32_t f32(uint64_t p) { return nativeshop::f32(p); }
+uint8_t f8(uint64_t p) { return nativeshop::f8(p); }
+uint64_t typeHash(uint64_t object) { return object ? nativeshop::f64((nativeshop::f64(object) & kHeaderMask) + 0x10) : 0; }
+
+Keys keys() {
+    askTurnKeyBlock();
+    readKeys();
+    arrowFiber();
+    return {(g_keyD.load() ? 1 : 0) - (g_keyA.load() ? 1 : 0), g_arrowL.load(), g_arrowR.load(), g_arrowOn.load()};
+}
+void keysOff() { g_arrowOn = false; }
 }

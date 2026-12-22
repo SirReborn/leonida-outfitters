@@ -142,7 +142,7 @@ void install() {
     if (!base) return;
     auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
     if (getGameVersion() != ws::kGameBuild || nt->OptionalHeader.SizeOfImage != kImageSize) {
-        ws::log("vest: off, not game build 1.0.2.1");
+        if (getGameVersion() == ws::kGameBuild) ws::log("vest: off, the game file is not as expected");
         return;
     }
     g_base = base;

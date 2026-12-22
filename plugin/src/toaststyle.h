@@ -61,8 +61,7 @@ inline int (*logoTexture)(const char* key, float wantPx, int* gotPx) = nullptr;
 constexpr float LOGO = 1.15f;
 constexpr float LOGO_GAP = 0.24f;
 struct ModName { const char* name; const char* key; };
-constexpr ModName kModNames[] = {{"Wardrobe Studio", "wardrobestudio"}, {"Reborn", "reborn"},
-                                 {"Animation menu", "animmenu"}, {"World Builder", "worldbuilder"}};
+constexpr ModName kModNames[] = {{"Wardrobe Studio", "wardrobestudio"}};
 constexpr char kLogoMark = '\x01';
 
 inline std::string withLogo(const std::string& msg) {

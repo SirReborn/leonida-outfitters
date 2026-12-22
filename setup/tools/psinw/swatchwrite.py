@@ -10,7 +10,7 @@ template's layer record (the game's file never shares one: 7,465 refs, 7,465 rec
 `"swatch": {"colour": "0xAARRGGBB"}` = another base colour (member FBA9FC9E).
 --plain: every record gets the SAME plain tile instead: that colour only, no texture, no layer record (the form of
 307 of the game's own entries). THE COLOUR IS 0xAABBGGRR (in-game 2026-12-12: 0xFFFE7CA6 showed as purple A67CFE,
-so red is the LOW byte; Reborn's logo pink FE7CA6 = 0xFFA67CFE).
+so red is the LOW byte; a logo pink FE7CA6 = 0xFFA67CFE).
 --texture: every record gets the same PICTURE tile: texture name64 only, colour 0, no layer (the form of 986 game
 entries). The standard tile of an added piece = "WS" (name64 of ws_tile_default 13B81404B91CB06B, in our pack's
 own store, ttpfnew.py).

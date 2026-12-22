@@ -1,5 +1,6 @@
 // Wardrobe Studio: small helpers. All rights reserved.
 #include "common.h"
+#include "config.h"
 #include "instance.h"
 
 #include <cstdarg>
@@ -39,6 +40,15 @@ void log(const char* pattern, ...) {
     const std::string line = "WardrobeStudio: " + expand(pattern, args);
     va_end(args);
     logLine(line.c_str());
+}
+
+void detail(const char* pattern, ...) {
+    if (!cfg::details) return;
+    va_list args;
+    va_start(args, pattern);
+    const std::string line = expand(pattern, args);
+    va_end(args);
+    log("%s", line.c_str());
 }
 
 void notify(const char* pattern, ...) {
