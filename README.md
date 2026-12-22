@@ -16,7 +16,7 @@
 
 
 <p align="center">
-  <img src="https://img.shields.io/github/v/release/SirReborn/leonida-outfitters?style=for-the-badge&labelColor=3a3160&color=6a589c&label=version" height="28" alt="Latest version">
+  <img src="https://img.shields.io/github/v/release/SirReborn/leonida-outfitters?style=for-the-badge&labelColor=3a3160&color=6a589c&label=version&cacheSeconds=300" height="28" alt="Latest version">
   <img src="https://img.shields.io/github/downloads/SirReborn/leonida-outfitters/total?style=for-the-badge&labelColor=3a3160&color=6a589c&label=downloads" height="28" alt="Total downloads"><br>
   <img src="https://img.shields.io/badge/runs_on-VODKA,_LarpCity,_LMB_%2B_more-6a589c?style=for-the-badge&labelColor=3a3160&color=6a589c" width="307" alt="Runs on VODKA, LarpCity, LMB and more">
 </p>
