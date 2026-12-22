@@ -52,15 +52,15 @@ The main release holds both versions. Pick your preference during the install.
 <td><img src="docs/images/readme/disc-store_clothes_thrift.png" width="44" align="left" hspace="10" vspace="8" alt="Clothes store emblem"> <b>In the game's stores</b><br>Hand-picked to suit the locations you visit</td>
 </tr>
 <tr>
-<td><img src="docs/images/readme/disc-store_barber.png" width="44" align="left" hspace="10" vspace="8" alt="Barber emblem"> <b>Every salon style and tattoo</b><br>Hair, beards, make-up, nails, piercings, grillz</td>
-<td><img src="docs/images/readme/disc-store_tattoo.png" width="44" align="left" hspace="10" vspace="8" alt="Tattoo emblem"> <b>In salons and tattoo studios</b><br>Hair, beards, make-up, nails, piercings, grillz, tattoos</td>
+<td><img src="docs/images/readme/disc-store_barber.png" width="44" align="left" hspace="10" vspace="8" alt="Barber emblem"> <b>Every salon style and tattoo</b><br>Hair, make-up, nails, piercings, grillz</td>
+<td><img src="docs/images/readme/disc-store_tattoo.png" width="44" align="left" hspace="10" vspace="8" alt="Tattoo emblem"> <b>In salons and tattoo studios</b><br>Hair, make-up, nails, piercings, grillz</td>
 </tr>
 <tr>
 <td><img src="docs/images/readme/disc-store_bargain.png" width="44" align="left" hspace="10" vspace="8" alt="Price tag emblem"> <b>The game's own store menu</b><br>With everything marked Free</td>
 <td><img src="docs/images/readme/disc-cash.png" width="44" align="left" hspace="10" vspace="8" alt="Cash emblem"> <b>For in-game money</b><br>A thrift store asks thrift store prices</td>
 </tr>
 <tr>
-<td><img src="docs/images/readme/disc-map.png" width="44" align="left" hspace="10" vspace="8" alt="Map pin emblem"> <b>Wherever you stand</b><br>Pause the game and choose Wardrobe Studio</td>
+<td><img src="docs/images/readme/disc-map.png" width="44" align="left" hspace="10" vspace="8" alt="Map pin emblem"> <b>Wherever you stand</b><br>Pause and pick Wardrobe Studio</td>
 <td><img src="docs/images/readme/disc-ambient_treasure_chest.png" width="44" align="left" hspace="10" vspace="8" alt="Chest emblem"> <b>Outfits to find</b><br>500 places in the world, more to come</td>
 </tr>
 <tr>
