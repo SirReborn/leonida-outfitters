@@ -12,6 +12,8 @@
 // VISE from ABI 1.9 on (0.9.0, 0.9.1) does not let a click on a plugin's row reach the game: 0.9.0 loses it, 0.9.1 tells
 // us and then drops it, whatever we answer. There our copy also gets the click event of the own row, so the row opens the
 // wardrobe by itself, and we run the game's click code for it after VISE is done (onRoute). Older VISE: nothing changed.
+// VISE from 0.9.8 on puts the rows of its plugins in a list of their own behind one row, "VISE Plugins", unless a plugin asks
+// for the top level. We ask: the steps above need a row of our own. Older VISE refuses the flag and gets the row without it.
 // How a copied row has to be treated was learned from ExtendedShops by iMex6K; the code here is our own.
 // All rights reserved. VISE SDK header: MIT, vise\.
 #include <windows.h>
@@ -507,6 +509,8 @@ bool pluginThere() {
            isFile(two + L"\\mods\\WardrobeStudio.asi");
 }
 
+constexpr uint32_t kTopLevel = 1u << 0;  // VISE_PAUSE_ENTRY_FLAG_TOP_LEVEL, not in our copy of vise.h (VISE 0.9.8)
+
 constexpr vise_str_view_t view(const char* s, size_t n) { return {s, n}; }
 #define VIEW(s) view(s, sizeof(s) - 1)
 
@@ -555,7 +559,12 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
         row.size = sizeof row;
         row.label = VIEW("Wardrobe Studio");
         row.on_select = onSelect;
-        const vise_status_t s = host->register_pause_entry(host->ctx, &row, &g_row);
+        row.flags = kTopLevel;
+        vise_status_t s = host->register_pause_entry(host->ctx, &row, &g_row);
+        if (s == VISE_ERR_INVALID_ARG) {  // before 0.9.8: no flags, every row is at the top level
+            row.flags = 0;
+            s = host->register_pause_entry(host->ctx, &row, &g_row);
+        }
         if (s == VISE_OK && host->register_tick(host->ctx, tick, nullptr, &g_tick) != VISE_OK) {
             host->unregister_pause_entry(host->ctx, g_row);  // without the tick a pick could not be served
             g_row = {};
