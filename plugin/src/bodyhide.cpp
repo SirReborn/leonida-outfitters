@@ -7,7 +7,7 @@
 // comes back after a restart.
 // While the wardrobe is open the player is kept complete, because the game builds its looks from the player. It copies the
 // look when it opens, so what was missing then (base) is put back on every look until it closes.
-// (hide_body in the ini)
+// (hide_body in the ini; with 0 nothing is taken off any more, and what still is off goes back on)
 // The load call follows Kerosene (MIT), src\metaped.cpp.
 #include "bodyhide.h"
 
@@ -42,6 +42,13 @@ const uint32_t kUpperPieces[] = {
     0x26BE5555u, 0x6A3ADC51u, 0xFF930703u, 0x2363CEA4u, 0x3C58DE3Au, 0xEAE9BB5Du, 0xF6FC5382u, 0xC93853D9u,
     0x6BF64949u, 0x5ED8AF0Eu, 0xD17CEED3u, 0x00B166ECu, 0xEAB8D996u,
 };
+const uint32_t kNipplePieces[] = {
+    0x27309E64u, 0x3988C314u, 0x7EB9CD81u, 0x1576FAF1u, 0x87F47C30u, 0x9D685C87u, 0x3FAA45E4u, 0xB998216Eu,
+    0x72D351EEu, 0x563698B5u, 0xA49A357Bu, 0x2BC69E1Du, 0x165AF336u, 0x089D57BBu, 0x39693962u, 0x35F5F3C8u,
+    0x26BE5555u, 0x6A3ADC51u, 0xFF930703u, 0x2363CEA4u, 0x3C58DE3Au, 0xEAE9BB5Du, 0xF6FC5382u, 0xC93853D9u,
+    0x6BF64949u, 0x5ED8AF0Eu, 0xD17CEED3u, 0x00B166ECu, 0xEAB8D996u,
+    0xAC3375C0u, 0x6E835CDAu, 0xB4B725E6u, 0xD1A1C235u, 0x48199E7Au,
+};
 const uint32_t kLowerPieces[] = {
     0xA199E3F2u, 0x96D7CE6Eu, 0xB2338525u, 0xDDBD5C38u, 0x8D271EBDu, 0xA27B4965u, 0xB75D7329u, 0x15D7B96Au,
     0x8CD6A746u, 0xFFC303D7u, 0x8A8F4553u, 0xE819DDEFu, 0x340F4A1Au, 0x7FAAFF9Cu, 0x63A847A7u, 0x9C12386Au,
@@ -73,6 +80,7 @@ struct Half {
     bool small() const { return !footwear() && !has(0x3817131Du) && !has(0x44925BFDu); }
     bool has(uint32_t cat) const { return std::find(cats, cats + catCount, cat) != cats + catCount; }
     bool seenGone = false, gaveUp = false, gaveUpBack = false;
+    uint32_t waiting = 0;
     bool wearTried = false, wearOk = false;
     bool touched = false;
 };
@@ -81,13 +89,14 @@ struct Player {
     uint32_t id; const char* name;
     Half half[kParts];
     bool preview = false;
+    uint64_t clothes = 0;
     bool whole = false;
 };
 #define PART(name, cats, list) {name, cats, std::size(cats), list, std::size(list)}
 #define PARTS {PART("upper body", kCatUpper, kUpperPieces), PART("lower body", kCatLower, kLowerPieces), PART("leg hair", kCatLegHair, kLowerPieces), \
                PART("leg layer 8C8F5410", kCatLegLayer, kLowerPieces), PART("chest hair", kCatChestHair, kUpperPieces), PART("footwear", kCatFootwear, kTailPieces), \
                PART("socks", kCatSocks, kTailPieces), PART("genitals", kCatGenitals, kLowerPieces), \
-               PART("nipples", kCatNipples, kUpperPieces), PART("genitals (Lucia)", kCatGenitalsLucia, kLowerPieces), PART("body hair (Lucia)", kCatBodyHair, kLowerLucia)}
+               PART("nipples", kCatNipples, kNipplePieces), PART("genitals (Lucia)", kCatGenitalsLucia, kLowerPieces), PART("body hair (Lucia)", kCatBodyHair, kLowerLucia)}
 Player g_players[2] = {{ws::kJason, "Jason", PARTS}, {ws::kLucia, "Lucia", PARTS}};
 constexpr int kMostPutsSmall = 5;
 constexpr int kMostTries = 60;
@@ -157,6 +166,17 @@ int readWorn(const Ped& who, Piece* out, int most) {
         return int(count);
     } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
 }
+
+uint32_t inLine(const Ped& who) {
+    alignas(16) uint64_t handle[2];
+    memcpy(handle, &who, 16);
+    __try {
+        const uint64_t ped = reinterpret_cast<uint64_t (*)(const void*)>(g_base + kResolveRva)(handle);
+        const uint32_t ecs = ped ? *reinterpret_cast<const uint32_t*>(ped + 0x9C) : 0;
+        const uint64_t meta = ecs ? reinterpret_cast<uint64_t (*)(uint32_t)>(g_base + kMetaRva)(ecs) : 0;
+        return meta ? *reinterpret_cast<const uint32_t*>(meta + 0x154) : ~0u;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return ~0u; }
+}
 struct Delegate { const void* ctx; uint64_t invoke, copy, destroy; };
 static_assert(sizeof(Delegate) == 32);
 bool resident(const Key& key) {
@@ -199,7 +219,7 @@ bool buildKey(const Ped& who, uint32_t item, Key* out) {
 void half(const Ped& ped, const Player& who, Half& h, const std::vector<Piece>& worn) {
     const uint64_t now = GetTickCount64();
     const auto body = std::find_if(worn.begin(), worn.end(), [&](const Piece& p) { return h.has(p.cat); });
-    const auto cover = who.whole ? worn.end() : std::find_if(worn.begin(), worn.end(), [&](const Piece& p) { return std::find(h.list, h.list + h.count, p.item) != h.list + h.count; });
+    const auto cover = who.whole || !cfg::hideBody ? worn.end() : std::find_if(worn.begin(), worn.end(), [&](const Piece& p) { return std::find(h.list, h.list + h.count, p.item) != h.list + h.count; });
     if (cover != worn.end()) {
         h.freeSince = 0;
         h.puts = 0;
@@ -262,7 +282,7 @@ void half(const Ped& ped, const Player& who, Half& h, const std::vector<Piece>& 
         return;
     }
 
-    if (who.whole) {
+    if (who.whole || !cfg::hideBody) {
         const auto stillCovered = std::find_if(worn.begin(), worn.end(), [&](const Piece& p) {
             return std::find(h.list, h.list + h.count, p.item) != h.list + h.count;
         });
@@ -291,8 +311,8 @@ void half(const Ped& ped, const Player& who, Half& h, const std::vector<Piece>& 
     if (h.puts >= (h.has(0x3817131Du) || h.has(0x44925BFDu) || h.footwear() ? kMostTries : kMostPutsSmall)) {
         h.gaveUpBack = true;
         const bool loadedNow = resident(h.off.key);
-        SAY(who, "%s: %s did NOT come back after %d tries; next try when another such piece was worn or after a restart (key %016llX/%08X, loaded now %s, loaded on a try %s, kWear true %s)", who.name, h.name, h.puts,
-            static_cast<unsigned long long>(h.off.key.lo), h.off.key.hi, loadedNow ? "yes" : "no", h.wearTried ? "yes" : "no", h.wearOk ? "yes" : "no");
+        SAY(who, "%s: %s did NOT come back after %d tries; next try when the clothes change or after a restart (key %016llX/%08X, loaded now %s, loaded on a try %s, kWear true %s, %d in line)", who.name, h.name, h.puts,
+            static_cast<unsigned long long>(h.off.key.lo), h.off.key.hi, loadedNow ? "yes" : "no", h.wearTried ? "yes" : "no", h.wearOk ? "yes" : "no", int(h.waiting));
         return;
     }
     h.puts++;
@@ -301,6 +321,7 @@ void half(const Ped& ped, const Player& who, Half& h, const std::vector<Piece>& 
         return;
     }
     h.wearTried = true;
+    if (!who.preview) h.waiting = inLine(ped);
     h.wearOk = vh::invoke<BOOL>(kWear, ped, h.off.key.lo, static_cast<uint64_t>(h.off.key.hi), static_cast<uint64_t>(1)) != 0;
 }
 
@@ -461,12 +482,29 @@ void bareForm(const Ped& ped, Player& who, const std::vector<Piece>& worn) {
     vh::invoke<BOOL>(kWear, ped, whole.lo, static_cast<uint64_t>(whole.hi), static_cast<uint64_t>(1));
 }
 
+void newTries(Player& who, const std::vector<Piece>& worn) {
+    if (who.preview) return;
+    uint64_t clothes = 1;
+    bool suit = false;
+    for (const Piece& p : worn) {
+        if (std::any_of(std::begin(who.half), std::end(who.half), [&](const Half& h) { return h.has(p.cat); })) continue;
+        clothes += (uint64_t(p.item) + 1) * 0x9E3779B97F4A7C15ull;
+        suit = suit || p.cat == 0x596DBAB8u;
+    }
+    if (clothes == who.clothes) return;
+    who.clothes = clothes;
+    if (suit) return;
+    for (Half& h : who.half)
+        if (h.off.item) h.gaveUpBack = false, h.puts = 0;
+}
+
 void lookAt(const Ped& ped, Player& who, std::vector<Piece>& buf) {
     const int n = readWorn(ped, buf.data(), int(buf.size()));
     if (n < 20) return;
     const std::vector<Piece> worn(buf.begin(), buf.begin() + n);
+    newTries(who, worn);
     for (Half& h : who.half) half(ped, who, h, worn);
-    bareForm(ped, who, worn);
+    if (cfg::hideBody) bareForm(ped, who, worn);
 }
 
 bool ready() {
@@ -485,13 +523,19 @@ bool ready() {
         if (memcmp(g_base + x.rva, x.sig, x.n) != 0) { ws::log("body: NOT on: the game function \"%s\" is not as expected (changed by another mod?)", x.name); return false; }
     load();
     state = 1;
-    ws::log("body: on: the body does not show through mannequin, ghost and tail pieces");
+    ws::log("body: %s", cfg::hideBody ? "on: the body does not show through mannequin, ghost and tail pieces" : "switched off: only what is still off goes back on");
     return true;
 }
 }
 
 void tick() {
-    if (!cfg::hideBody || g_fault || !ready()) return;
+    if (g_fault || !ready()) return;
+    if (!cfg::hideBody) {
+        const bool owed = std::any_of(std::begin(g_players), std::end(g_players), [](const Player& p) {
+            return std::any_of(std::begin(p.half), std::end(p.half), [](const Half& h) { return h.off.item != 0; });
+        });
+        if (!owed) { fillShoes(false); return; }
+    }
     LARGE_INTEGER a, b, f;
     QueryPerformanceCounter(&a);
     step();

@@ -194,7 +194,8 @@ def swatches(folder, src, dst, standard):
             else: q.add(i, like, H(t[2]) if len(t) > 2 else None)
             if len(t) > 3: x = q.p.ref(u64(q.by_id[i], 0x18)); struct.pack_into('<I', q.p.bdata[x[0]], x[1] + 40, H(t[3]))
             return
-        assert how == 'draw' and not there, X(i)                          # a tattoo: the tile of a sold one with its own drawing (of the game) and inks
+        if how == 'draw' and there: return                                # made from a file that had our tattoos already (merge.py)
+        assert how == 'draw', X(i)                          # a tattoo: the tile of a sold one with its own drawing (of the game) and inks
         q.add(i, SOLD_TATTOO); L = q.p.bdata[q.lbi]; o = q.p.ref(u64(q.by_id[i], 0x18))[1]
         struct.pack_into('<Q', L, o + 0x20, int(t[1], 16)); L[o + 0x38:o + 0x44] = bytes.fromhex(t[3]); L[o + 0x44] = H(t[2])
     for i in items(folder): tile(i.id, i.tile)
@@ -222,7 +223,8 @@ def check(folder, cat, shp, prc, sw, ks, kt, kb):
     rd = lambda f: open(f, 'rb').read(); bad = []; I = items(folder); no = lambda what, L: bad.append(f'{what}: {len(L)}, first {L[0]}') if L else None
     w = WriterV2(rd(cat)); it, pr = w.pairs(ITEM_MAP), w.pairs(PROP_MAP)
     no('without a record', [X(i.id) for i in I if i.id not in it or i.id not in pr]); no('of another class', [X(i.id) for i in I if i.id in it and u32(it[i.id], 0x18) != u32(it[i.like], 0x18)])
-    q = Swatches(rd(sw)); no('without a tile', [X(i.id) for i in I if i.id not in q.by_id])
+    if sw != '-':                                  # -: the tiles are another mod's, by the player's choice (merge.py)
+        q = Swatches(rd(sw)); no('without a tile', [X(i.id) for i in I if i.id not in q.by_id])
     s = Shop(rd(shp)); B = s.p.bdata; T = tree_rows(folder); shown = {}
     for t, R in T.items():
         N = {}; kids = collections.defaultdict(list); twice = []
@@ -238,7 +240,9 @@ def check(folder, cat, shp, prc, sw, ks, kt, kb):
     for st, t, _, _ in stock_rows(folder):
         inc = s.pairs(*s.stock_record(t, st)[:2]); stock[st] = {i for i, _ in inc} | {i for i, _ in s.pairs(*s.stock_record(t, 'default')[:2])}
         no(f'store {X(st)} stocks what no tab shows', [X(i) for i, k in inc if (i, k) not in shown[t]]); no(f'store {X(st)} list out of order', [1] if inc != sorted(inc) else [])
-    every = set().union(*stock.values()); no('pieces that no store of ours has', [X(i.id) for i in I if i.id not in every]); no('no part of the pack, but stocked', [1] * len(every & LEFT_OUT))
+    twin = {H(r[0]) for r in rows(folder, 'twins.tsv')} if os.path.isfile(os.path.join(folder, 'twins.tsv')) else set()      # the same hair twice: a record for the saves, no tile, no store
+    every = set().union(*stock.values()); no('pieces that no store of ours has', [X(i.id) for i in I if i.id not in every | twin]);
+    no('twins on sale or on a tile', [X(i) for i in twin if i in every or any(i == k for S in shown.values() for k, _ in S)]); no('twins without a record', [X(i) for i in twin - {i.id for i in I}]); no('no part of the pack, but stocked', [1] * len(every & LEFT_OUT))
     pz = Price(rd(prc)); ids = lambda k: (lambda bi, o: (lambda r: struct.unpack_from(f'<{r[1]}I', pz.p.bdata[pz.p.ref(r[0])[0]], pz.p.ref(r[0])[1]) if r[1] else ())(arr(pz.p.bdata[bi], o + 0x10)))(pz.map(M_BPM)[0], pz.find(M_BPM, k)[1])
     for key, _, L in modifiers(folder): no('modifier missing', [1] if pz.find(M_PM, key)[1] is None else []); no('pieces without the modifier', [X(i) for i in L if key not in ids(i)])
     cam = rows(folder, 'cameras.tsv'); kits = set()

@@ -75,18 +75,12 @@ bool put(uint64_t program, Patch& p, const uint8_t* bytes) {
     return write(at, bytes, p.size);
 }
 
-bool restore(uint64_t program, Patch& p) {
+bool restoreOurs(uint64_t program, Patch& p) {
     const uint64_t at = codeAt(program, p.offset, p.size, p.name);
     if (!at) { p.on = false; return false; }
     if (holds(at, p.game, p.size)) { p.on = false; return true; }
-    if (!p.on || !write(at, p.game, p.size)) return false;
+    if (!p.on || !holds(at, p.ours, p.size) || !write(at, p.game, p.size)) return false;
     p.on = false;
     return true;
-}
-
-bool restoreOurs(uint64_t program, Patch& p) {
-    const uint64_t at = codeAt(program, p.offset, p.size, p.name);
-    if (at && !holds(at, p.game, p.size) && !holds(at, p.ours, p.size)) return false;
-    return restore(program, p);
 }
 }

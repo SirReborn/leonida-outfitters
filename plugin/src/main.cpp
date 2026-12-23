@@ -9,7 +9,9 @@
 #include "instance.h"
 #include "nativeshop.h"
 #include "pauseentry.h"
+#include "ownedindex.h"
 #include "phonehold.h"
+#include "ringview.h"
 #include "room.h"
 #include "salon.h"
 #include "store.h"
@@ -49,8 +51,9 @@ void scriptMain() {
     tattoopage::load();
     choicebox::tattoo = &tattoopage::open;
     autoadd::load();
-    ws::log("Wardrobe Studio 2.0.0 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
+    ws::log("Wardrobe Studio 2.1.0 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
     for (;;) {
+        ownedindex::tick();
         payoutfix::tick();
         ui::tick();
         nativeshop::tick();
@@ -64,6 +67,7 @@ void scriptMain() {
         if (cfg::pages) room::ahead(choicebox::up() || studio::away() || nativeshop::busy() || salon::busy() || tattoopage::busy());
         vest::tick();
         takeoff::tick();
+        ringview::tick();
         bodyhide::tick();
         nofill::tick();
         if (!nativeshop::busy() && !salon::busy() && !tattoopage::busy()) autoadd::tick();
@@ -93,11 +97,13 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         for (int i = 0; i < room::kHelpers; ++i) scriptRegister(module, room::helperMain);
         break;
     case DLL_PROCESS_DETACH:
+        ownedindex::onUnload(reserved != nullptr);
         salon::onUnload(reserved != nullptr);
         tattoopage::onUnload(reserved != nullptr);
         nativeshop::onUnload(reserved != nullptr);
         vest::onUnload(reserved != nullptr);
         takeoff::onUnload(reserved != nullptr);
+        ringview::onUnload(reserved != nullptr);
         bodyhide::onUnload(reserved != nullptr);
         nofill::onUnload(reserved != nullptr);
         keyboardHandlerUnregister(ui::onKey);

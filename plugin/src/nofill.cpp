@@ -11,6 +11,7 @@
 
 #include "third_party/minhook/include/MinHook.h"
 #include "overhook.h"
+#include "fillrule.h"
 #include "fillsite.h"
 #include "common.h"
 #include "config.h"
@@ -34,9 +35,7 @@ scriptcode::Patch g_random{0x2D17C4, 4, {0xD7, 0x32, 0xAA, 0x50}, {}, false, scr
 constexpr uint8_t kAlwaysReturn[4] = {0xD7, 0x32, scriptcode::operand(1, 0), 0x50};
 static_assert(scriptcode::operand(3, 0) == 0xAA);
 
-constexpr uint32_t kNoBottom = 2, kNoTop = 4, kAddShoes = 0x80;
-constexpr uint32_t kMark = 1;
-constexpr uint32_t kAll = kNoBottom | kNoTop | kAddShoes;
+using namespace fillrule;
 constexpr uint64_t kAfter = 3000;
 
 constexpr uint32_t kBottoms[] = {0x768BC00A, 0x1D4C528A, 0x917311A8, 0xA0E3AB7F, 0x4E347DC1};
@@ -86,6 +85,10 @@ std::atomic<uint64_t> g_lead[2];
 std::atomic<uint64_t> g_marked{0};
 std::atomic<bool> g_inUse{false};
 std::atomic<uint32_t> g_bare[2];
+Lead g_look[2];
+
+struct Differs { std::atomic<uint64_t> what{0}; std::atomic<uint32_t> key{0}; };
+Differs g_differs[24];
 std::atomic<int> g_shown[2] = {-1, -1};
 std::atomic<uint32_t> g_seen[2] = {~0u, ~0u};
 std::atomic<bool> g_wears[2];
@@ -112,6 +115,21 @@ bool gameCompletes(int lead, const void* item, bool marked) {
     return wears && g_canAsk && !reinterpret_cast<uint64_t (*)(uint32_t, uint32_t)>(g_base + kOutfit)(0, key);
 }
 
+bool isPiece(const void* item) {
+    const uint32_t key = item ? *static_cast<const uint32_t*>(item) : 0;
+    return key && g_canAsk && !reinterpret_cast<uint64_t (*)(uint32_t, uint32_t)>(g_base + kOutfit)(0, key);
+}
+
+void noteDiffers(int lead, uint32_t missing, uint32_t chosen, uint32_t before, uint32_t stopped, uint32_t key) {
+    const uint64_t what = uint64_t(1) << 40 | uint64_t(lead) << 33 | uint64_t(key != 0) << 32 | uint64_t(missing) << 24 | uint64_t(chosen) << 16 | uint64_t(before) << 8 | stopped;
+    for (auto& d : g_differs) {
+        uint64_t was = d.what.load(std::memory_order_relaxed);
+        if (was == what) return;
+        if (!was && d.what.compare_exchange_strong(was, what)) { d.key.store(key, std::memory_order_relaxed); return; }
+        if (was == what) return;
+    }
+}
+
 uint32_t flagsFor(uint64_t ped, const void* item, uint32_t flags, uint64_t caller) {
     const uint64_t model = ped ? *reinterpret_cast<const uint64_t*>(ped + 0x20) : 0;
     const int lead = !model ? -1 : model == g_lead[0].load(std::memory_order_relaxed) ? 0 : model == g_lead[1].load(std::memory_order_relaxed) ? 1 : -1;
@@ -119,10 +137,13 @@ uint32_t flagsFor(uint64_t ped, const void* item, uint32_t flags, uint64_t calle
         const uint64_t now = GetTickCount64();
         if (flags & kMark) g_marked.store(now, std::memory_order_relaxed);
         const bool inUse = g_inUse.load(std::memory_order_relaxed) || now - g_marked.load(std::memory_order_relaxed) < kAfter;
-        const uint32_t stop = inUse ? kAll : g_bare[lead].load(std::memory_order_relaxed);
-        uint32_t ours = (flags | (stop & (kNoBottom | kNoTop))) & ~((stop & kAddShoes) | kMark);
-        const bool marked = (flags & kMark) != 0;
-        if (gameCompletes(lead, item, marked)) ours = marked ? (flags & ~(kMark | kNoBottom | kNoTop)) | kAddShoes : flags;
+        const bool marked = (flags & kMark) != 0, piece = inUse && isPiece(item);
+        const uint32_t key = item ? *static_cast<const uint32_t*>(item) : 0, bare = g_bare[lead].load(std::memory_order_relaxed);
+        const uint32_t missing = g_look[lead].now.load(std::memory_order_relaxed), chosen = g_look[lead].choice.load(std::memory_order_relaxed);
+        const uint32_t stopped = g_look[lead].call(inUse, marked, key, piece, bare, now), before = stopBefore(inUse, piece, missing, bare);
+        uint32_t ours = fillrule::flags(flags, stopped);
+        if (gameCompletes(lead, item, marked)) ours = fillrule::flags(flags, 0);
+        else if (stopped != before) noteDiffers(lead, missing, chosen, before, stopped, key);
         if (ours != (flags & ~kMark)) {
             const uint64_t from = (caller - g_base) | uint64_t(flags) << 40;
             for (auto& r : g_route) {
@@ -175,6 +196,24 @@ void sayRoutes() {
     }
 }
 
+std::string places(uint32_t bits) {
+    const std::string s = std::string(bits & kNoBottom ? " pants" : "") + (bits & kNoTop ? " top" : "") + (bits & kAddShoes ? " shoes" : "");
+    return s.empty() ? " nothing" : s;
+}
+
+void sayDiffers() {
+    static int said = 0;
+    while (said < int(std::size(g_differs))) {
+        const uint64_t w = g_differs[said].what.load();
+        if (!w) return;
+        const uint32_t key = g_differs[said].key.load();
+        ws::log("no filler: rule: %s, %s (%08X): on the body missing:%s, of that by choice:%s; the game may add:%s (rule before:%s)", w >> 33 & 1 ? "Lucia" : "Jason",
+                w >> 32 & 1 ? "a piece goes on" : "the game completes the look after a piece", key, places(uint32_t(w >> 24 & 0xFF)).c_str(), places(uint32_t(w >> 16 & 0xFF)).c_str(),
+                places(kAll & ~uint32_t(w & 0xFF)).c_str(), places(kAll & ~uint32_t(w >> 8 & 0xFF)).c_str());
+        said++;
+    }
+}
+
 bool ready() {
     static bool checked = false;
     if (checked) return g_base != 0;
@@ -209,7 +248,7 @@ void keepRandom() {
     const uint64_t program = scriptcode::gamemodes();
     if (!program) return;
     if (!g_inUse.load() && !((g_bare[0].load() | g_bare[1].load()) & kAddShoes)) {
-        if (g_random.on && scriptcode::restore(program, g_random)) { ws::log("no filler: no random footwear when leaving home: off, not needed"); told = 0; }
+        if (g_random.on && scriptcode::restoreOurs(program, g_random)) { ws::log("no filler: no random footwear when leaving home: off, not needed"); told = 0; }
         return;
     }
     const bool ok = scriptcode::put(program, g_random, kAlwaysReturn);
@@ -222,7 +261,8 @@ template <size_t N> bool in(const uint32_t (&list)[N], uint32_t cat) {
     return false;
 }
 
-bool shoesOn(const Ped& p, uint32_t& shoes, uint32_t& missing, uint32_t* ids = nullptr, int* n = nullptr) {
+struct Cover { uint32_t bottom, onePiece, category; };
+bool shoesOn(const Ped& p, uint32_t& shoes, uint32_t& missing, uint32_t* ids = nullptr, int* n = nullptr, Cover* cover = nullptr) {
     alignas(16) uint64_t handle[2];
     static_assert(sizeof(Ped) == 16);
     memcpy(handle, &p, sizeof handle);
@@ -247,6 +287,8 @@ bool shoesOn(const Ped& p, uint32_t& shoes, uint32_t& missing, uint32_t* ids = n
             if (in(kBottoms, cat)) missing &= ~kNoBottom;
             if (in(kTops, cat)) missing &= ~kNoTop;
             if (in(kOnePieces, cat)) missing &= ~(kNoBottom | kNoTop);
+            if (cover && in(kBottoms, cat)) cover->bottom = id;
+            if (cover && in(kOnePieces, cat)) cover->onePiece = id, cover->category = cat;
         }
         if (shoes) missing &= ~kAddShoes;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -282,6 +324,26 @@ void setBare(int lead, uint32_t to, const char* why) {
             to & kAddShoes ? " shoes" : "", to ? "" : " nothing, the game may complete the look");
 }
 
+bool look(const Ped& p, int lead, bool begins, uint32_t& missing) {
+    static uint32_t bottomWas[2] = {};
+    static int said = 0;
+    uint32_t shoes = 0, ids[128];
+    int n = int(std::size(ids));
+    Cover on{};
+    if (!shoesOn(p, shoes, missing, ids, &n, &on)) return false;
+    Lead& l = g_look[lead];
+    const uint32_t was = l.now.load(), by = l.body(missing, ids, n, ws::now());
+    const uint32_t gone = missing & ~was, bottom = bottomWas[lead];
+    bottomWas[lead] = on.bottom;
+    if (begins || said >= 40) return true;
+    const char* name = lead ? "Lucia" : "Jason";
+    if (gone && by) said++, ws::log("no filler: rule: %s: %08X pushed off:%s (bottom before %08X): the game may cover that again", name, by, places(gone).c_str(), bottom);
+    else if (gone) said++, ws::log("no filler: rule: %s: taken off, or left out by an outfit:%s: stays off", name, places(gone).c_str());
+    else if (bottom && !on.bottom && on.onePiece)
+        said++, ws::log("no filler: rule: %s: bottom %08X is gone under %08X (%08X), a one-piece for the game: its fill adds no pants there", name, bottom, on.onePiece, on.category);
+    return true;
+}
+
 bool follow() {
     static bool seeded[2] = {};
     static uint64_t last = 0, nextLook = 0;
@@ -292,16 +354,23 @@ bool follow() {
     const bool inUse = last && now - last < kAfter;
     if (inUse) {
         g_inUse.store(true, std::memory_order_relaxed);
+        if (!was || now >= nextLook) {
+            nextLook = now + 250;
+            const Ped on = ws::me();
+            const std::string who = ws::exists(on) ? ws::who(on) : "Other";
+            uint32_t without = 0;
+            if (who != "Other") look(on, who == "Lucia", !was, without);
+        }
         return !was;
     }
     if (!was && now < nextLook) return false;
     nextLook = now + 1000;
     const Ped p = ws::me();
     const std::string name = ws::exists(p) ? ws::who(p) : "Other";
-    uint32_t shoes = 0, missing = 0;
-    if (name == "Other" || !shoesOn(p, shoes, missing)) return false;
+    uint32_t missing = 0;
     const int lead = name == "Lucia";
-    if (was) setBare(lead, missing, "wardrobe left");
+    if (name == "Other" || !look(p, lead, !was, missing)) return false;
+    if (was) setBare(lead, g_look[lead].choice.load(), "wardrobe left");
     else if (!seeded[lead] && INTERIOR::GET_INTERIOR_FROM_ENTITY(p) != 0) setBare(lead, missing, "first look, indoors");
     else setBare(lead, g_bare[lead].load() & missing, "dressed again");
     seeded[lead] = true;
@@ -326,6 +395,7 @@ void tick() {
     if (ws::exists(p)) learnLead(p);
     if (canTell) followWhole(p);
     sayRoutes();
+    sayDiffers();
     uint32_t shoes = 0, missing = 0;
     static uint32_t told = 1;
     if (!canTell || !ws::exists(p) || !shoesOn(p, shoes, missing) || shoes == told) return;
@@ -338,8 +408,8 @@ void onUnload(bool processExit) {
     if (processExit) return;
     fillsite::letGo(g_stub);
     if (overhook::g_keep && g_hook.enabled) MH_DisableHook(g_hook.fn);
-    if (g_random.on) ws::log("no filler: unload: the random footwear rule %s", scriptcode::restore(scriptcode::gamemodes(), g_random) ? "put back" : "NOT put back");
+    if (g_random.on) ws::log("no filler: unload: the random footwear rule %s", scriptcode::restoreOurs(scriptcode::gamemodes(), g_random) ? "put back" : "NOT put back");
     if (!g_flags.on) return;
-    ws::log("no filler: unload: the game's code %s", scriptcode::restore(scriptcode::shared(), g_flags) ? "put back" : "NOT put back");
+    ws::log("no filler: unload: the game's code %s", scriptcode::restoreOurs(scriptcode::shared(), g_flags) ? "put back" : "NOT put back");
 }
 }

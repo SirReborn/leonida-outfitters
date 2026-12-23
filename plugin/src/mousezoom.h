@@ -36,5 +36,6 @@ struct ShotRange {
 };
 namespace mousezoom {
 void widen(uint64_t scene, bool stands);
-void tick(bool stands);
+bool tick(bool stands, bool right = true);
+
 }

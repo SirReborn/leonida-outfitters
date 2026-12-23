@@ -9,6 +9,8 @@ extern bool pages;
 extern bool choiceBox;
 extern bool ownRoom;
 extern int roomBrightness;
+extern bool manyCash;
+extern bool mouseZoom;
 extern bool turnKeysBlock;
 
 extern bool turnKeysGuard;
@@ -24,7 +26,9 @@ extern bool takeOffAny;
 extern bool hideBody;
 extern bool noFiller;
 extern bool mannequinHeads;
+extern bool helmetsStay;
 extern bool ownWorn;
+extern bool ringCamera;
 extern bool tattooReplace;
 extern bool keepSaved;
 

@@ -18,6 +18,8 @@ constexpr uint64_t kFadeSpare = 1000;
 constexpr uint64_t kWatchMs = 250, kPinMs = 2500, kLookMs = 2000;
 constexpr float kPi = 3.14159265f, kTurnPerSecond = 2 * kPi, kMoved = 2.5f, kMaxSeconds = 20, kPinSpare = 8, kLeastCam = 0.9f;
 
+constexpr float kSideShow = 70 * kPi / 180, kSideKeep = 80 * kPi / 180, kSideSpare = 0.15f;
+
 std::string f(const char* fmt, ...) {
     char b[1000];
     va_list a;
@@ -34,24 +36,53 @@ float wrap(float a) { return std::remainder(a, 2 * kPi); }
 const char* name(int who) { return who == 0 ? "Jason" : who == 1 ? "Lucia" : "nobody"; }
 }
 
+unsigned faceTo(float way, float heading) {
+    const float a = wrap(way - heading), lx = -std::sin(a), ly = std::cos(a);
+    return 1u << (std::fabs(lx) > std::fabs(ly) ? (lx > 0 ? 0 : 1) : (ly > 0 ? 2 : 3));
+}
+unsigned facesOf(const Spot& s) {
+    unsigned out = 0;
+    if (s.anySide) return 0;
+    for (const float w : s.sides) out |= faceTo(w, s.heading);
+    return out ? out : s.hasFront ? faceTo(s.front, s.heading) : 0;
+}
+float offSide(const Spot& s, const Box& b, const Pos& feet, float back) {
+    if (s.anySide || (s.sides.empty() && !s.hasFront)) return 0;
+    const float dx = feet.x - s.at.x, dy = feet.y - s.at.y;
+    float least = kPi;
+    if (!b.valid()) {
+        if (dx * dx + dy * dy < 0.04f) return 0;
+        const float way = std::atan2(-dx, dy);
+        if (s.sides.empty()) return std::fabs(wrap(way - s.front));
+        for (const float w : s.sides) least = std::min(least, std::fabs(wrap(way - w)));
+        return least;
+    }
+    const float c = std::cos(s.heading), n = std::sin(s.heading);
+    const float px = dx * c + dy * n - (b.mn.x + b.mx.x) / 2, py = -dx * n + dy * c - (b.mn.y + b.mx.y) / 2, hx = (b.mx.x - b.mn.x) / 2, hy = (b.mx.y - b.mn.y) / 2;
+    const unsigned faces = facesOf(s);
+    for (int k = 0; k < 4; ++k) {
+        if (!(faces >> k & 1)) continue;
+        const float before = (k == 0 ? px - hx : k == 1 ? -px - hx : k == 2 ? py - hy : -py - hy) + back;
+        const float beside = std::max(0.f, k < 2 ? std::fabs(py) - hy : std::fabs(px) - hx);
+        if (before >= 0) least = std::min(least, beside > 0 ? std::atan2(beside, before) : 0.f);
+    }
+    return least;
+}
 Anchor frontOf(const Box& b, const Pos& at, float heading, const Pos& feet, bool hasFront, float front, int keep) {
+    return frontOf(b, at, heading, feet, hasFront ? faceTo(front, heading) : 0u, keep);
+}
+Anchor frontOf(const Box& b, const Pos& at, float heading, const Pos& feet, unsigned faces, int keep) {
     constexpr float outside = 0.12f, hand = 1.1f, wide = 1.25f, clearly = 0.3f, inset = 0.1f;
     const float c = std::cos(heading), s = std::sin(heading);
     const float cx = (b.mn.x + b.mx.x) / 2, cy = (b.mn.y + b.mx.y) / 2, hx = (b.mx.x - b.mn.x) / 2, hy = (b.mx.y - b.mn.y) / 2;
     const float dx = feet.x - at.x, dy = feet.y - at.y;
     const float px = dx * c + dy * s - cx, py = -dx * s + dy * c - cy;
     const float before[4] = {px - hx, -px - hx, py - hy, -py - hy};
-    int face = 0;
-    if (hasFront) {
-        const float a = wrap(front - heading), lx = -std::sin(a), ly = std::cos(a);
-        face = std::fabs(lx) > std::fabs(ly) ? (lx > 0 ? 0 : 1) : (ly > 0 ? 2 : 3);
-    } else {
-        const int from = hx >= hy * wide ? 2 : 0, to = hy >= hx * wide ? 2 : 4;
-        face = from;
-        for (int k = from + 1; k < to; ++k)
-            if (before[k] > before[face]) face = k;
-        if (keep >= from && keep < to && before[keep] + clearly >= before[face]) face = keep;
-    }
+    if (!faces) faces = hx >= hy * wide ? 12u : hy >= hx * wide ? 3u : 15u;
+    int face = -1;
+    for (int k = 0; k < 4; ++k)
+        if (faces >> k & 1 && (face < 0 || before[k] > before[face])) face = k;
+    if (keep >= 0 && faces >> keep & 1 && before[keep] + clearly >= before[face]) face = keep;
     const float nx = face == 0 ? 1.f : face == 1 ? -1.f : 0.f, ny = face == 2 ? 1.f : face == 3 ? -1.f : 0.f;
     const float x = cx + nx * (hx + outside), y = cy + ny * (hy + outside);
     const float low = at.z + b.mn.z, high = at.z + b.mx.z;
@@ -65,7 +96,10 @@ Anchor frontOf(const Box& b, const Pos& at, float heading, const Pos& feet, bool
     return out;
 }
 Stand standAt(const Box& b, const Pos& at, float heading, const Pos& feet, bool hasFront, float front, float off) {
-    const int face = frontOf(b, at, heading, feet, hasFront, front, -1).face;
+    return standAt(b, at, heading, feet, hasFront ? faceTo(front, heading) : 0u, off);
+}
+Stand standAt(const Box& b, const Pos& at, float heading, const Pos& feet, unsigned faces, float off) {
+    const int face = frontOf(b, at, heading, feet, faces, -1).face;
     const float c = std::cos(heading), s = std::sin(heading), dx = feet.x - at.x, dy = feet.y - at.y;
     float x = dx * c + dy * s, y = -dx * s + dy * c;
     const auto along = [](float v, float lo, float hi) { const float in = std::min(0.4f, (hi - lo) / 2); return std::clamp(v, lo + in, hi - in); };
@@ -122,10 +156,16 @@ const Box& Runner::boxOf(Item& i) {
 }
 Anchor Runner::anchorOf(Item& i) {
     const Box& b = boxOf(i);
-    if (i.s.mode == Mode::Spot && b.valid()) return frontOf(b, i.s.at, i.s.heading, p.at, i.s.hasFront, i.s.front, i.face);
+    if (i.s.mode == Mode::Spot && b.valid()) return frontOf(b, i.s.at, i.s.heading, p.at, facesOf(i.s), i.face);
     Anchor a;
     a.at = {i.s.at.x, i.s.at.y, i.s.at.z + 1.f};
     return a;
+}
+
+bool Runner::onSide(Item& i, const Pos& feet, bool keep, float* off) {
+    const float a = i.s.anySide || (i.s.sides.empty() && !i.s.hasFront) ? 0 : offSide(i.s, boxOf(i), feet, keep ? kSideSpare : 0);
+    if (off) *off = a;
+    return a <= (keep ? kSideKeep : kSideShow);
 }
 
 void Runner::dark(Item& i, const char* why) {
@@ -283,14 +323,24 @@ void Runner::dropPrompt(const char* why) {
 void Runner::choosePrompt() {
     size_t best = items.size();
     for (size_t k = 0; k < items.size(); ++k) {
-        const Item& i = items[k];
+        Item& i = items[k];
         const bool has = prompt && promptItem == k;
-        if (i.d > i.s.reach + (has ? 0.5f : 0.f) || !wantPrompt(i)) continue;
+        if (i.d > i.s.reach + (has ? 0.5f : 0.f) || !wantPrompt(i)) {
+            i.wrongSide = false;
+            continue;
+        }
+        float off = 0;
+        if (!onSide(i, p.at, has, &off)) {
+            if (!i.wrongSide) g.log(f("spot %s: in reach, but %.0f degrees round from its side: no button", i.s.id.c_str(), off * 180 / kPi));
+            i.wrongSide = true;
+            continue;
+        }
+        i.wrongSide = false;
 
         const float d = i.d - (has ? 0.5f : 0.f);
         if (best == items.size() || d < items[best].d - (prompt && promptItem == best ? 0.5f : 0.f)) best = k;
     }
-    if (prompt && best != promptItem) dropPrompt(best == items.size() ? "out of reach" : "another spot is nearer");
+    if (prompt && best != promptItem) dropPrompt(items[promptItem].wrongSide ? "you are not before its side any more" : best == items.size() ? "out of reach" : "another spot is nearer");
     if (prompt && !downAt && !pressSeen && !g.promptValid(prompt)) {
         g.log(f("prompt %d: the game took it, made again", prompt));
         prompt = 0;
@@ -442,6 +492,7 @@ void Runner::pressed(bool equip) {
     Player np;
     if (g.stopped() || !g.player(&np) || np.who != p.who) return dropPrompt("pressed, but not as this player any more");
     if (distance(np.at, i.s.at) > i.s.reach + 1) return dropPrompt("pressed, but walked away");
+    if (!onSide(i, np.at, true)) return dropPrompt("pressed, but not from its side");
     dropPrompt(equip ? "held" : "pressed");
     begin(i.s, boxOf(i), i.s.anim[p.who], false, "", equip);
 }
@@ -457,8 +508,13 @@ bool Runner::tryOut(uint32_t anim, const std::string& what) {
     Spot s;
     Box box;
     float best = 1e9f;
+    bool behind = false;
     for (Item& i : items)
-        if (const float d = distance(np.at, i.s.at); d <= i.s.reach && d < best && (i.s.mode == Mode::Spot || i.obj == Obj::Up)) best = d, s = i.s, box = boxOf(i);
+        if (const float d = distance(np.at, i.s.at); d <= i.s.reach && d < best && (i.s.mode == Mode::Spot || i.obj == Obj::Up)) {
+            if (onSide(i, np.at, prompt && &i == &items[promptItem])) best = d, s = i.s, box = boxOf(i);
+            else behind = true;
+        }
+    if (s.id.empty() && behind) return g.say("Not now: go round to the side it is taken from"), false;
     if (s.id.empty()) {
         const float h = g.facing();
         s.id = "no spot", s.at = {np.at.x - std::sin(h), np.at.y + std::cos(h), np.at.z};
@@ -484,7 +540,7 @@ bool Runner::begin(const Spot& s, const Box& box, uint32_t anim, bool tryOut, co
     }
     const float dx = s.at.x - np.at.x, dy = s.at.y - np.at.y;
     t.box = box;
-    t.target = s.hasStand ? s.stand : box.valid() ? frontOf(box, s.at, s.heading, np.at, s.hasFront, s.front, -1).turn : dx * dx + dy * dy > 0.01f ? std::atan2(-dx, dy) : g.facing();
+    t.target = s.hasStand ? s.stand : box.valid() ? frontOf(box, s.at, s.heading, np.at, facesOf(s), -1).turn : dx * dx + dy * dy > 0.01f ? std::atan2(-dx, dy) : g.facing();
     t.began = t.phaseAt = t.last = now;
     t.limit = now + kTurnMs + kTurning + kHeldStartMs + kStartMs + uint64_t(t.s.seconds * 1000) + kOutMs + kSpareMs;
     take = std::move(t);
@@ -501,7 +557,7 @@ bool Runner::begin(const Spot& s, const Box& box, uint32_t anim, bool tryOut, co
         Stand to;
         const auto place = [&](float o, bool legs) {
             to = {np.at, take.target}, aside.clear();
-            if (box.valid()) to = standAt(box, s.at, s.heading, np.at, s.hasFront, s.front, o);
+            if (box.valid()) to = standAt(box, s.at, s.heading, np.at, facesOf(s), o);
             else if (far > 0.2f && s.id != "no spot") to.feet = {s.at.x - dx / far * (o + 0.25f), s.at.y - dy / far * (o + 0.25f), np.at.z};
             if (s.hasStand) to.turn = s.stand;
             if (distance(to.feet, np.at) >= 0.05f && (g.clear(up(np.at, 0.9f), up(to.feet, 0.9f)) < 1 || (legs && g.clear(up(np.at, 0.3f), up(to.feet, 0.3f)) < 1))) return false;
@@ -956,6 +1012,17 @@ bool setting(Spot& s, const std::string& key, const std::string& val) {
     if (key == "reach") return range(val, 0.5f, 10, &s.reach);
     if (key == "object") return s.object = val, true;
     if (key == "front") return val.empty() || (range(val, -360, 360, &deg) && (s.front = deg * rad, s.hasFront = true));
+    if (key == "sides") {
+        if (val.empty()) return true;
+        if (val == "any") return s.anySide = true, s.sides.clear(), true;
+        std::vector<float> l;
+        for (const auto& w : words(val)) {
+            if (!range(w, -360, 360, &deg)) return false;
+            l.push_back(deg * rad);
+        }
+        if (l.size() > 4) return false;
+        return s.sides = l, s.anySide = false, true;
+    }
     if (key == "heading" || key == "object_heading") return range(val, -360, 360, &deg) && (s.heading = deg * rad, true);
     if (key == "stand_heading") return val.empty() || (range(val, -360, 360, &deg) && (s.stand = deg * rad, s.hasStand = true));
     if (key == "prompt") return val.empty() || hash32(val, &s.label);

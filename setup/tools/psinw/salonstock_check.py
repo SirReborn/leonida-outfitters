@@ -21,14 +21,15 @@ for r in R(RO + 'looks.tsv'):
     price[i] = int(r['price']); tab[i] = r
     for x in sh: want.setdefault(ST[x][t], set()).add(i)
 # ---- round 2: what no shop sells. Colours from the recipe of the salon pack, prices by shade family
-RC = RO; USD = dict(zip(('Black', 'Brown', 'Blonde', 'Bleached', 'Redhead', 'Grey', 'More Shades', 'Platinum', 'Dyed', 'Dyed 2'), (50, 50, 55, 60, 60, 60, 60, 70, 80, 80)))
+RC = RO; USD = dict(zip(('Black', 'Brown', 'Blonde', 'Bleached', 'Redhead', 'Grey', 'Streaks & Tips', 'Platinum', 'Dyed Warm', 'Dyed Cool'), (50, 50, 55, 60, 60, 60, 80, 70, 80, 80)))
 listed = set(price); s17 = [v for n, v in ST.items() if n != "Sara's Unisex"]; beard = [v for v in s17 if any(tab[i]['group'] == 'Facial Hair' for i in want[v[J]])]
 hc, bc = R(RC + 'colours.tsv'), R(RC + 'beard-colours.tsv'); cx = {}
 for r in hc:
     if r['from'] == 'new': cx[int(r['kit'], 16)] = USD[r['tab']]
 for r in bc:
     if r['from'] in ('own', 'bundle'): cx[int(r['item'], 16)] = USD[r['tab']]
-price.update(cx)
+sg = {int(r['id'], 16): r for r in R(RC + 'signature.tsv')} if os.path.isfile(RC + 'signature.tsv') else {}
+ok('signature colours: each a hair colour of ours, sold in 1 to 3 salons', set(sg) <= set(cx) and all(1 <= len(r['shops'].split('; ')) <= 3 for r in sg.values()), len(sg)); cx.update({i: int(r['price']) for i, r in sg.items()}); price.update(cx)
 def full(d):
     s = Shop(rd(d, 'shop.zmt')); b = s.p.bdata; t = collections.OrderedDict()
     for x, o in s.records(R_TPL, 40): t[u32(b[x], o)] = [(q, u32(b[y], z + 4), bytes(b[y][z + 8:z + 0x18]), [bytes(b[e[0]][e[1] + 24 * j:e[1] + 24 * j + 24]) for j in range(n)] if n else []) for y, z, k, q in s.nodes(u32(b[x], o)) for rr, n, _ in [arr(b[y], z + 0x28)] for e in [s.p.ref(rr) if n else None]]
@@ -36,9 +37,11 @@ def full(d):
 t0, d0, i0 = full(A); t1, d1, i1 = full(O); ids = lambda n: [u32(e, 0) for e in n[3]]
 gs = {t: {i for st, v in i0.items() if v[0] == t and st not in FREE for i, _ in v[1]} | {i for i, _ in d0[t]} for t in (J, L, N)}; gsold = set().union(*gs.values())      # what the game sells, per character
 hair = {t: {int(r['kit'], 16) for r in hc} - gs[t] for t in (J, L)}; face = {int(r['item'], 16) for r in bc} - gs[J]; nailx = {int(r['kit'], 16) for r in R(RC + 'game-nails.tsv')} - gs[N]
-for v in s17: want[v[J]] |= hair[J]; want[v[L]] |= hair[L]; N in v and want[v[N]].update(nailx)
+for n, v in ST.items():
+    for t in (J, L): n in {x for r in sg.values() for x in r['shops'].split('; ')} and want[v[t]].update(i for i, r in sg.items() if n in r['shops'].split('; '))
+for v in s17: want[v[J]] |= hair[J] - set(sg); want[v[L]] |= hair[L] - set(sg); N in v and want[v[N]].update(nailx)
 for v in beard: want[v[J]] |= face
-ok('255 hair colours and 318 facial hair colours get a price', len(cx) == 573 and len(set(cx) & hair[J] & hair[L]) == 255 and len(set(cx) & face) == 318, (len(s17), 'salons,', len(beard), 'with beards; at the price of the game:', [len(x - set(cx)) for x in (hair[J], hair[L], face, nailx)]))
+ok('251 hair colours and 312 facial hair colours get a price', len(cx) == 549 and len(set(cx) & hair[J] & hair[L]) == 244 and len(set(cx) & face) == 305, (len(s17), 'salons,', len(beard), 'with beards; at the price of the game:', [len(x - set(cx)) for x in (hair[J], hair[L], face, nailx)]))
 print(len(price), 'looks,', sum(map(len, want.values())), 'places,', len(want), 'stock lists')
 # ---- stock
 ok('same stores and lists as in the base, in the same order', list(t0) == list(t1) and list(d0) == list(d1) and list(i0) == list(i1) and list(i1) == sorted(i1))

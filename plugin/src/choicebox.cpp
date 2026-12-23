@@ -4,6 +4,7 @@
 
 #include <vector>
 
+#include "autoadd.h"
 #include "choicelogic.h"
 #include "config.h"
 #include "nativeshop.h"
@@ -20,6 +21,13 @@ using namespace choicelogic;
 
 void openWardrobe() {
     ws::log("choice box: opening the game's shop page");
+    if (!autoadd::clothesLoaded()) {
+        wchar_t off[4] = {};
+        const bool modsOff = GetEnvironmentVariableW(L"LARP_NO_MODS", off, 4) == 1 && off[0] == L'1';
+        ws::log("choice box: not opened: the game knows none of our clothes%s", modsOff ? " (LARP_NO_MODS=1)" : "");
+        ws::notify(modsOff ? "Wardrobe Studio: Native mods is off. Turn it on in VODKA: Mods page." : "Wardrobe Studio: its clothes are not loaded. Run Install.bat again.");
+        return;
+    }
     studio::openShopFromPause();
 }
 void openSalon() {

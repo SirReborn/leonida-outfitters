@@ -10,6 +10,7 @@
 
 #include "common.h"
 #include "config.h"
+#include "packcheck.h"
 #include "ui.h"
 
 namespace {
@@ -388,6 +389,16 @@ void wearing(const unsigned* items, int n, const char* why) {
 }
 
 bool running() { return !g_queue.empty() && g_run.total > 0; }
+bool clothesLoaded() {
+    static bool yes = false;
+    if (yes) return true;
+    std::vector<uint32_t> ours;
+    for (const Piece& p : g_pieces) if (!p.game) ours.push_back(p.id);
+    return yes = packcheck::loaded(ours.size(), [&](size_t i) {
+        alignas(16) uint8_t info[0x40] = {};
+        return vh::invoke<bool>(UNLOCK_VALID, (uint64_t)ours[i], (uint64_t)0) || vh::invoke<bool>(ITEM_INFO, (uint64_t)ours[i], reinterpret_cast<uint64_t>(info), (uint64_t)0);
+    });
+}
 void checkPage() { if (!g_auditWanted && g_audit.empty()) g_auditWanted = true; }
 int percent() { return g_run.total > 0 ? std::clamp(g_run.done * 100 / g_run.total, 0, 99) : 0; }
 

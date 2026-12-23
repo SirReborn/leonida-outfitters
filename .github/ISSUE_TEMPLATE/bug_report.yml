@@ -18,27 +18,22 @@ body:
     id: mod-version
     attributes:
       label: Mod version
-      description: The version of the zip you downloaded, and which one you chose, for example 2.0.0 Immersive.
+      description: The version of the zip you downloaded, and which one you chose, for example 2.1.0 Immersive + Pause Menu.
       placeholder: "1.0.5"
     validations:
       required: true
-  - type: dropdown
+  - type: input
     id: layer
     attributes:
-      label: The program you start the game with
-      description: For another program, write its name and where you got it under "What happened".
-      options:
-        - LarpCity
-        - VODKA
-        - LMB (LARP More Better)
-        - Another (name it under "What happened")
+      label: What do you start the game with?
+      description: The name of the program or launcher, as it shows it. If the mod does not work with it yet, this tells us what to add.
     validations:
       required: true
   - type: input
     id: layer-version
     attributes:
       label: Its version
-      description: The version or build of that program, as it shows it.
+      description: The version of that program, as it shows it.
     validations:
       required: true
   - type: input
@@ -46,16 +41,16 @@ body:
     attributes:
       label: Loader version
       description: >-
-        The ViceHook build in your mods folder (its version is near the top of ViceHook.log), or your VISE version (near the top of vise.log).
+        The ViceHook version in your mods folder (its version is near the top of ViceHook.log), or your VISE version (near the top of vise.log).
     validations:
       required: true
   - type: dropdown
     id: game-build
     attributes:
-      label: Game build
+      label: Game version
       options:
         - "1.0.2.1"
-        - "Another build"
+        - "Another version"
         - "I don't know"
     validations:
       required: true

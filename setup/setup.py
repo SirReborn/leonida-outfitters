@@ -1,4 +1,4 @@
-"""Wardrobe Studio Setup (version 11.0, 2026-12-22): builds the Wardrobe Studio content pack from YOUR game files.
+"""Wardrobe Studio Setup (version 12.0, unreleased): builds the Wardrobe Studio content pack from YOUR game files.
 Pack content: round 21 (16,815 added pieces and 2,387 outfits in the game's own wardrobe pages, reviewed names and
 sections, camera tags, pools CClothingItem 40,000 / unlock flags 65,000), and the salon and tattoo pages (4,497 hairstyles, colours,
 make-up, nails, piercings, grillz and tattoos with tabs, tiles and camera places; recipe/salon, step "salon").
@@ -11,7 +11,8 @@ writes the finished pack. Run it once, and again after a Wardrobe Studio update 
     python setup.py check     --game <game folder>
     python setup.py build     --game <game folder> --out <output folder> [--mods <mods folder>] [--work <folder>]
                               [--keep-work] [--skip step,...] [--only step,...] [--pause-rows Row,...]
-                              [--layer-row auto|on|off]
+                              [--layer-row auto|on|off] [--changed-game stop|merge]
+                              [--on-conflict stop|theirs|ours] [--choose <name>=theirs|ours|stop,...]
     python setup.py steps     (lists the build steps)
     python setup.py find      (shows the mods and game folders it would use; changes nothing)
 
@@ -27,39 +28,54 @@ build      makes the pack in <output folder>: pack/wardrobe000/... (goes into <g
            verifies it (setup.log, manifest.json in the output folder). The build is a list of steps (`steps`);
            with a kept work folder a step can be skipped or run alone. --mods: one pause-menu row per mod found
            there (Wardrobe Studio, Animations, World Builder; recipe/pause/rows.json). After adding or removing
-           a mod: build --keep-work ... --only pause,pack,verify,manifest, then install again.
+           a mod: build --keep-work ... --only merge,pause,pack,verify,manifest, then install again.
            --layer-row: LarpCity's own "LARP settings" pause row (LarpCity v1.4+ patches the game's pause flow for
            it). auto (default): made when <mods>\\..\\bin\\larp.exe holds the layer's pause-row code; on / off force it.
            The pause list holds at most 11 rows (it does not scroll): Map, Game, Store, Help, Photo Studio, Settings,
            [LARP settings], Wardrobe Studio, Animations, World Builder.
+           Other mods (merge.py): a data.rpf / common.rpf / script.rpf of another mod in the mods folder is merged with ours. One that
+           was changed in the game folder itself is merged with --changed-game merge (default: stop and say so). What
+           cannot be merged stops the build (--on-conflict stop); --choose decides it by name: pause, gameconfig,
+           swatches, dlclist, scenes, data, common, script.
 install    copies a built output into the game and the mods folder, after a backup of every file it replaces.
-           The game must be closed. Refuses when another mod already replaced the same files (--force: back
-           them up and replace them anyway).
+           The game must be closed. Files of another mod that the build merged are backed up and replaced. Refuses when
+           another mod has other files of the same name (--force: back them up and replace them anyway).
 uninstall  puts back exactly what install found (from its backup) and removes what it added.
 
 Needs Python 3.10+ (standard library only) and tools/vicerpf/vicerpf.exe (MIT). All paths are relative to this
 folder; the log names the game, mods, output and work folders only as <game>, <mods>, <out>, <work>.
 """
-import argparse, concurrent.futures, datetime, hashlib, json, os, re, shutil, struct, subprocess, sys, tempfile
+import argparse, concurrent.futures, datetime, hashlib, json, os, re, shutil, stat, struct, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path: sys.path.insert(0, HERE)      # python -I and the Python of the download leave it out
+sys.dont_write_bytecode = True
+import merge
+
 TOOLS = os.path.join(HERE, 'tools', 'psinw')
 VICERPF = os.path.join(HERE, 'tools', 'vicerpf', 'vicerpf.exe')
 RECIPE = os.path.join(HERE, 'recipe')
+# The sign of our store on Ocean Beach (Immersive version): '' = off, 'A' = one line, 'C' = two large lines; the marks on the
+# glass and the letters behind the desk have a switch of their own. Made out of the player's own models; what is unknown is
+# left out and the store stays. The other three branches of the shop keep their old letters.
+STORE_SIGN, STORE_GLASS, STORE_DESK = os.environ.get('WS_STORE_SIGN', 'A'), *(os.environ.get(x, '1') == '1' for x in ('WS_STORE_GLASS', 'WS_STORE_DESK'))
+SIGN_TOOLS = os.path.join(HERE, 'tools', 'storesign')
 SUPPORTED = os.path.join(HERE, 'supported.json')
 EDITION = 'wardrobe-studio'            # the version of the mod that an install without a named one is
 IMMERSIVE = 'immersive'
-EDITIONS = {EDITION, IMMERSIVE}        # the versions the steps below can build; recipe/versions.json says which ones this download holds
+IMMERSIVE_MENU = 'immersive-menu'      # Immersive, and our pages in the pause menu at the store prices
+WITH_STORES = (IMMERSIVE, IMMERSIVE_MENU); WITH_PAGES = (EDITION, IMMERSIVE_MENU)
+EDITIONS = {EDITION, *WITH_STORES}     # the versions the steps below can build; recipe/versions.json says which ones this download holds
 # The files in mods\\ of the download that only one version installs (the others are for all of them): outfits found in the world
 WORLD_PLUGIN, WORLD_PLACES = 'WorldOutfits.asi', 'WorldOutfits_places.txt'
-ONLY = {IMMERSIVE: (WORLD_PLUGIN, WORLD_PLACES)}
+ONLY = {i: (WORLD_PLUGIN, WORLD_PLACES) for i in WITH_STORES}
 WORLD_WRITES = ('WorldOutfits.log', 'WorldOutfits.state')      # the plugin writes them beside itself
 EXE = 'game_scarlett_master.exe'
 # Every entry is asked for by its hash. A player who uses vicerpf too can have a name list (and plugins) of their own in
 # %LOCALAPPDATA%\vicerpf; with it the entries show under their names and none is found. So: never read theirs.
 os.environ['VICERPF_NAMES'] = os.path.join(HERE, 'no-name-list.txt')
 os.environ['VICERPF_PLUGINS'] = os.path.join(HERE, 'no-plugins')
-SETUP_VERSION = 'ws-setup 11.0 (2.0.0)'
+SETUP_VERSION = 'ws-setup 12.0 (unreleased)'
 LANGS = ['american', 'brazilian', 'chinesesimp', 'chinesetrad', 'french', 'german', 'italian', 'japanese', 'korean',
          'mexican', 'polish', 'russian', 'spanish']
 
@@ -92,13 +108,15 @@ INPUTS_IMMERSIVE = [
     ('script_rpf',       'file',    'script.rpf',                            None),
     ('blips_rpf',        'extract', S000,                                    'adb7eb2135e25386'),  # levels/americas/worldblips.rpf
 ]
-SCENES = 'abca4118fff70722.rpf'                # in script.rpf: levels/americas/script/parseddata_final.rpf, one entry per store
+SCENES = merge.SCENES                # in script.rpf: levels/americas/script/parseddata_final.rpf, one entry per store
 E_PLACES, E_PLACES2 = '7770a5c1e0538492.zmt', 'd280e9825fb12112.zmt'     # in worldblips.rpf: discovery.zmt, and one we leave out
 # entries inside the extracted archives
 E_CAT, E_SHOP, E_PRICE, E_AWARDS = '9db3b26141d4e80c.zmt', '09ff881e99295558.zmt', 'a2c9cfc80e5f57ee.zmt', '98e43f814d342b84.zmt'
 E_MG_LIST, E_MG_TEMPLATE = 'a90581f07a79dca2.zmt', '8b258a3721bc8e23.zldbmt'   # textdatabases_minigame000, global_minigame000
 E_NAMES, E_MENU, E_LIST, E_COSMETIC = 'b72d25328a77c746.zldbmt', 'e0cfd837c2d011ec.zldbmt', '19c2dc1d0956511c.zmt', 'd2562f2b4cc450a2.zldbmt'  # our four lang entries
 E_GLOBAL = '016d2c87be034465.zldbmt'       # a fifth in the Immersive version: names of stores on the map (global_wardrobe000)
+# what a piece's own tile is made from: data/pedgarmentpresets_v2.zmt and data/decoration_presets.zmt in the game's data.rpf
+TILE_DATA = [('garment_presets.zmt', '4cea80659ef19fb7.zmt'), ('print_presets.zmt', '1b7970fced1dfae8.zmt')]
 WS_TEXTURE = '13B81404B91CB06B'   # name64 of ws_tile_default (our picture in pack ttdb_ui.ttpf)
 
 
@@ -122,7 +140,7 @@ def editions():
             and (not os.path.isdir(mods) or all(os.path.isfile(os.path.join(mods, f)) for f in ONLY.get(v['id'], ())))]
 
 
-def edition_name(i): return i.replace('-', ' ').title()
+def edition_name(i): return 'Immersive + Pause Menu' if i == IMMERSIVE_MENU else i.replace('-', ' ').title()
 
 
 class Log:
@@ -267,15 +285,30 @@ def find_one(folder, suffix):
     return hits[0]
 
 
-def extract_inputs(game, wg, edition=EDITION):
+def supported():
+    with open(SUPPORTED) as f: return json.load(f)
+
+
+def other_version(exe):
+    """The Fail for another version of the game, None for ours. Asked first: our tools read the archives with this exe."""
+    ts, sup = pe_timestamp(exe), supported()
+    log(f'game exe: PE timestamp {ts} (supported: {sup["pe_timestamp"]}, build {sup["build"]})')
+    if ts == sup['pe_timestamp']: return None
+    e = Fail(f'NOT SUPPORTED: your game is another version than {sup["build"]}, the one this Wardrobe Studio was made for')
+    e.advice = 'Nothing was changed. If your game was updated, wait for a Wardrobe Studio update. If your game is older, update it first.'
+    return e
+
+
+def extract_inputs(game, wg, edition=EDITION, any_version=False):
     """Read every input out of the game into <work>/game; returns name -> path."""
     exe = os.path.join(game, EXE)
     if not os.path.isfile(exe): raise Fail(f'{EXE} not found in the game folder')
+    old = None if any_version else other_version(exe)
+    if old: raise old
     os.makedirs(wg, exist_ok=True)
     got = {'exe': exe}
-    for name, kind, arch, entry in INPUTS + (INPUTS_IMMERSIVE if edition == IMMERSIVE else []):
-        src = os.path.join(game, arch)
-        if not os.path.isfile(src): raise Fail(f'game file missing: {arch}')
+
+    def read_one(name, kind, arch, src, entry):
         if kind == 'file':
             got[name] = src
         elif kind == 'cat':
@@ -299,6 +332,17 @@ def extract_inputs(game, wg, edition=EDITION):
             shutil.rmtree(d, ignore_errors=True)
             vicerpf(exe, 'convert', '-o', d, f'{src}/{entry}')
             got[name] = find_one(d, '.json' if entry.endswith('.zldbmt') else '.xml')
+
+    for name, kind, arch, entry in INPUTS + (INPUTS_IMMERSIVE if edition in WITH_STORES else []):
+        src = os.path.join(game, arch)
+        if not os.path.isfile(src): raise Fail(f'game file missing: {arch}')
+        try:
+            read_one(name, kind, arch, src, entry)
+        except Fail as e:
+            if e.advice: raise
+            log(f'  {arch}: {e}')
+            if shutil.disk_usage(wg).free < 2e8: raise Fail('there is no free disk space left for the temporary files')
+            raise merge.damaged(arch)
     # entries of the extracted archives
     def cat(name, arch_key, entry):
         p = os.path.join(wg, name)
@@ -312,7 +356,7 @@ def extract_inputs(game, wg, edition=EDITION):
     cat('awards_zmt.zmt', 'awards_rpf', E_AWARDS)
     cat('minigame_list.zmt', 'minigame_lang_rpf', E_MG_LIST)
     cat('minigame_template.zldbmt', 'minigame_lang_rpf', E_MG_TEMPLATE)
-    if edition == IMMERSIVE: cat('blips_zmt.zmt', 'blips_rpf', E_PLACES)
+    if edition in WITH_STORES: cat('blips_zmt.zmt', 'blips_rpf', E_PLACES)
     return got
 
 
@@ -322,28 +366,36 @@ HASHED = ['exe', 'catalog_rpf', 'shop_rpf', 'price_rpf', 'awards_rpf', 'unlocks_
 HASHED_IMMERSIVE = ['script_rpf', 'blips_rpf']
 
 
-def check_inputs(got, write=None):
-    """Hash every input and compare with supported.json; write=path writes the table instead (maintainer only)."""
+def write_supported(got, path):
+    """Maintainer: record this machine's inputs as the supported build."""
+    head = start([VICERPF, 'cat', '--exe', got['exe'], f'{got["data_rpf"]}/{merge.PAUSE}'], capture_output=True).stdout[:4096]
+    hashes = {k: sha256(got[k]) for k in HASHED + HASHED_IMMERSIVE}
+    with open(path, 'w') as f:
+        json.dump({'build': '1.0.2.1', 'pe_timestamp': pe_timestamp(got['exe']), 'pause_head': hashlib.sha256(head).hexdigest(), 'sha256': hashes}, f, indent=1)
+    log(f'wrote {os.path.basename(path)} ({len(hashes)} hashes)')
+
+
+def check_inputs(got):
+    """Hash every input and compare with supported.json: (the inputs that differ, all hashes). Differences that merge.py can
+    build on (data.rpf, common.rpf) are left to the step merge; with any other one it stops here."""
     names = HASHED + [k for k in HASHED_IMMERSIVE if k in got]
     hashes = {k: sha256(got[k]) for k in names}
-    ts = pe_timestamp(got['exe'])
-    if write:
-        json.dump({'build': '1.0.2.1', 'pe_timestamp': ts, 'sha256': hashes}, open(write, 'w'), indent=1)
-        log(f'wrote {os.path.basename(write)} ({len(hashes)} hashes)')
-        return True
-    sup = json.load(open(SUPPORTED))
+    sup = supported()
     bad = [k for k in names if hashes[k] != sup['sha256'].get(k)]
-    log(f'game exe: PE timestamp {ts} (supported: {sup["pe_timestamp"]}, build {sup["build"]})')
     for k in names:
         log(f'  {k:18} {"ok" if k not in bad else "DIFFERENT"}  {hashes[k][:16]}')
-    if ts != sup['pe_timestamp'] or bad:
-        log('NOT SUPPORTED: this game is not build ' + sup['build'] + ' as Wardrobe Studio knows it '
-            f'({len(bad)} input(s) differ: {", ".join(bad) or "exe timestamp"}). Nothing was changed. '
-            'If the game was updated, wait for a Wardrobe Studio update. If another mod changed these game files, '
-            'restore the original files first.')
-        return False
-    log(f'game supported: all {len(names)} inputs match')
-    return True
+    if not bad: log(f'game supported: all {len(names)} inputs match')
+    hard = [k for k in bad if k not in merge.MERGEABLE]
+    if hard:
+        where = {'exe': EXE, **{n: a for n, _, a, _ in INPUTS + INPUTS_IMMERSIVE}}
+        files = list(dict.fromkeys(where[k].replace('/', '\\') for k in hard)); many = len(files) > 1
+        e = Fail(f'NOT SUPPORTED: {merge.names_and(files)} in your game folder {"are" if many else "is"} not the original{"s" if many else ""}')
+        e.advice = (f'Nothing was changed. A mod changed {"these files" if many else "this file"}, or {"they are" if many else "it is"} damaged. Wardrobe Studio can be merged with '
+                    f'changes to {merge.names_and(a for a, k in merge.ARCHIVE_INPUT.items() if k in names)} only.\nPut the original {"files" if many else "file"} back, then run Install.bat again. If your game was just updated, '
+                    'wait for a Wardrobe Studio update.')
+        raise e
+    if bad: log(f'game version supported, but changed by something else: {", ".join(bad)}')
+    return bad, hashes
 
 
 # ------------------------------------------------------------------------------------------------------------- build
@@ -363,7 +415,7 @@ def resolve_game_text(src, dst, text_jsons):
 
 # The build is a list of STEPS. Each step reads the files earlier steps left in <work> and writes its own; a step
 # can be skipped (--skip) when its files are already in a kept work folder (--keep-work), or run alone (--only),
-# e.g. after a mod was added or removed: --only pause,pack,verify,manifest (the pause rows, ~2 min).
+# e.g. after a mod was added or removed: --only merge,pause,pack,verify,manifest (the pause rows, ~2 min).
 STORE_FILES = {'shop_final.zmt': 'shop_stores.zmt', 'price_final.zmt': 'price_stores.zmt', 'menu_final.zldbmt': 'menu_stores.zldbmt',
                'added_final.txt': 'added_stores.txt', 'list_final.zmt': 'list_stores.zmt'}
 
@@ -373,11 +425,13 @@ class Ctx:
         c.game, c.out, c.work, c.mods, c.pause_rows_arg, c.layer_row_arg = game, out, work, mods, pause_rows, layer_row
         c.wg, c.wb = os.path.join(work, 'game'), os.path.join(work, 'build')
         os.makedirs(c.wb, exist_ok=True)
-        c.g = None
+        c.g, c.bad, c.hashes = None, [], {}
         c.edition = EDITION
 
     @property
-    def stores(c): return c.edition == IMMERSIVE
+    def stores(c): return c.edition in WITH_STORES
+    @property
+    def pages(c): return c.edition in WITH_PAGES        # the pause menu row and its pages
 
     def F(c, n):
         """The finished file that goes into the pack: in the Immersive version four of them come out of step_stores."""
@@ -405,15 +459,24 @@ class Ctx:
 
 def step_inputs(c):
     c.g = extract_inputs(c.game, c.wg, c.edition)
-    if not check_inputs(c.g): raise Fail('unsupported game: stopped before building')
+    c.bad, c.hashes = check_inputs(c.g)
     # the game's text tables, named so names.py / sectionwrite.py read them in the order they were made with
     text = os.path.join(c.work, 'text'); shutil.rmtree(text, ignore_errors=True); os.makedirs(text)
     for i, k in enumerate(['text_final_global', 'text_final_menu', 'text_story_global', 'text_story_menu']):
         shutil.copy(c.g[k], os.path.join(text, f'{i + 1}_{["global", "idb_shop_menu", "global_story000", "idb_shop_menu_story000"][i]}.json'))
     json.dump(c.g, open(os.path.join(c.work, 'inputs.json'), 'w'), indent=1)
+    start_ours(c)
 
 
 OUR_PAGES = ('C5EC48EB', '424C6125')   # our page: Jason, Lucia
+
+
+def page_items(c, name):
+    """the pieces of our own pages; with stores AND pages without the looks that only a store sells"""
+    if not (c.stores and c.pages): return c.R('shop', name)
+    off = {l.strip() for l in open(c.R('shop', 'not_on_page.txt'), encoding='utf-8') if l[0] != '#'}; out = c.B(name)
+    with open(out, 'w', encoding='utf-8', newline='\n') as f: f.writelines(l for l in open(c.R('shop', name), encoding='utf-8') if l.split()[:1] and l.split()[0] not in off)
+    return out
 
 
 def step_shop(c):
@@ -443,8 +506,8 @@ def step_shop(c):
     # into its grid, then our two pages (C5EC48EB / 424C6125: every piece and outfit, tabs flattened)
     draft('outfitnodes.py', B('r8_tabs.zmt'), B('o_nodes.zmt'), R('shop', 'outfit_nodes.tsv'), out=L('shop'))
     draft('storewrite.py', '--batch', B('o_nodes.zmt'), B('o_stock.zmt'), R('shop', 'outfit_stock.tsv'), out=L('shop'))
-    draft('storewrite.py', '--new-type', B('o_stock.zmt'), B('o_m.zmt'), 'st_wardrobe_studio', '584369CB', R('shop', 'items_m.txt'), '--flatten-tabs', out=L('shop'))
-    draft('storewrite.py', '--new-type', B('o_m.zmt'), B('o_f.zmt'), 'st_wardrobe_studio_female', 'D1F7F979', R('shop', 'items_f.txt'), '--flatten-tabs', out=L('shop'))
+    draft('storewrite.py', '--new-type', B('o_stock.zmt'), B('o_m.zmt'), 'st_wardrobe_studio', '584369CB', page_items(c, 'items_m.txt'), '--flatten-tabs', '--keep-tabs=89C06F8A', out=L('shop'))
+    draft('storewrite.py', '--new-type', B('o_m.zmt'), B('o_f.zmt'), 'st_wardrobe_studio_female', 'D1F7F979', page_items(c, 'items_f.txt'), '--flatten-tabs', '--keep-tabs=89C06F8A', out=L('shop'))
     # round 10: the game's own pieces stand last in each grid, so the tile numbers of ours stay
     draft('pageorder.py', B('o_f.zmt'), B('o_order.zmt'), R('shop', 'game_tiles.txt'), *OUR_PAGES, out=L('shop'))
     # round 11: the lists over 200 pieces of our own page (the pause menu's Wardrobe) become smaller lists
@@ -494,8 +557,9 @@ def step_awards(c):
     draft('unlockwrite.py', B('unlocks_fox.zmt'), B('unlocks_r3.zmt'), c.ROBES, out=L('unlocks'))
     draft('unlockwrite.py', B('unlocks_r3.zmt'), B('unlocks_r4.zmt'), c.R4, out=L('unlocks'))
     draft('unlockwrite.py', B('unlocks_r4.zmt'), B('unlocks_clothes.zmt'), c.OUTF, out=L('unlocks'))
+    if merge.state(c, 'swatches') == 'theirs': merge.take(c, 'swatches', B('swatches_clothes.zmt')); return
     # tiles: every added piece and outfit gets the "WS" swatch (same order of calls as the installed pack's builds)
-    draft('swatchwrite.py', '--texture', WS_TEXTURE, g['swatches_zmt'], B('swatches_r3.zmt'), *c.R3, c.FOX, c.ROBES, out=L('tiles'))
+    draft('swatchwrite.py', '--texture', WS_TEXTURE, merge.tile_source(c), B('swatches_r3.zmt'), *c.R3, c.FOX, c.ROBES, out=L('tiles'))
     draft('swatchwrite.py', '--texture', WS_TEXTURE, B('swatches_r3.zmt'), B('swatches_r4.zmt'), c.R4, out=L('tiles'))
     draft('swatchwrite.py', '--texture', WS_TEXTURE, B('swatches_r4.zmt'), B('swatches_o.zmt'), c.OUTF, out=L('tiles'))
     draft('swatchwrite.py', '--texture', WS_TEXTURE, B('swatches_o.zmt'), B('swatches_clothes.zmt'), c.R('records', 'game_tiles.json'), out=L('tiles'))   # round 10: four game pieces without a picture
@@ -575,7 +639,21 @@ def step_salon(c):
     def price():
         draft('pricewrite.py', B('price_clothes.zmt'), B('price_salon.zmt'), B('salon_prices.tsv'), out=o['price'])
         py(sw, 'price', S, B('price_salon.zmt'), B('price_final.zmt'), out=o['price'])
-    def tiles(): log('  ' + last(py(sw, 'swatches', S, B('swatches_clothes.zmt'), B('swatches_final.zmt'), WS_TEXTURE, out=o['tiles'])))
+    def tiles():
+        if merge.state(c, 'swatches') == 'theirs': merge.take(c, 'swatches', B('swatches_final.zmt')); return
+        own = c.R('tiles', 'own_tiles.tsv')      # there: these pieces get a tile made from their own data (first line "all": every piece that can)
+        on = os.path.isfile(own); mid = B('swatches_ws.zmt' if on else 'swatches_final.zmt')
+        log('  ' + last((draft if on else py)(sw, 'swatches', S, B('swatches_clothes.zmt'), mid, WS_TEXTURE, out=o['tiles'])))
+        if not on: merge.keep_tiles(c, B('swatches_final.zmt')); return
+        src = []
+        for name, entry in TILE_DATA:
+            src.append(B(name))
+            with open(src[-1], 'wb') as f: r = start([VICERPF, 'cat', '--exe', g['exe'], f"{g['data_rpf']}/{entry}"], stdout=f, stderr=subprocess.PIPE)
+            if r.returncode or os.path.getsize(src[-1]) == 0: raise Fail(f'could not read data.rpf/{entry}')
+        with open(own, encoding='utf-8') as f: ids = 'all' if f.read().strip() == 'all' else own
+        more = ['--data=' + os.path.dirname(own), '--game=' + g['swatches_zmt'], '--price=' + B('price_clothes.zmt')]      # recipe/tiles/steps.txt = which steps are on
+        log('  ' + last(py('swatchwrite.py', 'recipe', mid, B('swatches_final.zmt'), WS_TEXTURE, ids, *src, *more, B('kits_clothes.zmt'), g['kits_zmt'], out=o['tiles'])))
+        merge.keep_tiles(c, B('swatches_final.zmt'))
     def text():
         py('textwrite.py', 'new', g['minigame_template'], B('cosmetic_final.zldbmt'), B('salon_text.json'), out=o['text'])
         py('textwrite.py', 'add', B('menu_clothes.zldbmt'), B('menu_final.zldbmt'), B('salon_menu.json'), out=o['text'])
@@ -587,7 +665,14 @@ def step_salon(c):
         draft('kitwrite.py', g['kits_zmt'], B('kits_tattoos1.zmt'), g['zkits_dir'], '--ids=' + B('kits_tattoos.txt'), out=o['kits_t'])
         camera('kits_tattoos1.zmt', 'kits_tattoos_final.zmt', 'tattoos', 'kits_t')
     def camera(a, b, what, l): py('kitstate.py', '--tag', CAMERA_TAG, B(a), g['kits_zmt'], B(b), B(f'salon_cameras_{what}.tsv'), out=o[l])
-    together(catalog, price, shop, awards, kits_salon, kits_tattoos, lambda: camera('kits_clothes.zmt', 'kits_final.zmt', 'big', 'kits_b'), tiles, unlocks, text)
+    def badge(job, what, name, *more):      # recipe/badge there: the pink corner on our tiles, and the game's own badge tags off our pieces
+        job(); f = c.R('badge', what)
+        if not os.path.isfile(f) or (name == 'swatches' and merge.state(c, 'swatches') == 'theirs'): return
+        mid = B(name + '_plain.zmt'); os.replace(B(name + '_final.zmt'), mid)
+        log('  ' + last(py('badge.py', *more[:1], mid, B(name + '_final.zmt'), *more[1:], out=o['tiles' if name == 'swatches' else 'catalog'])))
+    def tiles_too(): badge(tiles, 'which.txt', 'swatches', 'tiles', g['swatches_zmt'], g['catalog_zmt'], c.R('badge')); merge.keep_tiles(c, B('swatches_final.zmt'))
+    catalog_too = lambda: badge(catalog, 'untag.txt', 'catalog', 'untag', g['catalog_zmt'])
+    together(catalog_too, price, shop, awards, kits_salon, kits_tattoos, lambda: camera('kits_clothes.zmt', 'kits_final.zmt', 'big', 'kits_b'), tiles_too, unlocks, text)
 
 
 def store_needs(c): return json.load(open(c.B('stores_needs.json'), encoding='utf-8'))
@@ -612,6 +697,8 @@ def step_stores(c):
     names = ('shop.zmt', 'price.zmt', 'menu.zldbmt', 'added.txt'); fin = ('shop_final.zmt', 'price_final.zmt', 'menu_final.zldbmt', 'added_final.txt')
     for f, n in zip(fin, names): shutil.copyfile(B(f), os.path.join(D(0), n))
     need = json.loads(last(py(im, 'needs', R)))
+    source = merge.scene_source(c)      # another mod's stores, where it changed them too
+    if source == '': need['scenes'] = {}; log('  stores: the racks stay the other mod\'s, by your choice')
     with open(B('stores_needs.json'), 'w', encoding='utf-8') as f: json.dump(need, f, indent=1)
     log('  ' + last(py(im, 'build', R, D(0), D(1), out=L('stores'))))
     at = 1
@@ -620,11 +707,15 @@ def step_stores(c):
     for f, n in zip(fin, names):
         if not os.path.isfile(os.path.join(D(at), n)): raise Fail(f'the stores: {n} was not written')
         shutil.copyfile(os.path.join(D(at), n), B(STORE_FILES[f]))
+    if c.pages:      # our pages sell everything: what no store has gets a price too
+        log('  ' + last(py('menuprice.py', 'build', *menu_price_args(c), out=L('stores'))))
+        for f, n in (('price_final.zmt', 'price.zmt'), ('added_final.txt', 'added.txt')): shutil.copyfile(os.path.join(W, 'menu', n), B(STORE_FILES[f]))
     for name, entry in need['scenes'].items():
+        if source: shutil.copyfile(os.path.join(source, name + '.zmt'), os.path.join(W, 'scenes_in', name + '.zmt')); continue
         with open(os.path.join(W, 'scenes_in', name + '.zmt'), 'wb') as f:
             r = start([VICERPF, 'cat', '--exe', g['exe'], f"{g['script_rpf']}/{SCENES}/{entry}.zmt"], stdout=f, stderr=subprocess.PIPE)
         if r.returncode: raise Fail(f'could not read the store {name}')
-    log('  ' + last(py(im, 'scenes', R, os.path.join(W, 'scenes_in'), os.path.join(W, 'scenes_out'), out=L('stores'))))
+    if need['scenes']: log('  ' + last(py(im, 'scenes', R, os.path.join(W, 'scenes_in'), os.path.join(W, 'scenes_out'), out=L('stores'))))
     if need['icons']: log('  ' + last(py(im, 'icons', R, g['blips_zmt'], B('places_stores.zmt'), out=L('stores'))))
     tables = TABLES
     if need['map_text']:
@@ -632,6 +723,11 @@ def step_stores(c):
         py('textwrite.py', 'new', g['minigame_template'], B('global_stores.zldbmt'), B('map_text.json'), out=L('stores'))
         tables += ('global=global_wardrobe000',)
     py('langlist.py', g['minigame_list'], B('list_stores.zmt'), *tables, out=L('stores'))
+
+
+def menu_price_args(c):
+    w = c.B('stores'); d = os.path.join(w, str(1 + len(store_needs(c)['tools'])))
+    return d, c.g['price_zmt'], c.B('catalog_final.zmt'), c.R('price', 'outfits.tsv'), os.path.join(w, 'menu')
 
 
 def pack_list(path, item, group):
@@ -657,12 +753,12 @@ def pause_rows_for(c):
     """One pause-menu row per installed mod: --pause-rows names them; otherwise each row whose plugin is in the mods
     folder (the Wardrobe row always); with neither, ours alone."""
     rows = json.load(open(PAUSE_ROWS, encoding='utf-8'))['rows']
-    if c.stores: rows = [r for r in rows if not r.get('always')]     # no wardrobe row: the pieces are bought in the stores
+    if not c.pages: rows = [r for r in rows if not r.get('always')]     # no wardrobe row: the pieces are bought in the stores
     if c.pause_rows_arg is not None:
         return [w for w in c.pause_rows_arg.split(',') if w]
     if c.mods:
         return [r['row'] for r in rows if r.get('always') or any(os.path.isfile(os.path.join(d, r['plugin'])) for d in {c.mods, plugin_dir(c.mods)})]
-    return [] if c.stores else DEFAULT_ROWS
+    return DEFAULT_ROWS if c.pages else []
 
 
 def layer_row_for(c):
@@ -716,49 +812,68 @@ pause_notes = []                    # what the last step_pause has to tell the p
 wardrobe_row = 'Pause menu > Wardrobe Studio'   # where the last step_pause put the Wardrobe row
 
 
+def pause_wanted(c):
+    """What the pause menu needs on this PC: (rows and layout, why (not) LARP settings, why (not) VISE). own: nothing, the
+    pieces are bought in the stores and no other mod wants a row."""
+    rows = pause_rows_for(c)
+    larp, why = layer_row_for(c)
+    own = not c.pages and not rows and not larp
+    by_vise, why_v = (False, 'none in this version') if not c.pages else vise_row_for(c, rows, larp)
+    return {'rows': rows, 'larp_row': larp, 'vise': by_vise, 'own': own, 'homestead': bool(homestead_start(c.mods))}, why, why_v
+
+
+def step_merge(c):
+    merge.plan(c, pause_wanted(c)[0])
+
+
 def step_pause(c):
     global wardrobe_row
     pause_notes.clear()
-    wardrobe_row = 'Pause menu > Wardrobe Studio'
-    rows = pause_rows_for(c)
-    larp, why = layer_row_for(c)
-    if c.stores:
-        wardrobe_row = ''
-        if not rows and not larp:
-            log('  pause menu: stays the game\'s own')
-            json.dump([], open(c.B('pause_rows.json'), 'w'))
-            json.dump({'rows': [], 'larp_row': False, 'vise': False, 'own': True}, open(c.B('pause_layout.json'), 'w'))
-            return
-    by_vise, why_v = (False, 'none in this version') if c.stores else vise_row_for(c, rows, larp)
-    hs = homestead_start(c.mods)
-    log(f'  Wardrobe row: {"from VISE" if by_vise else "in the layout file"} ({why_v})')
-    if hs: log(f'  Homestead found: {hs}')
-    if by_vise:      # the game's layout stays as it is; step_pack puts ROW_PLUGIN in instead
-        if vise_note(c.mods):
-            pause_notes.append(vise_note(c.mods))
-            log('  ' + pause_notes[-1])
-        json.dump(rows, open(c.B('pause_rows.json'), 'w'))
-        json.dump({'rows': [], 'larp_row': False, 'vise': True, 'homestead': bool(hs)}, open(c.B('pause_layout.json'), 'w'))
-        return
-    where = 'Pause > Game' if hs else 'the pause menu'
-    log('  pause-menu rows: ' + ', '.join(rows) + f' (in {where}); LARP settings row: {"yes" if larp else "no"} ({why})')
-    if hs and not c.stores:
-        wardrobe_row = 'Pause menu > Game > Wardrobe Studio'
-        pause_notes.append('Homestead is installed too, so the Wardrobe Studio row is under Pause menu > Game, below Exit. That '
-                           'keeps the pause menu as Homestead needs it for its own row below Settings.')
-        if larp:
-            pause_notes.append('LarpCity\'s own LARP settings row is in the pause menu as well, and with it Homestead '
-                               'adds no row: pause and press H to open Homestead.')
-    py('pause_rows.py', c.g['pause_xml'], c.B('pause_menu_main.xml'), PAUSE_ROWS, ','.join(rows), *(['--larp-row'] if larp else []),
-       *(['--under-game'] if hs else []), out=c.L('datarpf'))
+    wardrobe_row = '' if not c.pages else 'Pause menu > Wardrobe Studio'
+    want, why, why_v = pause_wanted(c)
+    rows, larp, hs = want['rows'], want['larp_row'], want['homestead']
+    state, how = merge.pause_state(c, want)      # ours, or beside another mod's menu: merged, theirs, kept (nothing of ours in it)
+    by_vise, under = how['vise'], how['under_game']
+    layout = {'rows': rows, 'larp_row': larp, 'homestead': hs, 'under_game': under}
+    if hs: log(f'  Homestead found: {homestead_start(c.mods)}')
+    if state == 'theirs':
+        if c.pages:
+            wardrobe_row = ''
+            pause_notes.append('The pause menu is the other mod\'s, as you chose, so it has no Wardrobe Studio row. The added pieces are in the wardrobes of the game.')
+        layout = {'rows': [], 'larp_row': False, 'homestead': hs, 'under_game': False}
+    elif how['own'] and state == 'kept':
+        log('  pause menu: stays as it is')
+        layout = {'rows': [], 'larp_row': False, 'vise': False, 'own': True}
+    elif by_vise:      # the layout stays as it is; step_pack puts ROW_PLUGIN in instead
+        log(f'  Wardrobe row: from VISE ({why_v})')
+        if vise_note(c.mods): pause_notes.append(vise_note(c.mods))
+        layout = {'rows': [], 'larp_row': False, 'vise': True, 'homestead': hs}
+    else:
+        if want['vise']: why_v = 'another mod changed the list of rows, and VISE adds rows to the game\'s own list only'
+        log(f'  Wardrobe row: in the layout file ({why_v})')
+        log('  pause-menu rows: ' + ', '.join(rows) + f' (in {"Pause > Game" if under else "the pause menu"}); LARP settings row: {"yes" if larp else "no"} ({why})')
+        if under and c.pages:
+            wardrobe_row = 'Pause menu > Game > Wardrobe Studio'
+            if hs:
+                pause_notes.append('Homestead is installed too, so the Wardrobe Studio row is under Pause menu > Game, below Exit. That '
+                                   'keeps the pause menu as Homestead needs it for its own row below Settings.')
+                if larp:
+                    pause_notes.append('LarpCity\'s own LARP settings row is in the pause menu as well, and with it Homestead '
+                                       'adds no row: pause and press H to open Homestead.')
+            else: pause_notes.append('With the rows of your other mod the pause menu is full, so the Wardrobe Studio row is under Pause menu > Game, below Exit.')
+        if state == 'ours':
+            py('pause_rows.py', c.g['pause_xml'], c.B('pause_menu_main.xml'), PAUSE_ROWS, ','.join(rows), *(['--larp-row'] if larp else []),
+               *(['--under-game'] if hs else []), out=c.L('datarpf'))
+        else: log('  our rows were added to the other mod\'s pause menu (step merge)')
     for n in pause_notes: log('  ' + n)
-    json.dump(rows, open(c.B('pause_rows.json'), 'w'))
-    json.dump({'rows': rows, 'larp_row': larp, 'homestead': bool(hs), 'under_game': bool(hs)}, open(c.B('pause_layout.json'), 'w'))
+    with open(c.B('pause_rows.json'), 'w') as f: json.dump(rows if state != 'theirs' else [], f)
+    with open(c.B('pause_layout.json'), 'w') as f: json.dump(layout, f)
 
 
 def step_pool(c):
     """CClothingItem pool 0x4FB9004E (every inventory's pieces) and the UNLOCK FLAG pool 0xF83AF4A4 (one entry per
     unlock-index id: pieces AND outfits; past it the store hides the tile)."""
+    if merge.take(c, 'gameconfig', c.B('gameconfig_final.zmt')): return
     sets = [l.strip() for l in open(c.R('pool', 'pools.txt'), encoding='utf-8') if l.strip() and not l.startswith('#')]
     py('poolwrite.py', c.g['gameconfig_zmt'], c.B('gameconfig_final.zmt'), *[a for s in sets for a in ('--set', s)], out=c.L('datarpf'))
 
@@ -817,30 +932,163 @@ def step_pack(c):
                   r'<NameHash>GROUP_DEFAULT</NameHash>\s*<ContentChangeSets>\r?\n(?:\s*<Item>[^<]*</Item>\r?\n)*')
         pack_list(os.path.join(P, 'content.xml'), ['    <Item>', '      <loadPath>$(root)/changesets/ccs_wardrobe000_worldblips.meta</loadPath>', '      <changesetIncludeFlags>kDefault</changesetIncludeFlags>', '    </Item>'],
                   r'<includedChangesets>\r?\n(?:(?!</includedChangesets>).)*?</Item>\r?\n(?=\s*</includedChangesets>)')
+    # mods\rpf: an archive another mod has its own version of is made from that one (merge.py)
+    pl = merge.load(c); merge.check_current(c, pl); other = merge.foreign(pl)
+    for a in other: merge.pack(c, pl, a, os.path.join(M, 'rpf', a))
     # mods\rpf\data.rpf: the game's data.rpf + pause rows + pool size + tiles (one rebuild)
     dm = os.path.join(work, 'datamod'); shutil.rmtree(dm, ignore_errors=True)
     layout = json.load(open(B('pause_layout.json'))); by_vise = layout.get('vise')
     tgt = os.path.join(M, ROW_PLUGIN)
     if os.path.exists(tgt): os.remove(tgt)
     if by_vise: shutil.copy(R('pause', ROW_PLUGIN), tgt)
-    for rel, src in (*([] if by_vise or layout.get('own') else [('data.rpf/7586dd004de05e68.rpf/5e9d2ab23d800c3a.zmt.xml', B('pause_menu_main.xml'))]),
-                     ('data.rpf/2a226ee66a346dc0.zmt', B('gameconfig_final.zmt')), ('data.rpf/6ab81b1b19b674e2.zmt', B('swatches_final.zmt'))):
+    for rel, src in (*([] if by_vise or layout.get('own') else [('data.rpf/' + merge.PAUSE + '.xml', B('pause_menu_main.xml'))]),
+                     ('data.rpf/' + merge.CONFIG, B('gameconfig_final.zmt')), ('data.rpf/' + merge.TILES, B('swatches_final.zmt'))) if 'data.rpf' not in other else ():
         os.makedirs(os.path.dirname(os.path.join(dm, rel)), exist_ok=True); shutil.copy(src, os.path.join(dm, rel))
-    for name, entry in need['scenes'].items():      # mods\rpf\script.rpf: the game's script.rpf with the racks of our stores
+    for name, entry in need['scenes'].items() if 'script.rpf' not in other else ():      # mods\rpf\script.rpf: the game's script.rpf with the racks of our stores
         q = os.path.join(dm, 'script.rpf', SCENES, entry + '.zmt'); os.makedirs(os.path.dirname(q), exist_ok=True)
         shutil.copy(os.path.join(B('stores'), 'scenes_out', name + '.zmt'), q)
     dout = os.path.join(work, 'datarpf'); shutil.rmtree(dout, ignore_errors=True)
-    vicerpf(exe, 'mod', 'pack', '-o', dout, c.game, dm, out=L('pack'))
-    shutil.move(os.path.join(dout, 'data.rpf'), os.path.join(M, 'rpf', 'data.rpf'))
-    tgt = os.path.join(M, 'rpf', 'script.rpf')
-    if os.path.exists(tgt): os.remove(tgt)
-    if need['scenes']: shutil.move(os.path.join(dout, 'script.rpf'), tgt)
-    # mods\rpf\common.rpf: the game's common.rpf + our pack list entry data/levels/americas/dlclist.xml
-    tgt = os.path.join(M, 'rpf', 'common.rpf')
-    if os.path.exists(tgt): os.remove(tgt)
-    vicerpf(exe, 'repack', '--out', tgt, g['common_rpf'], R('common'), out=L('pack'))
+    if os.path.isdir(dm): vicerpf(exe, 'mod', 'pack', '-o', dout, c.game, dm, out=L('pack'))
+    if 'data.rpf' not in other: shutil.move(os.path.join(dout, 'data.rpf'), os.path.join(M, 'rpf', 'data.rpf'))
+    if 'script.rpf' not in other:
+        tgt = os.path.join(M, 'rpf', 'script.rpf')
+        if os.path.exists(tgt): os.remove(tgt)
+        if need['scenes']: shutil.move(os.path.join(dout, 'script.rpf'), tgt)
+    # neither of the two is another mod's: store sign, backpacks and street bags in one pass, as without the merger
+    if 'data.rpf' not in other and 'common.rpf' not in other and one_pass(c, M):
+        make_addlist(c)
+        shutil.copyfile(c.F('added_final.txt'), os.path.join(M, 'WardrobeStudio_added.txt'))
+        return
+    ours_done(c)
+    # the old way, one part after the other: with another mod's files, or when one_pass could not do it
+    # what goes into data.rpf and common.rpf together: the marks of our store, the backpacks, the street bags. Left out when the player kept one of the two as the other mod has it.
+    data, common = (os.path.join(M, 'rpf', a) for a in ('data.rpf', 'common.rpf')); theirs = 'common.rpf' in other
+    both = os.path.exists(data) and (os.path.exists(common) or not theirs)
+    if both: commons = store_sign(c, data, common if theirs else None)
+    else:
+        commons = None if theirs else R('common'); log('  store sign and backpacks: left out, they need data.rpf and common.rpf')
+        for n in ('store_sign.json', 'bag_models.json', 'npc_bags.json'):
+            with open(B(n), 'w', encoding='utf-8') as f: json.dump({'data': 0, 'common': 0}, f)
+    # mods\rpf\common.rpf: the game's common.rpf + our pack list entry data/levels/americas/dlclist.xml (+ area.meta and interiors.meta with the store's marks)
+    if not theirs:
+        if os.path.exists(common): os.remove(common)
+        vicerpf(exe, 'repack', '--out', common, g['common_rpf'], commons, out=L('pack'))
+    elif commons:           # the merged one is there already: only the two lists go in
+        t = os.path.join(work, 'common_marks.rpf')
+        if os.path.exists(t): os.remove(t)
+        vicerpf(exe, 'repack', '--out', t, common, commons, out=L('pack')); os.replace(t, common)
+    if both:
+        bag_models(c, M)
+        npc_bags(c, M)
     make_addlist(c)
     shutil.copyfile(c.F('added_final.txt'), os.path.join(M, 'WardrobeStudio_added.txt'))
+
+
+def start_ours(c):
+    """Starts tools/onepass/ours.py: makes the archives with our store's marks, the backpacks and the bags of the street, below normal
+    priority, while the other steps run. one_pass() waits for it. Needs only files of the game."""
+    w = os.path.join(c.work, 'ours'); shutil.rmtree(w, ignore_errors=True); os.makedirs(w); tool = lambda n: os.path.join(HERE, 'tools', n)
+    spec = {'vicerpf': VICERPF, 'exe': c.g['exe'], 'game': c.game, 'common': c.g['common_rpf'], 'commons': c.R('common'), 'work': w, 'workers': min(3, max(1, (os.cpu_count() or 1) // 4)),
+            'sign': {'tools': SIGN_TOOLS, 'sign': STORE_SIGN, 'glass': STORE_GLASS, 'desk': STORE_DESK} if c.stores and STORE_SIGN and os.path.isdir(SIGN_TOOLS) else None,
+            **{k: tool(n) if os.path.isdir(tool(n)) else None for k, n in (('backpacks', 'bagmodels'), ('street', 'npcbags'))}}
+    c.ours = None
+    try:
+        with open(os.path.join(w, 'spec.json'), 'w', encoding='utf-8') as f: json.dump(spec, f)
+        with open(os.path.join(w, 'ours.log'), 'w', encoding='utf-8') as f:
+            c.ours = subprocess.Popen([sys.executable, '-I', '-B', os.path.join(HERE, 'tools', 'onepass', 'ours.py'), 'all', os.path.join(w, 'spec.json')], stdin=subprocess.DEVNULL, stdout=f, stderr=f,
+                                      creationflags=getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0) | getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except OSError as e: log(f'  our archives: {e}')
+
+
+def ours_done(c):
+    """The program of start_ours() is not needed: wait for its end, so that nothing writes into the work folder any more."""
+    p = getattr(c, 'ours', None)
+    if p is None or p.poll() is not None: return
+    try: p.wait(600)
+    except subprocess.TimeoutExpired: p.kill()
+
+
+def one_pass(c, M):
+    """Puts all archives of start_ours() into the data.rpf just built and their lists into common.rpf, each file written once.
+    -> False when anything went wrong: data.rpf is then as it was, and step_pack goes the old way."""
+    if not hasattr(c, 'ours'): start_ours(c)      # the step inputs was skipped
+    w = os.path.join(c.work, 'ours'); data, common = (os.path.join(M, 'rpf', f) for f in ('data.rpf', 'common.rpf')); new = os.path.join(w, 'data.rpf'); exe = c.g['exe']
+    try:
+        if c.ours is None or c.ours.wait(600): raise RuntimeError('ours.py ended with an error')
+        with open(os.path.join(w, 'result.json'), encoding='utf-8') as f: r = json.load(f)
+        ws = [p for p in (os.path.join(HERE, 'tools', d, 'wssign.exe') for d in ('npcbags', 'storesign', 'bagmodels')) if os.path.exists(p)][0]      # the one of npcbags knows list files
+        def add():      # checks itself: ours are found the way the game looks, all other entries byte for byte the same
+            if r['archives']: run([ws, 'add', data, new, *(f'{e}={p}' for e, p in r['archives'])], out=c.L('pack'), env={'GAME_EXE': exe})
+        def lists():
+            if os.path.exists(common): os.remove(common)
+            vicerpf(exe, 'repack', '--out', common, c.g['common_rpf'], r['common'], out=c.L('pack'))
+            for n in r['lists']:
+                x = start([VICERPF, 'cat', '--exe', exe, f'{common}/{n}'], capture_output=True)
+                with open(os.path.join(r['common'], *n.split('/')), 'rb') as f:
+                    if x.returncode or x.stdout != f.read(): raise RuntimeError('a list reads back differently')
+        together(add, lists)
+        if r['archives']: os.replace(new, data)
+    except (Fail, OSError, RuntimeError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as e:
+        if c.ours is not None and c.ours.poll() is None: c.ours.kill()
+        if os.path.exists(new): os.remove(new)
+        log(f'  our archives in one pass: no ({e}), one after the other instead'); return False
+    for l in r['log']: log(l)
+    none = {'data': 0, 'common': 0}
+    for n, f in (('sign', 'store_sign.json'), ('backpacks', 'bag_models.json'), *([('street', 'npc_bags.json')] if 'street' in r['counts'] else [])):
+        with open(c.B(f), 'w', encoding='utf-8') as g: json.dump(r['counts'].get(n, none), g)
+    if r['archives']: log(f'  {len(r["archives"])} files of ours put into data.rpf in one pass')
+    return True
+
+
+def store_sign(c, data, merged=None):
+    """Puts the small archives with our store's marks (sign, glass, letters behind the desk) into `data` (the data.rpf just built);
+    returns the folder of changed files for common.rpf. build/store_sign.json says how many entries and lists that makes. Any
+    trouble here leaves the marks out, never the store."""
+    done = {'data': 0, 'common': 0}; commons = None if merged else c.R('common')      # merged: the common.rpf made with another mod's
+    if c.stores and STORE_SIGN and os.path.isdir(SIGN_TOOLS):
+        if SIGN_TOOLS not in sys.path: sys.path.insert(0, SIGN_TOOLS)
+        import sign_build as B
+        exe, w = c.g['exe'], os.path.join(c.work, 'storesign'); new = os.path.join(w, 'data.rpf')
+        shutil.rmtree(w, ignore_errors=True); os.makedirs(w)
+        try:
+            ours = B.archives(VICERPF, exe, os.path.join(c.game, 'levels.rpf'), w, STORE_SIGN, STORE_GLASS, STORE_DESK, log)
+            ours, lists = B.fit(lambda e: B.run(VICERPF, 'cat', '--exe', exe, f"{merged or c.g['common_rpf']}/{e}"), ours, log)
+            if lists:
+                log('  store sign: ' + B.add(exe, data, new, ours))
+                both = os.path.join(w, 'common'); shutil.copytree(commons, both) if commons else os.makedirs(both)
+                for path, d in lists.items():
+                    p = os.path.join(both, *path); os.makedirs(os.path.dirname(p), exist_ok=True)
+                    with open(p, 'wb') as f: f.write(d)
+                n = len(ours) + sum(len(B.run(VICERPF, 'ls', '--exe', exe, p).splitlines()) for _, p in ours)
+                os.replace(new, data); commons, done = both, {'data': n, 'common': len(lists)}
+            else: log('  store sign: left out, the store stays as it is')
+        except (RuntimeError, OSError, ValueError) as e: log(f'  store sign: left out ({e}), the store stays as it is')
+    with open(c.B('store_sign.json'), 'w', encoding='utf-8') as f: json.dump(done, f)
+    return commons
+
+
+def bag_models(c, M):
+    """Three backpacks of the game hang on the hips; made again from the player's own models they follow the upper back. Any trouble
+    here leaves them as the game has them. build/bag_models.json says how many entries that adds."""
+    done = {'data': 0, 'common': 0}; d = os.path.join(HERE, 'tools', 'bagmodels')
+    if os.path.isdir(d):
+        if d not in sys.path: sys.path.insert(0, d)
+        import bag_build
+        done = bag_build.into(VICERPF, c.g['exe'], c.game, *(os.path.join(M, 'rpf', f) for f in ('data.rpf', 'common.rpf')), os.path.join(c.work, 'bagmodels'), log)
+    with open(c.B('bag_models.json'), 'w', encoding='utf-8') as f: json.dump(done, f)
+
+
+def npc_bags(c, M):
+    """Bags the people in the street carry (world objects), made into clothing out of the player's own game. A bag whose file is another than
+    the known one is left out: its piece then shows nothing on the body. build/npc_bags.json says how many entries that adds."""
+    done = {'data': 0, 'common': 0}; d = os.path.join(HERE, 'tools', 'npcbags')
+    if os.path.isdir(d):
+        import subprocess
+        r = subprocess.run([sys.executable, '-I', os.path.join(d, 'prop_build.py'), VICERPF, c.g['exe'], c.game, *(os.path.join(M, 'rpf', f) for f in ('data.rpf', 'common.rpf')), os.path.join(c.work, 'npcbags'), c.B('npc_bags.json')],
+                           capture_output=True, text=True, encoding='utf-8', errors='replace', creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        for l in (r.stdout + r.stderr).splitlines(): log(l)
+        if r.returncode == 0: return
+    with open(c.B('npc_bags.json'), 'w', encoding='utf-8') as f: json.dump(done, f)
 
 
 def make_addlist(c):
@@ -872,6 +1120,7 @@ def step_manifest(c):
     man = {'setup': SETUP_VERSION, 'edition': c.edition, 'files': {}}
     if os.path.exists(c.B('pause_rows.json')): man['pause_rows'] = json.load(open(c.B('pause_rows.json')))
     if os.path.exists(c.B('pause_layout.json')): man['larp_row'] = json.load(open(c.B('pause_layout.json')))['larp_row']
+    man['merge'], man['looked_at_mods'] = merge.summary(merge.load(c)), bool(c.mods)
     for r_, _, fs in os.walk(c.out):
         for f in fs:
             p = os.path.join(r_, f); rel = os.path.relpath(p, c.out).replace('\\', '/')
@@ -912,6 +1161,7 @@ def run_further(c, d):
 # name, title, function, files it leaves in <work>/build (checked when the step is skipped)
 STEPS = [
     ('inputs',  'read the game files',                                step_inputs,  None),
+    ('merge',   "other mods' changes to the archives we change too",  step_merge,   [merge.PLAN]),
     ('shop',    'wardrobe menus (catalog_shop_sp)',                   step_shop,    ['shop_clothes.zmt', 'o_order.zmt', 'labels_split.json', 'labels_sections.json', 'labels_tabs.json', 'labels_tabs_r4.json', 'shop_sections.zmt']),
     ('catalog', 'items (catalog_sp), names, camera tags',             step_catalog, ['catalog_clothes.zmt', 'text_items.json']),
     ('awards',  'awards, unlocks, tiles',                             step_awards,  ['awards_clothes.zmt', 'unlocks_clothes.zmt', 'swatches_clothes.zmt']),
@@ -931,7 +1181,7 @@ STEPS = [
 
 
 def all_steps(edition=EDITION):
-    return [s for s in STEPS[:-1] if s[0] != 'stores' or edition == IMMERSIVE] + further_steps() + STEPS[-1:]
+    return [s for s in STEPS[:-1] if s[0] != 'stores' or edition in WITH_STORES] + further_steps() + STEPS[-1:]
 
 
 def build(game, out, work, keep, mods=None, pause_rows=None, skip=(), only=None, layer_row='auto', edition=EDITION):
@@ -949,7 +1199,7 @@ def build(game, out, work, keep, mods=None, pause_rows=None, skip=(), only=None,
                 p = os.path.join(work, 'inputs.json')
                 if not os.path.exists(p): raise Fail('step inputs skipped but the work folder has no inputs.json (use --keep-work on the first run)')
                 c.g = json.load(open(p))
-                if not check_inputs(c.g): raise Fail('unsupported game: stopped before building')
+                c.bad, c.hashes = check_inputs(c.g)
             missing = [f for f in (leaves or []) if not os.path.exists(c.B(f))]
             if missing: raise Fail(f'step {name} skipped but its files are not in the work folder: {", ".join(missing)}')
             log(f'-- {i + 1}. {title}: skipped (files of an earlier run)')
@@ -983,6 +1233,10 @@ def verify_built(wb, g, c):
     B = lambda n: os.path.join(wb, n)
     R = c.R
     jobs = []
+    # what the player left to the other mod is not ours to check
+    own_pools, own_tiles = merge.state(c, 'gameconfig') != 'theirs', merge.state(c, 'swatches') != 'theirs'
+    if not own_pools: log('  limits: the size limits are the other mod\'s, not checked')
+    if not own_tiles: log('  tiles: the other mod\'s, not checked')
     def tool(name, *a): return py(name, *a, out=B(f'checks_{len(jobs)}_{name[:-3]}_{hashlib.md5(repr(a).encode()).hexdigest()[:6]}.log'), ok=(0, 1))
     def job(fn, *a): jobs.append(lambda: fn(*a))
     def table(f):
@@ -1004,7 +1258,7 @@ def verify_built(wb, g, c):
         t = tool('check.py', g['catalog_zmt'], B('catalog_final.zmt'))
         return ['catalog vs game: ' + last(t).strip()[-300:]], [] if last(t).strip() == 'ALL OK' else ['catalog check']
     def salon():
-        t = tool('salonwrite.py', 'check', R('salon'), *(B(f + '_final.zmt') for f in ('catalog', 'shop', 'price', 'swatches', 'kits_salon', 'kits_tattoos', 'kits')))
+        t = tool('salonwrite.py', 'check', R('salon'), *(B(f + '_final.zmt') if f != 'swatches' or own_tiles else '-' for f in ('catalog', 'shop', 'price', 'swatches', 'kits_salon', 'kits_tattoos', 'kits')))
         return ['salon and tattoos: ' + ' / '.join(t.strip().splitlines()[-2:])], [] if last(t) == 'SALON OK' else ['salon and tattoos']
     def limits():
         # every u16 count of the files under 65,535, and the RUNTIME unlock flag pool of the gameconfig that ships
@@ -1013,10 +1267,10 @@ def verify_built(wb, g, c):
         for src, dst in (('shop_final.zmt', 'shop.zmt'), ('price_final.zmt', 'price.zmt'), ('catalog_final.zmt', 'catalog.zmt'),
                          ('awards_final.zmt', 'awards.zmt'), ('unlocks_final.zmt', 'unlocks.zmt'), ('kits_final.zmt', 'kit.zmt'),
                          ('names_final.zldbmt', 'names.zldbmt'), ('menu_final.zldbmt', 'menu.zldbmt'), ('added_final.txt', 'added.txt'),
-                         ('gameconfig_final.zmt', 'gameconfig.zmt')):
+                         *([('gameconfig_final.zmt', 'gameconfig.zmt')] if own_pools else [])):
             shutil.copyfile(c.F(src), os.path.join(lim, dst))
         t = tool('limits.py', lim, 'setup build'); shutil.rmtree(lim, ignore_errors=True)
-        return ['limits: ' + l for l in t.splitlines() if l.startswith(('OVER', 'POOL', 'all u16', 'unlock index'))], [] if last(t).endswith(': OK') and 'all u16 counts under 65,535' in t else ['limits / unlock pool']
+        return ['limits: ' + l for l in t.splitlines() if l.startswith(('OVER', *(['POOL'] if own_pools else []), 'all u16', 'unlock index'))], [] if (last(t).endswith(': OK') or not own_pools) and 'all u16 counts under 65,535' in t else ['limits / unlock pool']
     good = lambda t: t == 'CHECK OK'
     # the slow ones first, so that they do not end alone
     for f in ('catalog_final', 'shop_final', 'price_final', 'awards_final', 'unlocks_final') + (('shop_stores', 'price_stores') if c.stores else ()): job(table, f)
@@ -1036,17 +1290,18 @@ def verify_built(wb, g, c):
     if c.stores:
         W = lambda *n: os.path.join(B('stores'), *n)
         def stores():
-            t = tool('immersive.py', 'check', R('immersive'), W('0'), W('1'), W('scenes_in'), W('scenes_out'), B('catalog_final.zmt')); x = [l.strip() for l in t.splitlines() if l.startswith('BAD')]
+            t = tool('immersive.py', 'check', R('immersive'), W('0'), W('1'), *((W('scenes_in'), W('scenes_out')) if store_needs(c)['scenes'] else ('-', '-')), B('catalog_final.zmt')); x = [l.strip() for l in t.splitlines() if l.startswith('BAD')]
             return ['stores: ' + ' / '.join(t.strip().splitlines()[-2:])] + x, [] if last(t) == 'STORES OK' else ['stores']
         job(stores)
         for i, t in enumerate(store_needs(c)['tools'], 1):
             if not t[3]: raise Fail(f'{t[0]}: no check in its store.json')
             job(lambda i=i, t=t: ([f'{t[0]}: ' + last(store_tool(c, t, W(str(i)), W(str(i + 1)), t[3]))], []))     # fails by its exit code
+        if c.pages: job(line, 'menu prices', 'menu prices', lambda t: t == 'MENU PRICES OK', 'menuprice.py', 'check', *menu_price_args(c))
         job(line, 'menu_stores', 'menu_stores', lambda t: t.startswith('1 of 1'), 'textwrite.py', 'selftest', B('menu_stores.zldbmt'))
     for name, f in (('storewrite.py', 'shop_final'), ('pricewrite.py', 'price_final')) + ((('storewrite.py', 'shop_stores'), ('pricewrite.py', 'price_stores')) if c.stores else ()):
         job(line, f, f + ' round trip', lambda t: t.endswith('True'), name, '--roundtrip', B(f + '.zmt'))
     for f in ('names_final.zldbmt', 'menu_final.zldbmt', 'cosmetic_final.zldbmt'): job(line, f, f, lambda t: t.startswith('1 of 1'), 'textwrite.py', 'selftest', B(f))
-    job(line, 'tiles', 'tiles', lambda t: 'every map rule holds, rebuild is byte-identical' in t, 'swatchwrite.py', 'check', B('swatches_final.zmt'))
+    if own_tiles: job(line, 'tiles', 'tiles', lambda t: 'every map rule holds, rebuild is byte-identical' in t, 'swatchwrite.py', 'check', B('swatches_final.zmt'))
     bad = side_by_side(jobs)
     if bad: raise Fail('checks failed: ' + ', '.join(bad))
     log('  all checks passed')
@@ -1054,6 +1309,7 @@ def verify_built(wb, g, c):
 
 def verify_packed(out, wb, g, c):
     exe = g['exe']
+    pl = merge.load(c); other = merge.foreign(pl)      # archives built on another mod's: merge.verify
     P = os.path.join(out, 'pack', 'wardrobe000'); M = os.path.join(out, 'mods')
     B = c.F; need = store_needs(c) if c.stores else {'scenes': {}, 'map_text': {}, 'icons': []}
     I = os.path.join(P, 'data', 'itemdatabase')
@@ -1065,6 +1321,7 @@ def verify_packed(out, wb, g, c):
     pairs += [(f'{M}/rpf/script.rpf/{SCENES}/{e}.zmt', os.path.join('stores', 'scenes_out', n + '.zmt')) for n, e in need['scenes'].items()]
     if need['map_text']: pairs.append((f'{lang}/{E_GLOBAL}', 'global_stores.zldbmt'))
     if need['icons']: pairs.append((f'{P}/{BLIPS}/{E_PLACES}', 'places_stores.zmt'))
+    pairs = [p for p in pairs if not any(f'{M}/rpf/{a}/' in p[0] for a in other)]
     def back(entry, built):
         r = start([VICERPF, 'cat', '--exe', exe, entry], capture_output=True)
         same = r.returncode == 0 and r.stdout == open(B(built), 'rb').read()
@@ -1073,12 +1330,17 @@ def verify_packed(out, wb, g, c):
         r = start([VICERPF, 'verify', '--exe', exe, '--data', '--deep', a], capture_output=True, text=True); t = last(r.stdout)
         return [f'verify {os.path.basename(a)}: {t}'], [] if r.returncode == 0 and ' 0 problems' in t else [os.path.basename(a)]
     archives = [f'{I}/catalog_shop_sp.rpf', f'{I}/catalog_price_sp.rpf', f'{I}/catalog_sp.rpf', f'{I}/catalog_awards_sp.rpf', lang,
-                f'{M}/rpf/data.rpf', f'{M}/rpf/common.rpf'] + ([f'{M}/rpf/script.rpf'] if need['scenes'] else []) + ([f'{P}/{BLIPS}'] if need['icons'] else [])
+                *[f'{M}/rpf/{a}' for a in ('data.rpf', 'common.rpf', *(['script.rpf'] if need['scenes'] else [])) if a not in other]] + ([f'{P}/{BLIPS}'] if need['icons'] else [])
     # every archive we rebuilt differs from the game's only in the entries we meant
     bad = side_by_side([lambda a=a: deep(a) for a in reversed(archives)] + [lambda p=p: back(*p) for p in pairs])
     layout = json.load(open(c.B('pause_layout.json'))); by_vise = bool(layout.get('vise') or layout.get('own'))      # then the pause menu is the game's own
-    for game_rel, ours, want in (('data.rpf', f'{M}/rpf/data.rpf', 2 if by_vise else 3), ('common.rpf', f'{M}/rpf/common.rpf', 1),
+    sign = json.load(open(c.B('store_sign.json'))) if os.path.exists(c.B('store_sign.json')) else {'data': 0, 'common': 0}      # our marks: archives and what is in them in data.rpf, area.meta and interiors.meta in common.rpf
+    bags = json.load(open(c.B('bag_models.json'))) if os.path.exists(c.B('bag_models.json')) else {'data': 0, 'common': 0}
+    if os.path.exists(c.B('npc_bags.json')):
+        n = json.load(open(c.B('npc_bags.json'))); bags = {k: bags[k] + n[k] for k in ('data', 'common')}
+    for game_rel, ours, want in (('data.rpf', f'{M}/rpf/data.rpf', ((2 if by_vise else 3) + sign['data']) + bags['data']), ('common.rpf', f'{M}/rpf/common.rpf', 1 + sign['common'] + bags['common']),
                                  *([('script.rpf', f'{M}/rpf/script.rpf', len(need['scenes']))] if need['scenes'] else [])):
+        if game_rel in other: continue
         r = start([VICERPF, 'diff', '--exe', exe, os.path.join(os.path.dirname(exe), game_rel), ours], capture_output=True, text=True)
         t = [l for l in r.stdout.splitlines() if l.strip()]
         n = sum(1 for l in t if l[:1] in '~+-' and '.rpf (' not in l)
@@ -1086,22 +1348,141 @@ def verify_packed(out, wb, g, c):
         bad += [] if n == want else [game_rel + ' diff']
     # pause menu: the packed pause_menu_main.zmt must differ from the game's in its first 4096 bytes (LarpCity v1.4
     # takes a file whose first 4 KiB equal the game's for its own and crashes at the first Esc)
-    ent = 'data.rpf/7586dd004de05e68.rpf/5e9d2ab23d800c3a.zmt'
-    a = start([VICERPF, 'cat', '--exe', exe, os.path.join(os.path.dirname(exe), ent)], capture_output=True).stdout
-    b = start([VICERPF, 'cat', '--exe', exe, f'{M}/rpf/{ent}'], capture_output=True).stdout
-    if by_vise:
-        ok4 = len(a) > 4096 and a == b
-        log(f'  pause menu is the game\'s own{"" if c.stores else " (VISE adds the row)"}: {"yes" if ok4 else "NO"}')
-    else:
-        ok4 = len(a) > 4096 and len(b) > 4096 and a[:4096] != b[:4096]
-        log(f'  pause menu first 4 KiB differ from the game\'s: {"yes" if ok4 else "NO"}')
-    bad += [] if ok4 else ['pause menu']
+    if 'data.rpf' not in other:
+        ent = 'data.rpf/7586dd004de05e68.rpf/5e9d2ab23d800c3a.zmt'
+        a = start([VICERPF, 'cat', '--exe', exe, os.path.join(os.path.dirname(exe), ent)], capture_output=True).stdout
+        b = start([VICERPF, 'cat', '--exe', exe, f'{M}/rpf/{ent}'], capture_output=True).stdout
+        if by_vise:
+            ok4 = len(a) > 4096 and a == b
+            log(f'  pause menu is the game\'s own{" (VISE adds the row)" if c.pages else ""}: {"yes" if ok4 else "NO"}')
+        else:
+            ok4 = len(a) > 4096 and len(b) > 4096 and a[:4096] != b[:4096]
+            log(f'  pause menu first 4 KiB differ from the game\'s: {"yes" if ok4 else "NO"}')
+        bad += [] if ok4 else ['pause menu']
+    more = {'data.rpf': sign['data'] + bags['data'], 'common.rpf': sign['common'] + bags['common']}      # the marks of our store and the backpacks
+    for a in other: bad += merge.verify(c, pl, a, f'{M}/rpf/{a}', more.get(a, 0))
     if bad: raise Fail('packed files failed: ' + ', '.join(bad))
     log('  packed files read back and verify')
 
 
 # ----------------------------------------------------------------------------------------------- install / uninstall
 STATE = 'WardrobeStudio-setup-state.json'
+BACKUPS = 'WardrobeStudio-setup-backup'
+WRITE_TEST = 'WardrobeStudio-write-test.tmp'      # easy.py can_write
+NEW = '.ws-new'            # end of the name of a file on its way in: only this setup makes such names
+
+
+def patient(path, do):
+    """do(), with a few more tries when the file is held for a moment (antivirus programs look at every new file)."""
+    for pause in (0.2, 0.5, 1, None):
+        try: return do()
+        except PermissionError:
+            if pause is None:
+                e = Fail(f'{os.path.basename(path)} is in use or locked (folder: {os.path.dirname(path)})')
+                e.advice = 'Close the game, its launcher and any other program that may use this file. An antivirus program can hold it too.'
+                raise e
+            if os.path.isfile(path) and not os.access(path, os.W_OK): os.chmod(path, stat.S_IWRITE)
+            time.sleep(pause)
+
+
+def copy(a, b):
+    shutil.copyfile(a, b); shutil.copystat(a, b)
+
+
+def put(a, b):
+    """Copies a to b under another name first, so that b is never half a file when the run is stopped."""
+    if os.path.islink(b): b = os.path.realpath(b)
+    n = b + NEW
+    try:
+        patient(n, lambda: copy(a, n))
+        if sha256(n) != sha256(a): raise Fail(f'{os.path.basename(b)}: the copy differs')
+        patient(b, lambda: os.replace(n, b))
+    except BaseException:
+        try: os.remove(n)
+        except OSError: pass
+        raise
+
+
+def drop(p):
+    if os.path.isfile(p): patient(p, lambda: os.remove(p))
+
+
+def write_state(mods, st):
+    p = os.path.join(mods, STATE)
+    def go():
+        with open(p + NEW, 'w') as f: json.dump(st, f, indent=1); f.flush(); os.fsync(f.fileno())
+        os.replace(p + NEW, p)
+    patient(p, go)
+
+
+def read_state(mods):
+    """What an install wrote down in this mods folder, None without one. Besides the plain list it can say `unfinished` (the run was
+    stopped), `before` / `plugin_before` (hashes our files had before that run) and `left` (uninstalled; only files changed by others are named)."""
+    p = os.path.join(mods, STATE)
+    if not os.path.isfile(p): return None
+    try:
+        with open(p) as f: st = json.load(f)
+        if isinstance(st['installed'], dict): return st
+    except (OSError, ValueError, KeyError, TypeError): pass
+    e = Fail(f'{STATE} in your mods folder cannot be read')
+    e.advice = 'It is the list of what was installed. Delete that one file and run Install.bat: it writes a new one. After that Uninstall.bat works too.'
+    raise e
+
+
+def hashes(st, lab):
+    """Every hash our file at this label can have: the installed one, and older ones when a run was stopped."""
+    return ({(st or {}).get('installed', {}).get(lab)} | set((st or {}).get('before', {}).get(lab, []))) - {None}
+
+
+def backup_dir(mods, st):
+    """The backups of an install; found again when the mods folder was moved."""
+    here = os.path.join(mods, BACKUPS, os.path.basename(st['backup']))
+    return here if os.path.isdir(here) or not os.path.isdir(st['backup']) else st['backup']
+
+
+def other_installs(game, mods):
+    """[(mods folder, state)] of the other programs with an install on the same game folder. Their files in <game> are the same files."""
+    out = []
+    for _, d in mods_candidates(search=_seen is not None):      # the search of the PC is used when it was made, never started here
+        d = os.path.abspath(d)
+        if same(d, mods) or any(same(d, x) for x, _ in out): continue
+        try: st = read_state(d)
+        except Fail: continue
+        if st and st['installed'] and not st.get('left') and st.get('game') and same(st['game'], game): out.append((d, st))
+    return out
+
+
+def known_hashes(st, others, lab):
+    out = hashes(st, lab)
+    if lab.startswith('<game>/'):
+        for _, o in others: out |= hashes(o, lab)
+    return out
+
+
+def ours_now(game, mods, plan, st):
+    """{label: hash} of our files: what the state says, and for each planned file that is there and needs no backup its hash now: ours by
+    this or another install on the same game, the same as the new one, in our own pack without a list, or the original that is in the backup already."""
+    st = st or {'installed': {}}; others = other_installs(game, mods); out = dict(st['installed'])
+    pack = '<game>/pack/wardrobe000/'
+    listed = any(l.startswith(pack) for x in [st] + [o for _, o in others] for l in x['installed'])
+    try:
+        with open(lab_path(game, mods, pack + 'setup2.xml'), 'rb') as f: b = f.read()
+    except OSError: b = b''
+    # our own pack whose list is gone (the program's folder was deleted, or a setup before 2.1 was stopped): no other mod's files
+    alone = not listed and b'<deviceName>wardrobe000<' in b and b'>wardrobe000_catalog<' in b and b'>wardrobe000_metaped<' in b
+    for s, t, lab in plan:
+        if not os.path.isfile(t): continue
+        h = sha256(t)
+        b = st.get('backed_up', {}).get(lab); kept = b and h == b['sha256'] and os.path.isfile(os.path.join(backup_dir(mods, st), b['file']))
+        if (alone and lab.startswith(pack)) or h in known_hashes(st, others, lab) or kept or h == sha256(s): out[lab] = h
+    return out
+
+
+def sweep(game, mods, st):
+    """Takes away what a stopped run left on its way in."""
+    ps = [lab_path(game, mods, l) for l in st['installed']] + [lab_path(game, mods, '<mods>/' + r) for r in st.get('plugin', {})] + [os.path.join(mods, STATE)]
+    for p in ps: drop(p + NEW)
+    for d in {os.path.join(game, 'pack'), *map(os.path.dirname, ps)}: drop(os.path.join(d, WRITE_TEST))
 
 
 def targets(game, mods, src):
@@ -1189,6 +1570,66 @@ def americas_config():
         return {}
 
 
+def americas_vodkas():
+    """(the folder of the VODKA that AmericasLauncher built itself, [the folders where it unpacks a finished one now])."""
+    la = os.environ.get('LOCALAPPDATA'); a = americas_config()
+    root = a.get('VodkaRoot') or (os.path.join(la, 'AmericasLauncher', 'sources', 'vodka') if la else None)
+    return root and os.path.join(root, 'target', 'release'), [d for d in (a.get('VodkaInstallDir'), la and os.path.join(la, 'VODKA')) if d]
+
+
+def vodka_exe_time(d):
+    """When the vodka.exe in this folder was made; None without one."""
+    t = [os.path.getmtime(p) for n in ('vodka.exe', 'vodka-znver5.exe') for p in [os.path.join(d, n)] if os.path.isfile(p)]
+    return max(t) if t else None
+
+
+def active_release(d):
+    """True when AmericasLauncher unpacked its VODKA here and starts it (its note beside vodka.exe says active=1)."""
+    try:
+        with open(os.path.join(d, '.al-release.txt'), encoding='utf-8-sig', errors='replace') as f: return any(l.replace(' ', '').strip().lower() == 'active=1' for l in f)
+    except OSError: return False
+
+
+vodka_chosen = None        # easy.py: the folder of the VODKA the player named, when nothing on the PC tells which one is used
+
+
+def two_vodkas():
+    """(folder of the VODKA that AmericasLauncher built, folder of the finished one) when both have a vodka.exe, else None."""
+    own, new = americas_vodkas()
+    return next(((own, d) for d in new if own and not same(d, own) and vodka_exe_time(own) is not None and vodka_exe_time(d) is not None), None)
+
+
+def vodka_in_use():
+    """Of two VODKAs the one the launcher starts. Its note beside the finished one tells: active=1 is that one, anything else is the built one.
+    None: not known (no note, an older launcher or VODKA's own setup), or there are not two."""
+    two = two_vodkas()
+    if not two: return None
+    if active_release(two[1]): return two[1]
+    return two[0] if os.path.isfile(os.path.join(two[1], '.al-release.txt')) else vodka_chosen
+
+
+def vodka_last_used(d):
+    """When something last happened in this VODKA folder: it was put there, or a mod loader wrote its log."""
+    t = [os.path.getctime(os.path.join(d, n)) for n in ('vodka.exe', 'vodka-znver5.exe') if os.path.isfile(os.path.join(d, n))]
+    for x in (d, os.path.join(d, 'mods')):
+        try: t += [e.stat().st_mtime for e in os.scandir(x) if e.name.lower().endswith('.log')]
+        except OSError: pass
+    return max(t, default=0)
+
+
+def newer_vodka(mods):
+    """The mods folder of the VODKA in use when `mods` belongs to the other one of the two, else None (also when it is not known)."""
+    up = os.path.dirname(os.path.abspath(mods)); use = vodka_in_use()
+    return os.path.join(use, 'mods') if use and not same(up, use) and any(same(up, d) for d in two_vodkas()) else None
+
+
+def older_vodka(mods):
+    """The other way round: the mods folder of the old VODKA when `mods` belongs to the one that is used now, else None."""
+    own = americas_vodkas()[0]; old = own and os.path.join(own, 'mods')
+    new = old and newer_vodka(old)
+    return old if new and same(new, mods) else None
+
+
 def mods_in_bin(d):
     """True when this folder holds larp.exe AND the mods folder it uses (the LMB layout: bin\\larp.exe, bin\\mods).
     LarpCity itself has its mods folder beside bin; that one wins unless bin\\mods holds a loader."""
@@ -1241,7 +1682,9 @@ def vise_dir(mods):
     dirs = [up, os.path.join(up, 'bin')]
     if own and os.path.normcase(os.path.abspath(own)) == os.path.normcase(mods): dirs += vodka_dirs()
     for d in dirs:
-        if all(os.path.isfile(os.path.join(d, n)) for n in VISE_FILES) and has_exe(d) and vise_bridge(os.path.join(d, 'ViceHook.dll')): return d
+        # the VIctory launcher may put its ViceHook.dll over VISE's beside the program: VISE runs all the same and adds its rows
+        if all(os.path.isfile(os.path.join(d, n)) for n in VISE_FILES) and has_exe(d) and (vise_bridge(os.path.join(d, 'ViceHook.dll'))
+                or os.path.isfile(os.path.join(d, 'ViceHook.dll.victory-copied')) and victory_hook(mods)): return d
     return None
 
 
@@ -1253,7 +1696,7 @@ def has_exe(d):
 
 VISE_MIN = '0.6.2'        # as the mod loader: 0.6.0 does not always draw menus
 VISE_ROWS_MIN = '0.6.0'   # for our pause-menu row only, also when ViceHook is the loader
-VISE_BEST = '0.9.1'       # the one to use, and the newest one tested. 0.8.0 works as well
+VISE_BEST = '0.9.8'       # the one to use, and the newest one tested. 0.9.1 and 0.8.0 work as well
 VISE_BAD = ('0.9.0',)     # with these a click on our row may do nothing
 VISE_PAGE = 'github.com/letilav0/VISE/releases/tag/v' + VISE_BEST
 
@@ -1344,6 +1787,47 @@ def place(mods, rel):
     return rel if d == '.' else d + '/' + rel
 
 
+# The VIctory launcher (victory-amd.exe). At every start it copies the menu chosen in its Mods tab into the mods folder of the version, with a
+# real ViceHook.dll, and takes both out again when no menu is chosen. So what is in mods now says nothing about the next start: its record does.
+# From its source, launcher/src-tauri/src/menus.rs and lib.rs (github.com/aclaudet25/victory-bogdy).
+VICTORY_EXE = 'victory-amd.exe'
+VICTORY_MARKS = {'bogdy': '.victory-launcher-bogdy-menu.txt', 'kerosene': '.victory-launcher-kerosene.txt'}      # in mods: the launcher copied this menu
+
+
+def victory_json(*rel):
+    """One of the launcher's own files in %LOCALAPPDATA%\\VIctoryBogdy; {} when it is not there or cannot be read."""
+    try:
+        with open(os.path.join(os.environ['LOCALAPPDATA'], 'VIctoryBogdy', *rel), encoding='utf-8-sig') as f: d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+def victory_versions():
+    """The folders of the versions the launcher has: the one chosen in it first, then the newest."""
+    if not os.environ.get('LOCALAPPDATA'): return []
+    cfg = victory_json('launcher', 'config.json'); own = cfg.get('install_dir'); out = []
+    roots = ([own.strip()] if isinstance(own, str) and os.path.isabs(own.strip()) else []) + [os.path.join(os.environ['LOCALAPPDATA'], 'VIctoryBogdy', 'launcher', 'versions')]
+    for r in roots:
+        try: names = os.listdir(r)
+        except OSError: continue
+        out += [os.path.join(r, n) for n in names if os.path.isfile(os.path.join(r, n, VICTORY_EXE)) and n not in map(os.path.basename, out)]
+    num = lambda d: [int(x) for x in re.findall(r'\d+', os.path.basename(d))]
+    return sorted(sorted(out, key=num, reverse=True), key=lambda d: os.path.basename(d) != cfg.get('selected'))
+
+
+def victory_marked(mods): return any(os.path.isfile(os.path.join(mods, m)) for m in VICTORY_MARKS.values())
+
+
+def victory_hook(mods):
+    """True: the launcher puts a real ViceHook.dll into this mods folder at the next start. False: it does not, and takes its own out. None: not
+    a folder of this launcher, or not known. A copy started without the launcher, or a relative of it, is known by the mark only."""
+    if any(same(d, os.path.dirname(os.path.abspath(mods))) for d in victory_versions()):
+        pick = victory_json('mods', 'menus.json').get('choice', 'off')
+        return pick in VICTORY_MARKS and os.path.isfile(os.path.join(os.environ['LOCALAPPDATA'], 'VIctoryBogdy', 'mods', f'menu-{pick}', 'ViceHook.dll'))
+    return True if victory_marked(mods) else None
+
+
 def vise_copy(mods):
     """The ViceHook.dll in the mods folder when it is a copy of VISE's own file, else None. It is no loader there: with VISE
     running it loads a second time, and the Wardrobe Studio row of the pause menu then only resumes the game."""
@@ -1353,7 +1837,9 @@ def vise_copy(mods):
 
 def loader_of(mods):
     """'ViceHook', 'VISE' or None: what will load the plugin from this mods folder. A VISE older than VISE_MIN does not count."""
-    if os.path.isfile(os.path.join(mods, 'ViceHook.dll')) and not vise_copy(mods): return 'ViceHook'
+    hook = victory_hook(mods)
+    if hook: return 'ViceHook'
+    if os.path.isfile(os.path.join(mods, 'ViceHook.dll')) and not vise_copy(mods) and not (hook is False and victory_marked(mods)): return 'ViceHook'
     return 'VISE' if vise_dir(mods) and not vise_old(mods) else None
 
 
@@ -1500,12 +1986,13 @@ def mods_candidates(search=False):
     for d in vodka_dirs(): c.append(('VODKA InstallDir (registry)', os.path.join(d, 'mods')))
     cfg = vodka_config()
     if cfg.get('modsDir'): c.append(('VODKA launcher-config paths.modsDir', cfg['modsDir']))
+    own = americas_vodkas()[0]
+    if own and (americas_config() or os.path.isdir(own)): c.append(('VODKA of AmericasLauncher', os.path.join(own, 'mods')))
     if americas_config():
-        root = americas_config().get('VodkaRoot') or os.path.join(os.environ['LOCALAPPDATA'], 'AmericasLauncher', 'sources', 'vodka')
-        c.append(('VODKA of AmericasLauncher', os.path.join(root, 'target', 'release', 'mods')))
         if americas_config().get('VodkaInstallDir'): c.append(('AmericasLauncher VodkaInstallDir', os.path.join(americas_config()['VodkaInstallDir'], 'mods')))
         for k in ('CnfFolder', 'CnfCommunityFolder', 'CnfAmdFolder'):
             if americas_config().get(k): c.append((f'AmericasLauncher {k}', os.path.join(americas_config()[k], 'mods')))
+    for d in victory_versions(): c.append(('VIctory launcher', os.path.join(d, 'mods')))
     if os.environ.get('LARP_MODS_DIR'): c.append(('LARP_MODS_DIR', os.environ['LARP_MODS_DIR']))
     la = os.environ.get('LOCALAPPDATA')
     if la:
@@ -1517,7 +2004,8 @@ def mods_candidates(search=False):
                 m = mods_of_file(p)
                 if m: c.append((f'found {n}', m))
     # a layer named above by the mods folder beside bin, while that one has it inside bin
-    return [(w, larp_mods(b) if mods_in_bin(b) else d) for w, d in c for b in [os.path.join(os.path.dirname(os.path.abspath(d)), 'bin')]]
+    c = [(w, larp_mods(b) if mods_in_bin(b) else d) for w, d in c for b in [os.path.join(os.path.dirname(os.path.abspath(d)), 'bin')]]
+    return sorted(c, key=lambda x: newer_vodka(x[1]) is not None)      # an old VODKA of AmericasLauncher last
 
 
 def find_mods():
@@ -1525,7 +2013,7 @@ def find_mods():
     seen = []; vise = None
     for where, d in mods_candidates():
         d = os.path.abspath(d)
-        if d in seen: continue
+        if d in seen or newer_vodka(d): continue       # never the old VODKA by itself: the launcher does not start it any more
         seen.append(d)
         by = loader_of(d)
         if by == 'ViceHook': return where, d
@@ -1542,6 +2030,9 @@ def find_game(mods):
     gd = vodka_config().get('gameDir')
     if gd: tries.append(('VODKA launcher-config paths.gameDir', gd))
     if americas_config().get('GameFolder'): tries.append(('AmericasLauncher GameFolder', americas_config()['GameFolder']))
+    own = victory_json('launcher', 'config.json').get('game_dir')
+    if own and isinstance(own, str):
+        ours = mods and any(same(d, os.path.dirname(os.path.abspath(mods))) for d in victory_versions()); tries.insert(0 if ours else len(tries), ('VIctory launcher game_dir', own))
     for where, d in tries:
         if os.path.isfile(os.path.join(d, EXE)): return where, os.path.abspath(d)
     return None
@@ -1554,19 +2045,25 @@ def confirm(what, where, path, yes):
         raise SystemExit(f'Stopped. Name the folder yourself: --{what} "<folder>"')
 
 
-def install(game, mods, src, force, check_running=True):
+def install(game, mods, src, force, check_running=True, plugin=None):
+    """plugin: what the state file has to know about the files easy.py copies after this; easy.py then marks the install as finished.
+    The state is written before the first file is touched, so that a stopped run can be finished or undone."""
     if check_running and game_running(): raise Fail(f'the game is running ({", ".join(game_running())}): close it first')
     man = json.load(open(os.path.join(src, 'manifest.json')))
     for rel, m in man['files'].items():
         if sha256(os.path.join(src, *rel.split('/'))) != m['sha256']: raise Fail(f'{rel}: the built file changed since the build')
+    read_state(mods)            # stops here when it cannot be read
+    known = merge.check_install(game, mods, man, force)      # another mod's files that this build was made from
     state_p = os.path.join(mods, STATE)
     state = json.load(open(state_p)) if os.path.exists(state_p) else None
-    ours = {} if not state else {t: h for t, h in state['installed'].items()}
-    bdir = state['backup'] if state else os.path.join(mods, 'WardrobeStudio-setup-backup', datetime.datetime.now().strftime('%Y%m%d-%H%M%S'))
     plan = targets(game, mods, src)
+    ours = ours_now(game, mods, plan, state)
+    others = other_installs(game, mods)
+    bdir = backup_dir(mods, state) if state else os.path.join(mods, BACKUPS, datetime.datetime.now().strftime('%Y%m%d-%H%M%S'))
     conflicts = []
     for s, t, lab in plan:
-        if os.path.exists(t) and lab not in ours:
+        if lab in known: log(f'  another mod\'s, merged with ours: {lab}')
+        elif os.path.exists(t) and lab not in ours:
             conflicts.append(lab)
         elif os.path.exists(t) and sha256(t) != ours[lab]:
             conflicts.append(lab + ' (changed since our install)')
@@ -1577,45 +2074,67 @@ def install(game, mods, src, force, check_running=True):
                      'uninstall puts them back.')
         e.files = conflicts
         raise e
-    os.makedirs(bdir, exist_ok=True)
+    had = state['installed'] if state else {}
     backed = dict(state['backed_up']) if state else {}
+    dirs = list(state.get('created_dirs', [])) if state else []
+    dirs += [d for _, o in others for d in o.get('created_dirs', []) if d.startswith('<game>/') and d not in dirs]
     created = list(state['created']) if state else []
+    for lab in merge.forget(man):      # the other mod is gone: its file must not come back with our uninstall
+        if backed.pop(lab, None): log(f'  no longer used: the backup of the other mod\'s {lab}')
+        if not os.path.exists(lab_path(game, mods, lab)) and lab not in created: created.append(lab)
+    for s, t, lab in plan:
+        if not os.path.exists(t) and lab not in ours and lab not in created: created.append(lab)
+
+    def record(installed, edition, **more):
+        write_state(mods, {'setup': SETUP_VERSION, 'edition': edition, 'game': game, 'backup': bdir, 'installed': installed, 'backed_up': backed, 'created': created,
+             'created_dirs': dirs,
+             'plugin': state.get('plugin', {}) if state else {},      # written by easy.py
+             'merge': man.get('merge', {}),
+             **({'settings': {'edition': state.get('edition', EDITION), **state['settings']}} if state and state.get('settings') else {}),      # and this: what it set in the plugin's settings
+             'time': datetime.datetime.now().isoformat(timespec='seconds'), **more})
+
+    edition = man.get('edition', EDITION)
+    if state: sweep(game, mods, state)
+    record(had, state.get('edition', EDITION) if had else edition, unfinished='install', **{k: state[k] for k in ('before', 'plugin_before') if state and k in state})
+    os.makedirs(bdir, exist_ok=True)
+    for lab in list(backed):
+        if backed[lab]['sha256'] in known_hashes(state, others, lab):
+            del backed[lab]; log(f'  the backup of {lab} was a file of ours: not used')      # setups before 2.1 could take one for another mod's
     for s, t, lab in plan:
         # not ours, or put there by something else after our install: that file is what uninstall has to bring back
-        if os.path.exists(t) and (sha256(t) != ours[lab] if lab in ours else lab not in backed):
+        if os.path.exists(t) and (lab not in ours or sha256(t) != ours[lab]):
             n = len(backed)
             while os.path.exists(os.path.join(bdir, str(n))): n += 1
             b = os.path.join(bdir, str(n))
-            shutil.copy2(t, b); backed[lab] = {'file': os.path.basename(b), 'sha256': sha256(b)}
+            copy(t, b); backed[lab] = {'file': os.path.basename(b), 'sha256': sha256(b)}
+            if sha256(t) != backed[lab]['sha256']: raise Fail(f'{lab}: the backup differs from the file')
+            if lab in created: created.remove(lab)
             log(f'  backed up {lab}')
-        elif not os.path.exists(t) and lab not in ours and lab not in created:
-            created.append(lab)
     # anything of a previous install that this build no longer has: put back / remove
     new_labs = {lab for _, _, lab in plan}
-    installed = {}
-    dirs = list(state.get('created_dirs', [])) if state else []
-    for s, t, lab in plan:
+    installed = {lab: sha256(s) for s, _, lab in plan}
+    for _, t, _ in plan:
         d, made = os.path.dirname(t), []
         while not os.path.isdir(d):
-            made.append(d); d = os.path.dirname(d)
-        for d in reversed(made):
-            os.mkdir(d)
-            rel = lab_of(game, mods, d)
-            if rel not in dirs: dirs.append(rel)
-        shutil.copy2(s, t)
-        h = sha256(t)
-        if h != sha256(s): raise Fail(f'{lab}: copy differs')
-        installed[lab] = h
-    for lab in set(ours) - new_labs:
-        restore_one(game, mods, lab, bdir, backed, created, ours[lab])
+            made.append(lab_of(game, mods, d)); d = os.path.dirname(d)
+        dirs += [x for x in reversed(made) if x not in dirs]
+    before = {lab: known_hashes(state, others, lab) - {installed.get(lab), backed.get(lab, {}).get('sha256')} for lab in {*had, *installed}}
+    before = {lab: sorted(h) for lab, h in before.items() if h}
+    more = {'unfinished': 'install', **plugin} if plugin else {}
+    record({**had, **installed}, edition, **{'unfinished': 'install', 'before': before, **more})
+    for s, t, lab in plan:
+        os.makedirs(os.path.dirname(t), exist_ok=True)
+        if not os.path.exists(t) or sha256(t) != installed[lab]: put(s, t)
+    shared = {lab for _, o in others for lab in o['installed'] if lab.startswith('<game>/')}
+    for lab in sorted(set(ours) - new_labs, key=going_order):
+        if lab in shared: continue
+        restore_one(game, mods, lab, bdir, backed, created, known_hashes(state, others, lab))
+        backed.pop(lab, None)
         if lab in created: created.remove(lab)
+        backed.pop(lab, None)          # not ours any more: a later install backs up what is there then
     remove_empty_dirs(game, mods, dirs)
-    state = {'setup': SETUP_VERSION, 'edition': man.get('edition', EDITION), 'game': game, 'backup': bdir, 'installed': installed, 'backed_up': backed, 'created': created,
-             'created_dirs': [d for d in dirs if os.path.isdir(lab_path(game, mods, d))],
-             'plugin': state.get('plugin', {}) if state else {},      # written by easy.py
-             **({'settings': state['settings']} if state and state.get('settings') else {}),      # and this: what it set in the plugin's settings
-             'time': datetime.datetime.now().isoformat(timespec='seconds')}
-    json.dump(state, open(state_p, 'w'), indent=1)
+    dirs = [d for d in dirs if os.path.isdir(lab_path(game, mods, d))]
+    record(installed, edition, **more)
     log(f'INSTALLED {len(installed)} files ({len(backed)} backed up, {len(created)} new). Undo: setup.py uninstall')
 
 
@@ -1645,39 +2164,124 @@ def lab_path(game, mods, lab):
     return os.path.normpath(os.path.join(mods, *lab[len('<mods>/'):].split('/')))
 
 
-def restore_one(game, mods, lab, bdir, backed, created, our_hash):
-    t = lab_path(game, mods, lab)
-    if os.path.exists(t) and our_hash and sha256(t) != our_hash:
-        log(f'  LEFT AS IT IS (changed after our install): {lab}'); return False
-    if lab in backed:
-        shutil.copy2(os.path.join(bdir, backed[lab]['file']), t)
-        ok = sha256(t) == backed[lab]['sha256']
-        log(f'  restored {lab}' + ('' if ok else ' (HASH DIFFERS)')); return ok
-    if os.path.exists(t): os.remove(t)
-    log(f'  removed {lab}'); return True
+def fate(game, mods, lab, bdir, backed, mine):
+    """What uninstall does with one file: 'delete' it, put the one from before 'back', 'lost' (delete it, but the backup is missing or
+    damaged), nothing because it is 'done' already, or leave it because it was 'changed' by something else. mine: the hashes of our file."""
+    t = lab_path(game, mods, lab); now = sha256(t) if os.path.isfile(t) else None; b = backed.get(lab)
+    if b and b['sha256'] in mine: b = None           # setups before 2.1 could take our own file for another mod's
+    if b and now == b['sha256']: return 'done'
+    if now and mine and now not in mine: return 'changed'
+    if not b: return 'delete' if now else 'done'
+    p = os.path.join(bdir, b['file'])
+    return 'back' if os.path.isfile(p) and sha256(p) == b['sha256'] else 'lost'
+
+
+def restore_one(game, mods, lab, bdir, backed, created, mine):
+    """False when the file is left because it is not ours any more."""
+    t = lab_path(game, mods, lab); what = fate(game, mods, lab, bdir, backed, mine)
+    if what == 'back': put(os.path.join(bdir, backed[lab]['file']), t)
+    elif what in ('delete', 'lost'): drop(t)
+    log({'back': '  restored ', 'delete': '  removed ', 'lost': '  removed (the backup of the file from before is missing or damaged) ',
+         'done': '  nothing left to do for ', 'changed': '  LEFT AS IT IS (changed after our install): '}[what] + lab)
+    return what != 'changed'
+
+
+def going_order(lab):
+    """Plugins go first, then the archives in mods that name the pack, then the pack: a run that stops halfway leaves nothing that asks for files that are gone."""
+    return not lab.lower().endswith(('.asi', '.dll')), lab.startswith('<game>/'), lab
+
+
+def hand_over(game, mods, st, others):
+    """The files in <game> stay for the other installs: they get to know their hashes, and the backups that belong to them."""
+    bdir = backup_dir(mods, st)
+    for d, o in others:
+        was = json.dumps(o); to = backup_dir(d, o)
+        o.setdefault('created_dirs', ['<game>/pack/wardrobe000', '<mods>/rpf'])
+        o['created_dirs'] += [x for x in st.get('created_dirs', []) if x.startswith('<game>/') and x not in o['created_dirs']]
+        for lab in [l for l in o['installed'] if l.startswith('<game>/')]:
+            t = lab_path(game, mods, lab); now = sha256(t) if os.path.isfile(t) else None; mine = known_hashes(st, others, lab)
+            if now in mine: o['installed'][lab] = now
+            if o['backed_up'].get(lab, {}).get('sha256') in mine: del o['backed_up'][lab]
+            b = st['backed_up'].get(lab)
+            if not b or b['sha256'] in mine or lab in o['backed_up'] or not os.path.isfile(os.path.join(bdir, b['file'])): continue
+            os.makedirs(to, exist_ok=True); n = 0
+            while os.path.exists(os.path.join(to, str(n))): n += 1
+            copy(os.path.join(bdir, b['file']), os.path.join(to, str(n))); o['backed_up'][lab] = {'file': str(n), 'sha256': b['sha256']}
+        if json.dumps(o) != was: write_state(d, o)
+
+
+def adopt(game, mods, old):
+    """The old VODKA folder is not started any more: what its install did in <game>, with the backups, goes over to this mods folder. After
+    that the old one answers only for its own mods folder, and it can be deleted without losing a file of the game or of another mod.
+    The new state is written first; stopped between the two, the next run does it again."""
+    o = read_state(old); mine = lambda l: l.startswith('<game>/'); labs = [l for l in o['installed'] if mine(l)]
+    if not labs or len(labs) == len(o['installed']): return
+    others = other_installs(game, mods); st = read_state(mods)
+    st = {**{k: v for k, v in (st or {'setup': SETUP_VERSION, 'edition': o.get('edition', EDITION), 'game': game, 'installed': {}, 'backed_up': {}, 'created': [], 'plugin': {},
+                                      'backup': os.path.join(mods, BACKUPS, os.path.basename(o['backup']))}).items() if k != 'left'}, 'unfinished': 'install'}
+    bdir, was = backup_dir(mods, st), backup_dir(old, o); os.makedirs(bdir, exist_ok=True); before = dict(st.get('before', {}))
+    known = {l: known_hashes(st, others, l) for l in labs}
+    for l in labs:
+        if st['backed_up'].get(l, {}).get('sha256') in known[l]: del st['backed_up'][l]      # setups before 2.1 took our own file for another mod's
+        b = o['backed_up'].get(l); p = os.path.join(was, b['file']) if b else None
+        if b and l not in st['backed_up'] and b['sha256'] not in known[l] and os.path.isfile(p) and sha256(p) == b['sha256']:
+            n = 0
+            while os.path.exists(os.path.join(bdir, str(n))): n += 1
+            put(p, os.path.join(bdir, str(n))); st['backed_up'][l] = {'file': str(n), 'sha256': b['sha256']}
+        if l not in st['backed_up'] and l in o.get('created', []) and l not in st['created']: st['created'].append(l)
+        st['installed'].setdefault(l, o['installed'][l]); before[l] = sorted(known[l] - {st['installed'][l]})
+    st['before'] = {l: h for l, h in before.items() if h}
+    dirs = lambda x: x.get('created_dirs') or ['<game>/pack/wardrobe000', '<mods>/rpf']
+    st['created_dirs'] = list(dict.fromkeys(st.get('created_dirs', []) + [d for d in dirs(o) if mine(d)]))
+    write_state(mods, st)
+    rest = lambda x: {k: v for k, v in x.items() if not mine(k)}
+    write_state(old, {**o, 'installed': rest(o['installed']), 'backed_up': rest(o['backed_up']), 'before': rest(o.get('before', {})), 'moved': True,
+                      'created': [l for l in o.get('created', []) if not mine(l)], 'created_dirs': [d for d in dirs(o) if not mine(d)] or ['<mods>/rpf']})
+    log(f'  taken over from the old VODKA folder: {len(labs)} files in the game folder, {len(st["backed_up"])} backups')
 
 
 def uninstall(game, mods, check_running=True):
+    """Returns what the player has to know afterwards."""
     if check_running and game_running(): raise Fail(f'the game is running ({", ".join(game_running())}): close it first')
     state_p = os.path.join(mods, STATE)
     if not os.path.exists(state_p): raise Fail('no Wardrobe Studio setup install found in this mods folder')
-    st = json.load(open(state_p))
-    ok = True
-    for lab, h in st['installed'].items():
-        ok &= restore_one(game, mods, lab, st['backup'], st['backed_up'], st['created'], h)
+    st = read_state(mods)
+    for rel, h in st.get('plugin', {}).items():
+        p = lab_path(game, mods, '<mods>/' + rel)
+        if rel.lower().endswith('.asi') and os.path.isfile(p) and sha256(p) in {h, *st.get('plugin_before', {}).get(rel, [])}:
+            raise Fail(f'{os.path.basename(p)} is still there and would load without its clothing files. Run Uninstall.bat: it removes both')
+    others = other_installs(game, mods); bdir = backup_dir(mods, st)
+    shared = {lab for _, o in others for lab in o['installed'] if lab.startswith('<game>/')}
+    write_state(mods, {**st, 'unfinished': 'uninstall'})
+    sweep(game, mods, st)
+    hand_over(game, mods, st, others)
+    left = {}
+    for lab in sorted(st['installed'], key=going_order):
+        if lab in shared: log(f'  kept for the other install on this game: {lab}')
+        elif not restore_one(game, mods, lab, bdir, st['backed_up'], st['created'], known_hashes(st, others, lab)): left[lab] = st['installed'][lab]
     # the folders install made (state files of setup 1.0 have no list: its two roots)
     remove_empty_dirs(game, mods, st.get('created_dirs') or ['<game>/pack/wardrobe000', '<mods>/rpf'])
-    if ok:
-        os.remove(state_p)
-        shutil.rmtree(st['backup'], ignore_errors=True)
-        b = os.path.dirname(st['backup'])
+    if not left:
+        damaged = [b for b in st['backed_up'].values() for p in [os.path.join(bdir, b['file'])] if os.path.isfile(p) and sha256(p) != b['sha256']]
+        b = os.path.dirname(bdir)
+        if not damaged and same(b, os.path.join(mods, BACKUPS)): shutil.rmtree(bdir, ignore_errors=True)
         if os.path.isdir(b) and not os.listdir(b): os.rmdir(b)
-        log('UNINSTALLED: every file is as it was before the install')
+        drop(state_p)      # last: until here the next run can go on
+        log('UNINSTALLED: every file is as it was before the install' + (', but the clothing files in the game folder stay for the other install' if shared else ''))
     else:
+        write_state(mods, {**{k: v for k, v in st.items() if k not in ('unfinished', 'before', 'plugin_before', 'settings')}, 'left': True, 'plugin': {},
+                           'installed': left, 'backed_up': {l: b for l, b in st['backed_up'].items() if l in left}})
         log('UNINSTALLED with files left as they were (see above); the backup is kept')
+    notes = [f'{lab.split("/")[-1]} of your other mod had parts of Wardrobe Studio in it before our install, and it still has them.'
+             for lab, m in st.get('merge', {}).items() if m['had_ours'] and lab in st['backed_up']]
+    for n in notes: log('  ' + n)
+    return notes
 
 
 # -------------------------------------------------------------------------------------------------------------- main
+merge.S = sys.modules[__name__]      # this module, whether it runs or easy.py imported it
+
+
 def main():
     ap = argparse.ArgumentParser(description='Wardrobe Studio Setup', formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     ap.add_argument('command', choices=['check', 'build', 'install', 'uninstall', 'steps', 'find', 'write-supported'])
@@ -1688,6 +2292,10 @@ def main():
     ap.add_argument('--pause-rows', default=None, help='pause-menu rows to make (default: one per mod found in --mods)')
     ap.add_argument('--layer-row', default='auto', choices=['auto', 'on', 'off'], help="LarpCity's LARP settings pause row (auto: when the layer has it)")
     ap.add_argument('--edition', default=EDITION, help='which version of the mod to build (recipe/versions.json)')
+    ap.add_argument('--changed-game', default='stop', choices=['stop', 'merge'],
+                    help='data.rpf, common.rpf or script.rpf in the game folder itself was changed by another mod: stop, or merge ours with it')
+    ap.add_argument('--on-conflict', default='stop', choices=merge.CHOICES, help="what another mod changed too and cannot be merged: stop, keep theirs, or use ours")
+    ap.add_argument('--choose', default='', help='the same for single parts, e.g. pause=theirs,swatches=ours')
     ap.add_argument('--yes', action='store_true', help='use the folders found without asking')
     ap.add_argument('--no-running-check', action='store_true', help=argparse.SUPPRESS)   # tests on temp folders only
     a = ap.parse_args()
@@ -1715,17 +2323,25 @@ def main():
     log(f'{SETUP_VERSION}: {a.command} ({datetime.datetime.now():%Y-%m-%d %H:%M})')
     try:
         if a.command == 'check':
-            g = extract_inputs(game, os.path.join(work, 'game'), a.edition)
-            ok = check_inputs(g)
-            shutil.rmtree(work, ignore_errors=True)
-            sys.exit(0 if ok else 2)
+            try:
+                bad, _ = check_inputs(extract_inputs(game, os.path.join(work, 'game'), a.edition))
+            except Fail as e:
+                log(f'{e}. {e.advice}'); sys.exit(2)
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
+            if bad: log('Wardrobe Studio can be merged with these changes: build with --changed-game merge')
+            return
         if a.command == 'write-supported':   # maintainer: record this machine's inputs as the supported build
-            g = extract_inputs(game, os.path.join(work, 'game'), IMMERSIVE); check_inputs(g, write=SUPPORTED); return
+            write_supported(extract_inputs(game, os.path.join(work, 'game'), IMMERSIVE, any_version=True), SUPPORTED); return
         if a.command == 'build':
             if not a.out: ap.error('--out is required')
             out = os.path.abspath(a.out); os.makedirs(out, exist_ok=True)
             log.open(os.path.join(out, 'setup.log'), append=bool(a.skip or a.only is not None))
             sp = lambda v: [x for x in v.split(',') if x]
+            def ask_yes(q):
+                if 'changed' not in q['names'] or a.changed_game == 'merge': return True
+                log('  ' + ' '.join(q['text'])); log('  To merge ours with it, build again with --changed-game merge'); return False
+            merge.ASK, merge.ASK_YES = merge.ask_options(a.choose, a.on_conflict), ask_yes
             build(game, out, work, a.keep_work, a.mods and os.path.abspath(a.mods), a.pause_rows, sp(a.skip),
                   sp(a.only) if a.only is not None else None, a.layer_row, a.edition)
         elif a.command == 'install':
@@ -1735,7 +2351,7 @@ def main():
             if not a.mods: ap.error('--mods is required')
             uninstall(game, os.path.abspath(a.mods), not a.no_running_check)
     except Fail as e:
-        log(f'STOPPED: {e}')
+        log(f'STOPPED: {e}' + (f'\n{e.advice}' if e.advice else ''))
         sys.exit(1)
 
 

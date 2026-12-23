@@ -1,4 +1,7 @@
-// World outfits (Wardrobe Studio, Immersive version): the rules of a spot, without the game. All rights reserved.
+// Outfits in the world, the part a real mod can take over: a list of spots, one prompt at the nearest one, and the take
+// (turn, animation, camera, give). It makes no game call itself: everything goes through Game, so the same file runs
+// against the game (game.cpp) and against a pretend game (tests\sim.cpp).
+
 #pragma once
 #include <cstdint>
 #include <map>
@@ -50,6 +53,9 @@ struct Spot {
     uint64_t objectKey = 0;
     bool hasFront = false;
     float front = 0;
+
+    bool anySide = false;
+    std::vector<float> sides;
     bool hasStand = false;
     float stand = 0;
     uint32_t label = 0;
@@ -72,9 +78,16 @@ struct Anchor {
     int face = -1;
     float turn = 0;
 };
+
+Anchor frontOf(const Box&, const Pos& at, float heading, const Pos& feet, unsigned faces, int keep);
 Anchor frontOf(const Box&, const Pos& at, float heading, const Pos& feet, bool hasFront, float front, int keep);
+unsigned faceTo(float way, float heading);
+unsigned facesOf(const Spot&);
+
+float offSide(const Spot&, const Box&, const Pos& feet, float back);
 
 struct Stand { Pos feet; float turn = 0; };
+Stand standAt(const Box&, const Pos& at, float heading, const Pos& feet, unsigned faces, float off);
 Stand standAt(const Box&, const Pos& at, float heading, const Pos& feet, bool hasFront, float front, float off);
 std::string sample(const Anchor&, const Pos& feet);
 
@@ -211,7 +224,7 @@ private:
         int pin = 0, looked = 0, face = -1;
         uint64_t lookAt = 0;
         uint64_t pinAt = 0;
-        bool lit = false, boxAsked = false;
+        bool lit = false, boxAsked = false, wrongSide = false;
         Handle litOn;
         Look litAs;
         Box box;
@@ -276,6 +289,7 @@ private:
     void release(Item&, const char* why);
     const Box& boxOf(Item&);
     Anchor anchorOf(Item&);
+    bool onSide(Item&, const Pos& feet, bool keep, float* off = nullptr);
     void takeFrame(uint64_t now);
     void next(Phase, uint64_t now, const char* what);
     void giveBack();

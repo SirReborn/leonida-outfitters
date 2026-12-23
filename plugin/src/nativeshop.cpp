@@ -5,12 +5,14 @@
 // The two carrier hooks run only while the page is open.
 #include "nativeshop.h"
 #include "autoadd.h"
-#include "cashthunk.h"
+#include "cashsum.h"
 #include "config.h"
 #include "keptanswer.h"
+#include "mousezoom.h"
 #include "pagecall.h"
 #include "scriptcode.h"
 #include "stallwatch.h"
+#include "zoomwatch.h"
 #include "takeoff.h"
 #include "ui.h"
 
@@ -316,14 +318,16 @@ void scanNatives(std::unordered_map<uint64_t, uint8_t*>& want) {
 using Carrier = overhook::Slot;
 Carrier g_car[2] = {{kPlayerPedId, "PLAYER_PED_ID"}, {kDoesEntityExist, "DOES_ENTITY_EXIST"}};
 Carrier g_cash = {0x516AB3462C14431D, "INVENTORY_TRY_GET_ITEMS_BY_PATHSET_DEEP"};
+Carrier g_amount = {0x816B3FF0E9A2B799, "the amount of one item"};
 bool g_scanned = false, g_mhInit = false;
 void sayHook(const char* line) { ws::log("native shop: %s", line); }
 
 constexpr size_t kCode = 0x40, kCodeLen = 0x34, kData = 0x20, kAlive = 0x80, kFuncTable = 0x100, kUnwind = 0x200;
-constexpr size_t kCashCode = 0x80, kCashOrig = 0x40, kCashFlag = 0x90, kCashSkipped = 0x94;
+constexpr size_t kCashCode = 0x100, kAmountCode = 0x280, kCashData = 0x300;
 uint8_t* g_code = nullptr;
 uint8_t* g_data = nullptr;
 HMODULE carrierBody(void*);
+cashsum::Shared* cash() { return g_data ? reinterpret_cast<cashsum::Shared*>(g_data + kCashData) : nullptr; }
 
 void emitThunk(uint8_t* t, uint8_t* d) {
     uint8_t* p = t;
@@ -370,7 +374,10 @@ bool buildThunks() {
         rf[i].EndAddress = DWORD(kCode * i + kCodeLen);
         rf[i].UnwindData = DWORD(0x1000 + kUnwind);
     }
-    const size_t cashLen = cashthunk::emit(g_code + kCashCode, g_data + kCashOrig, g_data + kCashFlag, g_data + kCashSkipped);
+    cash()->before = &cashsum::before;
+    cash()->after = &cashsum::after;
+    const size_t cashLen = cashsum::emitList(g_code + kCashCode, cash());
+    cashsum::emitAmount(g_code + kAmountCode, cash());
     rf[2].BeginAddress = DWORD(kCashCode);
     rf[2].EndAddress = DWORD(kCashCode + cashLen);
     rf[2].UnwindData = DWORD(0x1000 + kUnwind);
@@ -384,9 +391,11 @@ bool buildThunks() {
 
 bool scanOnce() {
     const double t0 = msNow();
-    std::unordered_map<uint64_t, uint8_t*> want{{kPlayerPedId, nullptr}, {kDoesEntityExist, nullptr}, {g_cash.id, nullptr}};
+    std::unordered_map<uint64_t, uint8_t*> want{{kPlayerPedId, nullptr}, {kDoesEntityExist, nullptr}, {g_cash.id, nullptr},
+                                                {g_amount.id, nullptr}};
     scanNatives(want);
     g_cash.fn = want[g_cash.id];
+    g_amount.fn = want[g_amount.id];
     for (Carrier& c : g_car) c.fn = want[c.id];
     ws::detail("native shop: native scan %.0f ms: PLAYER_PED_ID %s game+0x%llX, DOES_ENTITY_EXIST %s game+0x%llX "
             "(expected: 0x4504480 / 0x3C07510)", msNow() - t0, g_car[0].fn ? "at" : "NOT FOUND",
@@ -410,7 +419,8 @@ bool makeCarriers() {
             any |= overhook::works(g_car[i]) || overhook::make(g_car[i], g_code + kCode * i, g_data + kData * i, top != 0, sayHook);
 
     if (!g_cash.fn) ws::log("native shop: cash list guard off: its native was not found");
-    else if (!overhook::works(g_cash)) overhook::make(g_cash, g_code + kCashCode, g_data + kCashOrig, true, sayHook);
+    else if (!overhook::works(g_cash)) overhook::make(g_cash, g_code + kCashCode, &cash()->listOn, true, sayHook);
+    if (g_amount.fn && !overhook::works(g_amount)) overhook::make(g_amount, g_code + kAmountCode, &cash()->amountOn, true, sayHook);
     return any;
 }
 
@@ -419,24 +429,74 @@ bool createHooks() {
     return makeCarriers();
 }
 
+void sayChanged(const cashsum::Code& c, const uint8_t* at) {
+    cashsum::describe(c, at, g_base, [](const char* line) { ws::log("native shop: %s", line); });
+}
+
+cashsum::MakeArray arrayMaker(const char*& why, uint32_t& slot) {
+    why = getGameVersion() != ws::kGameBuild ? "another game build"
+          : uint64_t(g_cash.fn) != g_base + cashsum::kListNative || uint64_t(g_amount.fn) != g_base + cashsum::kAmountNative ? "a native in another place"
+          : nullptr;
+    if (!why) {
+        static bool told = false;
+        why = cashsum::differs(g_base, told ? nullptr : &sayChanged, &slot);
+        told = true;
+    }
+    return why ? nullptr : reinterpret_cast<cashsum::MakeArray>(g_base + cashsum::kMakeArray);
+}
+
+void cashPageUp() {
+    cashsum::Shared* s = cash();
+    cashsum::g.s = s;
+    cashsum::g.now = &msNow;
+    cashsum::g.base = g_base;
+    cashsum::g.first = [](uint32_t items, double ms) {
+        ws::log("native shop: this save holds its money as %u cash items; adding them up takes %.2f ms", items, ms);
+    };
+    const char* why = nullptr;
+    uint32_t slot = 0;
+    if (cfg::manyCash) cashsum::g.make = arrayMaker(why, slot);
+    else cashsum::g.make = nullptr, why = "switched off in WardrobeStudio.ini";
+    cashsum::reset();
+    s->old = s->due = 0;
+    s->skipped = 0;
+    s->one = overhook::works(g_cash) && overhook::works(g_amount) && cashsum::g.make;
+    s->up = 1;
+    if (!overhook::works(g_cash)) ws::log("native shop: cash list guard OFF");
+    else if (!s->one)
+        ws::log("native shop: cash list guard on, the old way (%s)", why ? why : "no hook on the amount");
+    else {
+        static bool said = false;
+        if (!said) ws::log("native shop: cash list guard on, the new way (one entry with the whole sum; %s, slot %u)",
+                           slot ? "the loader moved the game's thread block" : "the game's code as in the exe", slot);
+        said = true;
+    }
+}
+void cashPageDown() {
+    cashsum::Shared* s = cash();
+    if (!s || !s->up) return;
+    s->up = s->one = s->due = 0;
+    const cashsum::State& g = cashsum::g;
+    if (g.longest)
+        ws::log("native shop: this save holds its money as %u cash items: %u lists answered with one entry, read %u times, added up %u times "
+                "(at most %.2f ms), asked from another thread %u times%s", g.longest, g.given, g.read, g.added, g.worst, g.otherThread,
+                g.failed ? "; then the old guard took over" : "");
+    if (s->old)
+        ws::log("native shop: this save holds its money as more than %u cash items: %u cash list requests answered empty while the page was up",
+                cashsum::kNormal, s->skipped);
+}
+
 int armHooks(bool on, bool withCash = true) {
-    bool queued[2] = {};
+    bool queued[2] = {}, cashQueued[2] = {};
+    if (!on) cashPageDown();
     for (int i = 0; i < 2; ++i) queued[i] = overhook::queue(g_car[i], on, sayHook);
-    bool cashQueued = false;
-    if (g_cash.created && g_cash.enabled != on && (withCash || !on)) {
-        if (on) g_data[kCashFlag] = 0, memset(g_data + kCashSkipped, 0, 4);
-        cashQueued = overhook::queue(g_cash, on, sayHook);
-    }
+    Carrier* const cashHooks[2] = {&g_cash, &g_amount};
+    for (int i = 0; i < 2; ++i)
+        if (withCash || !on) cashQueued[i] = overhook::queue(*cashHooks[i], on, sayHook);
     const MH_STATUS st = MH_ApplyQueued();
-    if (cashQueued && st == MH_OK) overhook::queued(g_cash, on);
-    if (on && withCash) {
-        (overhook::works(g_cash) ? ws::detail : ws::log)("native shop: cash list guard %s", overhook::works(g_cash) ? "on" : "OFF");
-    } else if (g_data && g_data[kCashFlag]) {
-        uint32_t skipped = 0;
-        memcpy(&skipped, g_data + kCashSkipped, 4);
-        ws::log("native shop: this save holds its money as more than %u cash items: %u cash list requests answered empty "
-                "while the page was up", unsigned(cashthunk::kCashMax), skipped);
-    }
+    for (int i = 0; i < 2; ++i)
+        if (cashQueued[i] && st == MH_OK) overhook::queued(*cashHooks[i], on);
+    if (on && withCash) cashPageUp();
     if (st != MH_OK) ws::log("native shop: hooks %s: %s", on ? "on" : "off", MH_StatusToString(st));
     int n = 0;
     for (int i = 0; i < 2; ++i) {
@@ -717,6 +777,10 @@ uint64_t g_camMovedAt = 0;
 float g_camPitchWas = 0.f, g_camHeadWas = 0.f, g_camDistWas2 = 0.f;
 uint64_t g_camZoomAt = 0, g_camOverAt = 0;
 bool g_camZoomWas = false;
+int g_zoomLines = 0;
+std::atomic<bool> g_zoomed{false};
+std::atomic<uint64_t> g_zoomReadAt{0};
+ZoomWatch g_zoomWatch;
 bool writeBytes(uint64_t p, const void* in, size_t n) {
     if (p < 0x10000 || p > 0x7FFFFFFFFFFFull) return false;
     __try { memcpy(reinterpret_cast<void*>(p), in, n); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -761,12 +825,15 @@ bool camStep(uint64_t th, uint64_t c) {
     float wantLim[2] = {kPitchMin, std::max(g_camWant, kPitchMin + 0.10f)};
 
     const uint32_t zf = f32(cam + 0x40);
+    g_zoomed = (zf & 64) != 0;
+    g_zoomReadAt = GetTickCount64();
     if ((zf & 64) && !(g_camZfWas & 64)) {
         const uint64_t slot = f64(cam + 0x158);
         float sv[7] = {};
         if (slot) fastRead(slot + 0x08, sv, sizeof sv);
         const float sz = sv[2], sp = sv[4], sd = sv[6];
         const bool safe = !(zf & (32 | 128)) && slot && f64(cam + 0x180) == slot && f8(cam + 0x10) == 1;
+        if (g_zoomLines++ < 5) ws::log("wardrobe zoom: the page zooms in, camera distance %.2f -> %.2f", dist, sd);
         const bool sane = sd > 0.5f && sd < 6.f && sz > -1.f && sz < 3.f && sp > -1.5f && sp < 1.5f;
         if (safe && sane) {
             float zl[2];
@@ -855,7 +922,7 @@ int g_styleLost = 0;
 bool styleRestore(const char* why) {
     bool was = false, ok = true;
     for (auto& p : g_styleAt)
-        if (p.on) was = true, ok = scriptcode::restore(g_sh, p) && ok;
+        if (p.on) was = true, ok = scriptcode::restoreOurs(g_sh, p) && ok;
     if (was) ws::log("native shop: wear style: the game's own script is %s (%s)", ok ? "back" : "NOT back", why);
     if (!ok) g_styleOff = true;
     return ok;
@@ -1018,6 +1085,18 @@ void camFiber() {
 
 std::atomic<bool> g_keyA{false}, g_keyD{false};
 thread_local bool t_ownRead = false;
+
+void zoomFiber() {
+    if (!cfg::mouseZoom) return;
+    const bool held = mousezoom::tick(true, false);
+    const uint64_t now = GetTickCount64();
+    const bool known = now - g_zoomReadAt.load() < 500;
+    const ZoomWatch::What what = g_zoomWatch.step(held && known, g_zoomed.load(), now);
+    if (what == ZoomWatch::kWorks) ws::log("wardrobe zoom: the left mouse button works");
+    if (what == ZoomWatch::kDead)
+        ws::log("wardrobe zoom: left mouse button held for a second and the page did NOT zoom (the game reads %.2f / %.2f)",
+                vh::invoke<float>(0xACD84A9C13C36472ull, 0, 0x8CC9CD42u), vh::invoke<float>(0xACD84A9C13C36472ull, 2, 0x8CC9CD42u));
+}
 void askTurnKeyBlock() {
     if (!cfg::turnKeysBlock) return;
     blockGameKey('A');
@@ -1436,6 +1515,7 @@ void step(uint64_t th) {
         g_camPushed[0] = g_camPushed[1] = 9.f;
         g_camWant = kPitchMaxTop;
         g_camZoomWas = false;
+        g_zoomLines = 0;
         g_camZfWas = 0;
         g_camZoomAt = g_camOverAt = 0;
         g_rendOk = false;
@@ -1720,6 +1800,9 @@ bool open() {
     g_otherN = 0;
     g_upFlag = false;
     g_closingFlag = false;
+    g_zoomed = false;
+    g_zoomReadAt = 0;
+    g_zoomWatch = {};
     g_preloaded = false;
     g_styleOff = g_styleHinted = false;
     g_styleAsked = 0;
@@ -1774,6 +1857,7 @@ void tick() {
             readKeys();
             arrowFiber();
             turnFiber();
+            zoomFiber();
         }
         return;
     }
@@ -1798,7 +1882,9 @@ void tick() {
         readKeys();
         arrowFiber();
         turnFiber();
+        zoomFiber();
     } else {
+        if (cfg::mouseZoom) mousezoom::tick(false);
         g_arrowOn = false;
     }
     if (g_state.load() < kTick) readPlayer();
@@ -1843,8 +1929,9 @@ void onUnload(bool processExit) {
         ws::log("native shop: unloaded holding goal context id %d: phone calls stay held", g_goalId);
     g_state = kFinished;
     if (g_data) g_data[kAlive] = 0;
+    cashPageDown();
     arrowHookOff();
-    overhook::g_keep = overhook::g_keep   || overhook::covered(g_car[0]) || overhook::covered(g_car[1]) || overhook::covered(g_cash);
+    overhook::g_keep = overhook::g_keep   || overhook::covered(g_car[0]) || overhook::covered(g_car[1]) || overhook::covered(g_cash) || overhook::covered(g_amount);
     if (overhook::g_keep) {
         armHooks(false);
         g_mhInit = false;

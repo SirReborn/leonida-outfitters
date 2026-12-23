@@ -226,7 +226,7 @@ class Shop:
             log.append(f'{TYPES.get(stype, f"{stype:08X}")}: {where} + {len(new)} pairs ({len(cur)} -> {len(lst)})')
         log.append(f'batch: {len(lines)} lines, {nents} leaf entries, {npairs} stock pairs')
 
-    def new_type(s, stype, src, keep, flatten, log):
+    def new_type(s, stype, src, keep, flatten, log, keep_tabs=()):
         """NEW RECORD step: a new ShopTemplate + ShopDefaultInventory pair under the new key `stype`.
         Tree = copy of `src`'s tree pruned to the nodes that hold (or have below them) an item of `keep`; each kept
         node keeps only the entries of `keep` items (entry bytes copied as they are, in source order). Node keys are
@@ -260,7 +260,7 @@ class Shop:
                 return None
             nd = {'key': u32(B[nb], no), 'kind': u32(B[nb], no + 4), 'raw': bytearray(B[nb][no:no + 56]),
                   'kids': kids, 'ents': ents}
-            if flatten and kids and all(k['kind'] == TAB and not k['kids'] for k in kids):
+            if flatten and nd['key'] not in keep_tabs and kids and all(k['kind'] == TAB and not k['kids'] for k in kids):
                 seen = {u32(e, 0) for e in ents}
                 for k in kids:
                     for e in k['ents']:
@@ -409,7 +409,8 @@ def main(a):
             ln = ln.split('#')[0].split()
             if ln:
                 keep.add(int(ln[0], 16))
-        sh.new_type(h(a[3]), h(a[4]), keep, '--flatten-tabs' in a[6:], log)
+        tabs = {h(x) for w in a[6:] if w.startswith('--keep-tabs=') for x in w[12:].split(',')}     # lists that keep their tabs
+        sh.new_type(h(a[3]), h(a[4]), keep, '--flatten-tabs' in a[6:], log, tabs)
         print('\n'.join(log))
         open(a[2], 'wb').write(sh.p.build())
         print('wrote', a[2])

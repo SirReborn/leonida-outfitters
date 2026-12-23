@@ -9,6 +9,7 @@
 namespace mousezoom {
 namespace {
 constexpr uint64_t kSetControl = 0x045C4FA1175DA798ull;
+constexpr uint32_t kAccept[] = {0xC7B5340Au, 0x43DBF61Fu, 0x5734A944u};
 struct Button { int vk; uint32_t action; TriggerRamp ramp; bool armed = false, used = false; };
 Button g_b[2] = {{VK_RBUTTON, 0x26E9DC00u}, {VK_LBUTTON, 0x8CC9CD42u}};
 uint64_t g_last = 0;
@@ -64,17 +65,26 @@ void widen(uint64_t scene, bool stands) {
     slot(cam, 0x168, g_ends.out, g_ends.wideOut);
 }
 
-void tick(bool stands) {
+bool tick(bool stands, bool right) {
     const uint64_t now = ws::now(), ms = now - g_last;
     g_last = now;
+    bool held = false;
     for (Button& b : g_b) {
-        const bool down = stands && camkit::keyDown(b.vk);
-        if (!stands) b.armed = false;
+        const bool counts = stands && (right || b.vk != VK_RBUTTON);
+        const bool down = counts && camkit::keyDown(b.vk);
+        if (!counts) b.armed = false;
         else if (!down) b.armed = true;
         const float v = b.ramp.step(down && b.armed, ms);
+        if (b.vk == VK_LBUTTON) held = down && b.armed;
         if (v <= 0.f) continue;
         for (const int pad : {0, 2}) vh::invoke<int>(kSetControl, pad, b.action, v);
         if (!b.used) b.used = true, ws::detail("mouse zoom: %s button feeds %08X", b.vk == VK_RBUTTON ? "right" : "left", b.action);
     }
+    static uint64_t heldAt = 0;
+    if (held) heldAt = now;
+    if (!right && heldAt && now - heldAt < 250)
+        for (const int pad : {0, 2})
+            for (const uint32_t a : kAccept) PAD::DISABLE_CONTROL_ACTION(pad, a, FALSE);
+    return held;
 }
 }

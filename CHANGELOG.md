@@ -7,6 +7,73 @@ How versions after 1.0.0 work: 1.0.0 has every reviewed piece. Pieces that do no
 **Experimental** section. Each later version moves a batch of fixed pieces to their proper place and names
 them here, under "Fixed" ("these pieces can now be worn properly"), with each piece's new menu path.
 
+## [2.1.0] - 2026-12-23
+
+### Added
+- **Bags you can wear (early version):** some still clip, and we keep improving them. Backpacks for Jason and Lucia, a leather sling bag and a tactical chest rig for Lucia, 28 colors in all. They have their own list, Accessories > Bags, and the fanny packs moved there too. In Immersive, Suburban, This / That, Iron Oak and Leonida Outfitters sell them.
+- **The bags of the people in the street:** trail backpacks, canvas and gym duffles, totes and a leather crossbody bag, for Jason and Lucia. In Immersive, Suburban, This / That and Leonida Outfitters sell them.
+- **A third version: Immersive + Pause Menu.** Everything from Immersive, plus the Wardrobe Studio pages in the pause menu, at store prices. For the pieces you just cannot find.
+- **Tiles that show the piece:** over 24,000 pieces and outfits have a tile with their own color, pattern or print instead of the WS logo.
+- **A pink corner on our tiles,** so you can tell our pieces from the game's own. Almost all our tiles have it. Thanks to Vari_Ares for the idea.
+- **515 new pieces:** shirts, shoes, boots, jackets and more, 242 for Jason and 273 for Lucia.
+- **Red Field Jackets for Jason** in three reds, in the pause menu under Tops > Jackets > Field.
+- **Immersive: whole outfits for sale** in 16 clothing stores and at Leonida Outfitters, and 30 more outfits to find in the world.
+- **Immersive: our own sign** on the Leonida Outfitters store on Ocean Beach, with our name on the windows and in gold behind the desk.
+- **Works together with mods that change the same game files:** if another mod changes `data.rpf`, `common.rpf` or, for the Immersive versions, `script.rpf`, Install.bat finds it and asks if you want to merge. The other mod's changes stay, and ours are added. If both change the same part and it cannot be merged, you choose which one to use.
+- **Zoom with the mouse:** hold the left mouse button in the pause menu wardrobe to look closer.
+- **547 new outfits** in Wardrobe > Outfits: 280 for Jason, 267 for Lucia, with more police, work, sport and gang looks.
+- **More Wear Styles:** 6,195 new shapes on 3,072 pieces, among them trousers shaped for a leg holster. Shapes with holes or missing parts come last.
+
+### Changed
+- **A changed `data.rpf` in your game folder** no longer stops the install with "NOT SUPPORTED". Your own file is not changed.
+- When a game file is not the original, Install.bat now names it. Before, the name was only in Install.log.
+- **Police has a tab for each department**, and Belts & Gear is in a better order.
+- **Helmets stay on indoors**, the game's own motorcycle helmets too.
+- **Aprons have their own section:** Accessories > Aprons, 21 for Jason and 16 for Lucia. They were under Tops > Jackets > Work.
+- **Police sorted by department:** Outfits > Jobs > Police, each department together and with its full name: Vice City Officer, Kelly County Deputy, Highway Patrol Trooper.
+- **The Uniforms list is gone:** its outfits, and the security guards, jail officers and coast guards that stood under Police, are now in the list they belong to.
+- **Badges, patches and name tags** are named after what is on them, such as Vice City Police Badge. Four uniform shirts with the wrong name are corrected.
+- **Clearer names in Belts & Gear:** the Magazine Pouches are now Loaded Battle Belt, and pieces called Duty Belt that are no belt say what they are.
+- **Hairstyles in their own color:** 60 hairstyles that come with a special color now have it as "Original Color". The next style, "Your Color", keeps the hair color you have.
+- **New hair tiles:** over 900 hairstyle tiles are drawn again from the hair itself. You see the face from the front, fringes, curls, braids and locs look like they do in the game, and dyed hair has its colors in the right place. Clips, ties and beads are not on the tiles.
+- **Fewer, better style choices:** 477 hair and beard styles that looked the same as another one on their tile are gone from Style. Hair you already wear stays on.
+- **Hair colors you can recognize:** hair and beard color tiles show their real color with hair strands in it like the game's own, two colors where the hair has two, and the numbered ones have real names, such as Royal Blue instead of Dyed 12.
+- **Hair colors in the right place:** every hair and beard color stands in the tab of its main color, sorted by tone. The tabs Dyed, Dyed 2 and More Shades are now Dyed Warm, Dyed Cool and Streaks & Tips. Colors that were there twice, and two beard colors that did nothing, are gone.
+- **Immersive: 22 signature hair colors.** The most unusual ones, such as Neon Teal and Fire Ombré, are sold in two salons each for $120.
+- **Outfits in the world are picked up from the right side:** the button only shows where the animation fits.
+- **Immersive:** five of Lucia's corsets are sold only at Leonida Outfitters now.
+- **Watches have proper names, colors and prices:** over 300 of them, from cheap digital ones to luxury brands. In Immersive the expensive ones are sold at Nola and Ferruccio Tucci, and every branch has its own selection.
+- Watches you can find in the world are no longer in the store or in outfits. You have to find them.
+
+### Fixed
+- **481 pieces had the wrong color name,** such as Khaki & Olive on a neon yellow shirt.
+- Lucia's tights and stockings no longer take her underwear off.
+- Lucia's Corset Tops no longer let her skin show through.
+- The salon and tattoo pages ask a second time when they cannot open right after you switch between Jason and Lucia.
+- Boots no longer take off Lucia's Laced Latex Pants.
+- Two of Lucia's shrugs (boleros) in Tops > Shrug Tops go over a T-shirt, tank top or dress now. Before, they took the top off.
+- Football helmets and basketball jerseys show one team logo on their tile.
+- **VISE 0.9.8:** the Wardrobe Studio row stands in the pause menu again and opens the wardrobe. With 2.0.0, VISE 0.9.8 moves it into its new "VISE Plugins" list, where it may do nothing. Thanks to kunaiss, who also tracked this down and tested it in game.
+- Rings on the left hand are now shown on the left hand.
+- 14 of Lucia's headbands and tiaras that did not show.
+- Lucia keeps her hair with the headbands in Accessories > Experimental, and the head wraps there and in Accessories > Headwear > Headbands now show.
+- Pieces of ours that wrongly said "Free with Ultimate Edition".
+- **No more freezing with a big wardrobe:** switching categories in the wardrobe and in stores stays quick, however many clothes you own. With 8,000 pieces a switch took over 6 seconds, now it takes a fraction of one. Off: `owned_index=0` under `[Store]` in WardrobeStudio.ini.
+- **Clothes no longer vanish by themselves:** when a piece pushes your shorts, top or shoes off, the game may put something on in their place. What you take off yourself stays off.
+- Four colors of Lucia's Corset Top no longer take her pants off.
+- The camera now shows Lucia's leg holsters in Accessories > Belts & Gear.
+- **Style on hair, beards, brows, lashes, body hair and piercings** no longer switches between two looks that are the same. If you own one of the doubles, you keep it.
+- **Uninstall takes the mod out completely or stops before it breaks anything.** If a file is in use, the clothing files stay until the plugin is gone, and running Uninstall.bat again finishes the job.
+- **An install that was stopped halfway** can be finished with Install.bat or undone with Uninstall.bat.
+- **Two programs on one game folder:** if you play with two programs that use the same game, you can install for both. Uninstall.bat asks if you want to remove the mod from one or from both.
+- **A plugin from another version is no longer left behind unnoticed.** Uninstall.bat shows it first and offers to rename it so that it does not load.
+- **Files that another mod changed** are named before you say yes, with what to do about them.
+- **A launcher moved your game program:** if a launcher update put it in a new folder, run Install.bat once. It moves over to the new folder, offers to copy your mod loader and your other mods, and Uninstall.bat cleans both folders.
+- **Launchers with their own mod menu:** Install.bat now sees which loader the launcher uses and puts the plugin where it loads. Before, the Wardrobe Studio row could show in the pause menu and do nothing. Had this? Run Install.bat again.
+
+### Removed
+- One locked tile without a picture (Lucia, Tops > Base Layers).
+
 ## [2.0.0] - 2026-12-22
 
 **Wardrobe Studio is now Leonida Outfitters.** One zip holds two versions, and Install.bat asks which one you want:

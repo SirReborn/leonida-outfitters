@@ -214,7 +214,7 @@ class Bar:
     """One bar for all steps. weights: about how long each takes, so that it moves evenly; the clock shows that it is alive."""
     CELLS = 24
 
-    def __init__(s, weights): s.w = weights; s.i = 0; s.t = ''; s.t0 = time.time(); s.lock = threading.Lock(); s.off = threading.Event(); s.th = None
+    def __init__(s, weights): s.w = weights; s.i = 0; s.t = ''; s.t0 = time.time(); s.lock = threading.Lock(); s.off = threading.Event(); s.th = None; s.held = False
 
     def __enter__(s):
         if styled:
@@ -227,7 +227,18 @@ class Bar:
         s.draw()
 
     def _tick(s):
-        while not s.off.wait(1): s.draw()
+        while not s.off.wait(1):
+            if not s.held: s.draw()
+
+    def ask(s, question):
+        """A question in the middle of the build: the bar stands still below it, and the time to answer does not count."""
+        t = time.time(); s.held = True
+        with s.lock: pass                                         # a line that is being drawn is finished first
+        if styled: _out('\n\n\x1b[?25h')
+        try: return question()
+        finally:
+            if styled: _out('\n\x1b[?25l')
+            s.t0 += time.time() - t; s.held = False; s.draw()
 
     def draw(s, full=False):
         if not styled: return

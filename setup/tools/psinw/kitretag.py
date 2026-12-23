@@ -24,6 +24,8 @@ What is written, per <id>:
     record is not touched and its id never gets into our file. Use this for every piece that the game itself wears
     (the shop mannequins wear the mannequin heads): a record of ours under the game's id counts for every ped, so a
     retag in place changed the mannequins too (shop mannequins without heads, 2026-12-19).
+    When the game's resident file does not hold <id> but OUR input file does (a piece that only passers-by wear), the copy is made from ours
+    (helmets as hats, 2026-12-23). The source record stays as it is.
   - id in neither file, a new id that is already taken, or the template of a copied asset resident nowhere: refused.
 
 --check: proves the output against its input: LSCH identical; every input block is a byte prefix of the same output
@@ -176,36 +178,39 @@ def build(ours_path, game_path, out_path, pairs):
     ours, game = records(p), records(g)
     rb, ro = root_of(p)
     cp = Copier(p, g)
+    o = Psin(open(ours_path, 'rb').read())       # our own file once more, as a source that does not change while we write
+    own, cpo = records(o), Copier(p, o); cpo.new = cp.new   # both write into the same new blocks
     for i, src, cat in pairs:
         if i != src:
             assert i not in ours and i not in game, f'{i:08X}: the new id is already taken'
-            assert src in game, f'{src:08X}: not in the game file'
+            assert src in game or src in own, f'{src:08X}: neither in the game file nor in ours'
         if i in ours:
             sct, bi, off = ours[i]
             old = u32(p.bdata[bi], off + CAT)
             struct.pack_into('<I', p.bdata[bi], off + CAT, cat)
             print(f'{i:08X}: in our file (section {sct}), Category {old:08X} -> {cat:08X} (4 bytes in place)')
             continue
-        assert src in game, f'{src:08X}: in neither our file nor the game file'
-        gs, gbi, goff = game[src]
-        tpl = u32(g.bdata[gbi], goff + 4)
+        assert src in game or (i != src and src in own), f'{src:08X}: in neither our file nor the game file'
+        f, cpx, name = (g, cp, 'the game file') if src in game else (o, cpo, 'our file')
+        gs, gbi, goff = (game if src in game else own)[src]
+        tpl = u32(f.bdata[gbi], goff + 4)
         assert tpl == 0 or tpl in ours or tpl in game, f'{i:08X}: template {tpl:08X} resident nowhere'
         n0 = u32(p.bdata[rb], ro + 8 + 4)
         assert n0, 'our section 0 is empty (writer only extends an existing section 0)'
         sbi, soff = p.ref(u64(p.bdata[rb], ro + 8 + 8))
         assert soff + REC * n0 == len(p.bdata[sbi]), 'our section 0 does not end its block: cannot append in place'
         at = len(p.bdata[sbi])
-        p.bdata[sbi] += g.bdata[gbi][goff:goff + REC]
+        p.bdata[sbi] += f.bdata[gbi][goff:goff + REC]
         p.blocks[sbi][1] = len(p.bdata[sbi])
-        before = cp.n
-        cp.fix(KIT, sbi, at)
+        before = cpx.n
+        cpx.fix(KIT, sbi, at)
         old = u32(p.bdata[sbi], at + CAT)
         assert u32(p.bdata[sbi], at) == src, f'{src:08X}: the id is not at +0x00'
         struct.pack_into('<I', p.bdata[sbi], at, i)
         struct.pack_into('<I', p.bdata[sbi], at + CAT, cat)
         struct.pack_into('<II', p.bdata[rb], ro + 8, n0 + 1, n0 + 1)
         ours[i] = (0, sbi, at)
-        print(f'{i:08X}: copied from the game file ({src:08X}, its section {gs}, template {tpl:08X}), {cp.n - before} '
+        print(f'{i:08X}: copied from {name} ({src:08X}, its section {gs}, template {tpl:08X}), {cpx.n - before} '
               f'sub-objects, appended to our section 0 ({n0} -> {n0 + 1}); Category {old:08X} -> {cat:08X}')
     out = p.build()
     open(out_path, 'wb').write(out)
@@ -291,11 +296,11 @@ def check(in_path, out_path, game_path, pairs):
         if i != sid:
             if i in ra or i in rg: err(f'{i:08X}: the new id was already taken')
             if sid in rb_ and sid not in ra: err(f'{sid:08X}: the game\'s own id got into our file')
-            if sid not in rg: err(f'{sid:08X}: not in the game file'); continue
+            if sid not in rg and sid not in ra: err(f'{sid:08X}: neither in the game file nor in the input'); continue
         _, dbi, doff = rb_[i]
         got = u32(b.bdata[dbi], doff + CAT)
         if got != cat: err(f'{i:08X}: Category {got:08X}, wanted {cat:08X}')
-        src, (_, sbi, soff) = (a, ra[i]) if i in ra else (g, rg[sid])
+        src, (_, sbi, soff) = (a, ra[i]) if i in ra else (g, rg[sid]) if sid in rg else (a, ra[sid])
         sb = src.bdata[sbi][soff:soff + REC]; db = b.bdata[dbi][doff:doff + REC]
         if u32(sb, 0) != sid or u32(db, 0) != i: err(f'{i:08X}: id field {u32(db, 0):08X}')
         walk(src, KIT, sb, db, 0, f'{i:08X}', [*range(CAT, CAT + 4), *(range(4) if i != sid else ())])

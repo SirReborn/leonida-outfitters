@@ -4,6 +4,7 @@ runs over the shop, price, menu text and add list files, and over the scene file
     python -I immersive.py build  <recipe dir> <in dir> <out dir>      in / out: shop.zmt, price.zmt, menu.zldbmt, added.txt
     python -I immersive.py needs  <recipe dir>                         JSON: the scenes, map names and map icons the recipe asks for
     python -I immersive.py scenes <recipe dir> <in dir> <out dir>      <scene>.zmt of the game -> with our lists on the racks
+    python -I immersive.py racks  <recipe dir> <in dir> <out dir>      as scenes, and stops when a rack would open an empty list (merge.py)
     python -I immersive.py icons  <recipe dir> <discovery.zmt> <out>   the map icon of a store
     python -I immersive.py check  <recipe dir> <in dir> <out dir> <scenes in> <scenes out>   exit 1 = something is wrong
 
@@ -317,6 +318,23 @@ def edit_scene(c, name, raw):
     return sc.p.build()
 
 
+def racks(d, src, out):
+    """The scenes of another mod with our lists on the racks; the same rules as in check."""
+    scenes(d, src, out)
+    for c in stores(d):
+        if c['kind'] != 'own': continue
+        open_ = set(); has = {w: {int(k, 16) for k in tree(c, w)} for w in 'JL'}
+        for name in dict.fromkeys(r['scene'] for r in c['points']):
+            sc = Scene(rd(out, name + '.zmt')); A = sc.attrs()
+            for p, m in rack_points(sc):
+                k, who = A[m[M_RACK]][3], next((x for x, v in WHO.items() if v == A[m[M_WHO]][2]), '')
+                if k == DEAD_BIN and any(k not in has[w] for w in who): continue
+                if any(k not in has[w] for w in who): stop(name, f'{k:08X}', 'a rack without a list of ours')
+                open_ |= {(w, k) for w in who}
+        if not all((w, k) in open_ for w in 'JL' for k in has[w]): stop(c['folder'], 'a list that no rack opens')
+    print('RACKS OK')
+
+
 def scenes(d, src, out):
     os.makedirs(out, exist_ok=True); n = 0
     for c in stores(d):
@@ -443,7 +461,7 @@ def check(d, src, out, sc_in, sc_out, cat=None):
     ok('add list: every sold piece has the mark g, the rest is the same', a1 == [l + ' g' if l.split() and l.split()[0].upper() in g else l for l in a0] and g <= {l.split()[0].upper() for l in a0 if l.split()}, len(g))
     ok('every text of the recipe is in the table', all(k in m1 for k in text))
     n = 0
-    for c in own:
+    for c in own if sc_in != '-' else ():          # -: the stores are another mod's, by the player's choice (merge.py)
         open_ = set()
         for name in dict.fromkeys(r['scene'] for r in c['points']):
             raw = rd(sc_out, name + '.zmt'); sc = Scene(raw); A = sc.attrs(); n += 1
@@ -462,7 +480,7 @@ def check(d, src, out, sc_in, sc_out, cat=None):
 
 
 if __name__ == '__main__':
-    a = sys.argv[1:]; n = {'build': (build, 3), 'scenes': (scenes, 3), 'icons': (icons, 3), 'check': (check, 5)}
+    a = sys.argv[1:]; n = {'build': (build, 3), 'scenes': (scenes, 3), 'racks': (racks, 3), 'icons': (icons, 3), 'check': (check, 5)}
     if len(a) == 2 and a[0] == 'needs': print(json.dumps(needs(a[1])))
     elif a and a[0] in n and len(a) - 1 in (n[a[0]][1], n[a[0]][1] + (a[0] == 'check')): sys.exit(n[a[0]][0](*a[1:]) or 0)
     else: sys.exit(__doc__)

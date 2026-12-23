@@ -82,6 +82,24 @@ static_assert(scriptcode::operand(184, 0) == 0x1D && scriptcode::operand(0xBE, 0
               scriptcode::operand(38, 0) == 0x7B && scriptcode::operand(102, 0) == 0xBB);
 int g_headsTold = 0;
 
+scriptcode::Patch g_helmet{0x2D0D85, 1, {0x51}, {}, false, scriptcode::kGamemodes};
+constexpr scriptcode::Patch kHelmetBefore{0x2D0D83, 2, {0xF6, 0xC2}, {}, false, scriptcode::kGamemodes};
+constexpr scriptcode::Patch kHelmetAfter{0x2D0D86, 3, {0x8E, 0x1C, 0x03}, {}, false, scriptcode::kGamemodes};
+constexpr uint8_t kNoCategory[1] = {scriptcode::operand(0x45, 0)};
+static_assert(scriptcode::operand(0x44, 0) == 0x51 && scriptcode::operand(0x12, 1) == 0x8E && scriptcode::operand(0x9F, 2) == 0x1C &&
+              scriptcode::operand(0x11, 3) == 0x03 && kNoCategory[0] == 0xBC);
+
+constexpr uint32_t kBagStraps = 0x36F78B53u, kGunStraps = 0xE6D5B700u;
+constexpr int kTagPlaces = 2;
+scriptcode::Patch g_bags[kTagPlaces] = {{0x76DFBF, 6, {0xF6, 0xC2, 0x0B, 0xE9, 0xEA, 0x81}}, {0x76DFDB, 6, {0xF6, 0xC2, 0xF6, 0xB4, 0xE4, 0x9A}}};
+#define WS_PUSH(tag) {0xF6, 0xC2, scriptcode::operand(uint8_t(tag), 0), scriptcode::operand(uint8_t((tag) >> 8), 1), \
+                      scriptcode::operand(uint8_t((tag) >> 16), 2), scriptcode::operand(uint8_t((tag) >> 24), 3)}
+constexpr uint8_t kBags[kTagPlaces][6] = {WS_PUSH(kBagStraps), WS_PUSH(kGunStraps)};
+#undef WS_PUSH
+static_assert(scriptcode::operand(0x76, 0) == 0x0B && scriptcode::operand(0x39, 1) == 0xE9 && scriptcode::operand(0xC9, 2) == 0xEA &&
+              scriptcode::operand(0x6B, 3) == 0x81);
+int g_bagsTold = 0;
+
 struct Rule {
     scriptcode::Patch& code;
     const uint8_t* ours;
@@ -108,6 +126,18 @@ bool keepRule(Rule& r) {
     if (r.told != (ok ? 1 : 2)) ws::log("%s: %s", r.name, ok ? "on" : "NOT on, the script is not as expected");
     r.told = ok ? 1 : 2;
     return true;
+}
+
+void keepHelmets() {
+    static int told = 0;
+    const uint64_t program = scriptcode::gamemodes();
+    if (!program) return;
+    scriptcode::Patch in = g_helmet;
+    memcpy(in.game, kNoCategory, sizeof kNoCategory);
+    if (g_helmet.on && scriptcode::isGame(program, in)) return;
+    const bool ok = scriptcode::isGame(program, kHelmetBefore) && scriptcode::isGame(program, kHelmetAfter) && scriptcode::put(program, g_helmet, kNoCategory);
+    if (told != (ok ? 1 : 2)) ws::log("helmets: %s", ok ? "stay on indoors: on" : "NOT on, the script is not as expected: left alone");
+    told = ok ? 1 : 2;
 }
 
 bool headsBack(uint64_t program) {
@@ -159,6 +189,28 @@ void keepSaved() {
     if (g_savedTold != (ok ? 1 : 2))
         ws::log("saved outfits: %s", ok ? "kept: on" : "NOT kept, the script is not as expected: the game can empty them");
     g_savedTold = ok ? 1 : 2;
+}
+
+bool bagsBack(uint64_t program) {
+    bool all = true;
+    for (auto& p : g_bags) all = scriptcode::restoreOurs(program, p) && all;
+    return all;
+}
+
+void keepBags() {
+    const uint64_t program = scriptcode::shared();
+    if (!program) return;
+    int game = 0, ours = 0;
+    for (const auto& p : g_bags) {
+        if (scriptcode::isGame(program, p)) game++;
+        else if (p.on) ours++;
+    }
+    if (ours == kTagPlaces) return;
+    bool ok = game + ours == kTagPlaces;
+    for (int i = 0; ok && i < kTagPlaces; i++) ok = scriptcode::put(program, g_bags[i], kBags[i]);
+    if (!ok) bagsBack(program);
+    if (g_bagsTold != (ok ? 1 : 2)) ws::log("bags: %s", ok ? "shown on the wardrobe page: on" : "NOT shown on the wardrobe page, the script is not as expected: left alone");
+    g_bagsTold = ok ? 1 : 2;
 }
 
 struct Worn { uint32_t item, category; };
@@ -330,8 +382,10 @@ void tick() {
         const bool found = keepRule(g_armourRule);
         keepRule(g_cameraRule);
         keepRule(g_emptyRule);
+        keepBags();
         if (cfg::takeOffAny) keepRule(g_takeOffRule);
         if (cfg::mannequinHeads) keepHeads();
+        if (cfg::helmetsStay) keepHelmets();
         if (found) next = ws::now() + 1000;
     }
     logWorn();
@@ -358,7 +412,9 @@ void onUnload(bool processExit) {
     bool heads = false;
     for (const auto& p : g_heads) heads = heads || p.on;
     if (heads) ws::log("mannequin heads: unload: the game's rule %s", headsBack(scriptcode::shared()) ? "put back" : "NOT put back");
+    if (g_bags[0].on || g_bags[1].on) ws::log("bags: unload: the game's list %s", bagsBack(scriptcode::shared()) ? "put back" : "NOT put back");
+    if (g_helmet.on) ws::log("helmets: unload: the game's rule %s", scriptcode::restoreOurs(scriptcode::gamemodes(), g_helmet) ? "put back" : "NOT put back");
     for (Rule* r : {&g_takeOffRule, &g_armourRule, &g_cameraRule, &g_emptyRule})
-        if (r->code.on) ws::log("%s: unload: the game's rule %s", r->name, scriptcode::restore(scriptcode::shared(), r->code) ? "put back" : "NOT put back");
+        if (r->code.on) ws::log("%s: unload: the game's rule %s", r->name, scriptcode::restoreOurs(scriptcode::shared(), r->code) ? "put back" : "NOT put back");
 }
 }

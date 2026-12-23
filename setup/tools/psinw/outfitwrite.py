@@ -87,6 +87,17 @@ class Outfits(Price):
         s.insert_pair(M_UI, bytes(pr))
 
 
+def bundles(data):
+    """{outfit key: [item ids]} of every outfit of a catalog_price_sp (tag C196D54A); for the outfit tiles (swatchwrite recipe)"""
+    s = Price(data); bi, off, n, sz = s.map(M_BUNDLES); b = s.p.bdata[bi]; out = {}
+    for i in range(n):
+        o = off + i * sz; r, c, _ = arr(b, o + 0x10); x = s.p.ref(r) if c else None
+        if 0xC196D54A not in [u32(s.p.bdata[x[0]], x[1] + 8 * j) for j in range(c if x else 0)]: continue
+        r, c, _ = arr(b, o + 0x20); x = s.p.ref(r) if c else None
+        out[u32(b, o)] = [u32(s.p.bdata[x[0]], x[1] + 48 * j) for j in range(c if x else 0)]
+    return out
+
+
 def hx_or_name(t):
     return int(t, 16) if len(t) == 8 and all(c in '0123456789abcdefABCDEF' for c in t) else joaat(t)
 

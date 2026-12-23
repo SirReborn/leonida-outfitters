@@ -17,8 +17,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/github/v/release/SirReborn/leonida-outfitters?style=for-the-badge&labelColor=3a3160&color=6a589c&label=version&cacheSeconds=300" height="28" alt="Latest version">
-  <img src="https://img.shields.io/github/downloads/SirReborn/leonida-outfitters/total?style=for-the-badge&labelColor=3a3160&color=6a589c&label=downloads" height="28" alt="Total downloads"><br>
-  <img src="https://img.shields.io/badge/runs_on-VODKA,_LarpCity,_LMB_%2B_more-6a589c?style=for-the-badge&labelColor=3a3160&color=6a589c" width="307" alt="Runs on VODKA, LarpCity, LMB and more">
+  <img src="https://img.shields.io/github/downloads/SirReborn/leonida-outfitters/total?style=for-the-badge&labelColor=3a3160&color=6a589c&label=downloads" height="28" alt="Total downloads">
 </p>
 
 <br>
@@ -33,7 +32,7 @@
 <a name="pick-your-version"></a>
 <p><img src="docs/images/readme/head-pick-your-version.png" width="100%" alt="01 Pick your version"></p>
 
-The main release holds both versions. Pick your preference during the install.
+The main release holds all three versions. Pick your preference during the install.
 
 **Had Wardrobe Studio before?** The mod is now called Leonida Outfitters, and what you had is the Wardrobe Studio version.
 
@@ -61,14 +60,17 @@ The main release holds both versions. Pick your preference during the install.
 </tr>
 <tr>
 <td><img src="docs/images/readme/disc-map.png" width="44" align="left" hspace="10" vspace="8" alt="Map pin emblem"> <b>Wherever you stand</b><br>Pause and pick Wardrobe Studio</td>
-<td><img src="docs/images/readme/disc-ambient_treasure_chest.png" width="44" align="left" hspace="10" vspace="8" alt="Chest emblem"> <b>Outfits to find</b><br>500 places in the world, more to come</td>
+<td><img src="docs/images/readme/disc-ambient_treasure_chest.png" width="44" align="left" hspace="10" vspace="8" alt="Chest emblem"> <b>Outfits to find</b><br>530 places in the world, more to come</td>
 </tr>
 <tr>
 <td><img src="docs/images/readme/disc-house.png" width="44" align="left" hspace="10" vspace="8" alt="House emblem"> <b>Its own white room</b><br>For Clothes, Salon and Tattoo Parlor</td>
 <td><img src="docs/images/readme/disc-store_mall.png" width="44" align="left" hspace="10" vspace="8" alt="Store emblem"> <b>Our own store</b><br>Leonida Outfitters, on Ocean Beach</td>
 </tr>
 <tr>
-<td colspan="2" align="center"><a href="../../releases/latest"><img src="docs/images/readme/download-both.png" width="330" alt="Download Leonida Outfitters 2.0"></a><br><sub>Both versions in one zip</sub></td>
+<td colspan="2" valign="top"><img src="docs/images/readme/disc-store_clothes.png" width="44" align="left" hspace="10" vspace="8" alt="Clothes emblem"> <b>Immersive + Pause Menu</b><br>Everything from Immersive, plus the Wardrobe Studio pages in your pause menu, at store prices. For the pieces you just cannot find.</td>
+</tr>
+<tr>
+<td colspan="2" align="center"><a href="../../releases/latest"><img src="docs/images/readme/download-both.png" width="330" alt="Download Leonida Outfitters"></a><br><sub>All three versions in one zip</sub></td>
 </tr>
 </table>
 
@@ -76,24 +78,23 @@ The main release holds both versions. Pick your preference during the install.
 
 <a name="add-ons"></a>
 <h3 align="center">Add-ons</h3>
-<p align="center"><b>COMING SOON</b><br>Optional extras for either version. There are none yet.</p>
+<p align="center"><b>COMING SOON</b><br>Optional extras for every version. There are none yet.</p>
 
 <br><br>
 
 <a name="install"></a>
 <p><img src="docs/images/readme/head-install.png" width="100%" alt="02 Install"></p>
 
-**You need:** GTA VI, the Xbox Series PC build **1.0.2.1**, with **VODKA**, **LarpCity**, **LMB** or
-another program that runs the game and has a `mods` folder, and a mod loader:
-[ViceHook](https://github.com/0x000NULL/vicehook) or [VISE 0.9.1](https://github.com/letilav0/VISE/releases/tag/v0.9.1).
+**You need:** GTA VI for Xbox Series on PC, version **1.0.2.1**, and a mod loader:
+[ViceHook](https://github.com/0x000NULL/vicehook) or [VISE 0.9.8](https://github.com/letilav0/VISE/releases/tag/v0.9.8).
 
 1. Close the game.
 2. Download the zip from [Releases](../../releases/latest) and extract all of it to any folder: right-click it, **Extract All**.
-3. Double-click **Install.bat**, choose **Wardrobe Studio** or **Immersive**, and follow the steps. It says what it will do and waits for your yes.
+3. Double-click **Install.bat**, choose **Wardrobe Studio**, **Immersive** or **Immersive + Pause Menu**, and follow the steps. It says what it will do and waits for your yes.
 4. When the window says DONE, it names the program it installed for. Start the game with that one and load your story save.
 
 **It worked when** the pause menu has a **Wardrobe Studio** row (Wardrobe Studio), or the game's clothing stores sell our pieces
-(Immersive).
+(Immersive). With Immersive + Pause Menu you get both.
 
 Do not copy the files into place by hand: without the build step nothing shows up in the game.
 Keep the extracted folder: you need it to remove the mod.
@@ -102,19 +103,21 @@ Keep the extracted folder: you need it to remove the mod.
 <summary><b>Requirements in full, and which mod loader to use</b></summary>
 
 - Windows 10 or 11, 64-bit. Linux with Proton or Wine: see **On Linux** below.
-- About 2.5 GB of free disk space during the install. About 570 MB stays in use, plus the backups of the files it replaces.
+- About 2.5 GB of free disk space during the install, or 3.5 GB if it merges with another mod. About 570 MB stays in use, plus the backups of the files it replaces.
 - **A mod loader, already installed:** [ViceHook](https://github.com/0x000NULL/vicehook), or the copy that comes with
   Kerosene. Both are a file named `ViceHook.dll` in your `mods` folder, and only one may be there. The loader is not in
   the download. If it is missing, Install.bat opens the right folder so you can put it in.
-- **Or [VISE 0.9.1](https://github.com/letilav0/VISE/releases/tag/v0.9.1).** VISE 0.8.0 works too. Please do not use 0.9.0:
+- **Or [VISE 0.9.8](https://github.com/letilav0/VISE/releases/tag/v0.9.8).** VISE 0.9.1 and 0.8.0 work too. Please do not use 0.9.0:
   with it, a click on the Wardrobe Studio row in the pause menu may do nothing. Newer versions are not tested yet. The oldest
   version that works is 0.6.2.
 - When VISE is the loader, our plugin files go into VISE's `plugins` folder. If a real `ViceHook.dll` is also in `mods`, the
   two loaders compete: the files stay in `mods` for ViceHook and VISE adds the row. If the row does nothing with both
   installed, remove ViceHook and run Install.bat again so that VISE is the only loader. Do not copy VISE's own
-  `ViceHook.dll` (the one beside `vodka.exe` or `larp.exe`) into `mods`.
-- **Another program**, for example an AMD version of VODKA: it works when it has a `mods` folder and one of these loaders.
-  You choose its `.exe` in the installer.
+  `ViceHook.dll` (the one beside the program that runs the game) into `mods`.
+- **Does it work with what I play on?** Just try it. Install.bat finds the program by itself, or you point at its `.exe`. If it
+  does not work, [tell us](../../issues/new/choose) what you use and send `Install.log`, and we will try to add it.
+- **Does your launcher put its own `ViceHook.dll` into `mods`?** Leave it there. After you turn a mod menu on or off in the
+  launcher, or update the launcher, run Install.bat again.
 
 No game files are included: the installer builds everything from your own copy of the game. This project does not say where
 to get the game and does not answer questions about it.
@@ -125,14 +128,13 @@ to get the game and does not answer questions about it.
 <summary><b>On Linux</b></summary>
 
 We do not have a Linux PC, so this part rests on what players tell us. You need the Windows version of the program that runs
-the game (`vodka.exe`, `larp.exe`), started with Proton or Wine. VODKA's Linux package works that way.
-It does **not** work with PengVIn: that is a native Linux program, and it does not load mods made for Windows.
+the game, started with Proton or Wine. A native Linux program does **not** work: it does not load mods made for Windows.
 
 1. Close the game and extract the whole zip to a folder in your home folder.
 2. Open a terminal in that folder and run `wine cmd /c Install.bat`. Any Wine will do; it does not have to be the one that runs
    the game. No Wine? Add `Install.bat` to Steam as a non-Steam game, turn on Proton under **Compatibility**, and start it.
 3. No folder window opens on Linux. If the installer does not find your folders, type or paste the path and press Enter, for
-   example `/home/me/Games/VODKA/vodka.exe`. The name of the folder is enough too.
+   example `/home/me/Games/MyGame/game.exe`. The name of the folder is enough too.
 
 If it stops, send us `Install.log` from the extracted folder, and tell us which Wine or Proton you used.
 
@@ -143,8 +145,8 @@ If it stops, send us `Install.log` from the extracted folder, and tell us which 
 
 It works in four stages. Each one says what it will do and waits for your yes.
 
-- **Choose:** pick Wardrobe Studio or Immersive.
-- **Folders:** it looks for VODKA, LarpCity and LMB on your PC and shows what it found. Type the number of the one you
+- **Choose:** pick Wardrobe Studio, Immersive or Immersive + Pause Menu.
+- **Folders:** it looks for the programs that can run the game on your PC and shows what it found. Type the number of the one you
   play with. If yours is not in the list, choose **Somewhere else, or another program** and point at the `.exe` that
   runs the game. It can have any name. If we have not tested that program, the installer says so and asks first.
 - **Build:** it makes the files in a temporary folder, in one to three minutes (longer on a slow PC). Your game files are only read.
@@ -172,7 +174,11 @@ outfits stay.
 
 **Coming from the old Wardrobe Studio?** Do the same, and choose Wardrobe Studio when the installer asks.
 
-**Switching versions?** Only one can be installed at a time. Close the game, run **Install.bat** again and choose the other one.
+**Switching versions?** Only one can be installed at a time. Close the game, run **Install.bat** again and choose another one.
+
+**Did a launcher update move your game program to a new folder?** Your mods are not in there. Put your mod loader (VISE or
+ViceHook) in the new folder. Then run **Install.bat** again and choose the new folder. Your settings come along.
+Do this before you play and save: without the mod, the added pieces leave that save.
 
 </details>
 
@@ -188,7 +194,15 @@ outfits stay.
 
 If you play and save without the mod, the added pieces leave that save. The game's own clothes stay. With Wardrobe Studio
 you can install it again and take the pieces again for free.
-In Immersive you have to buy or find them again.
+In both Immersive versions you have to buy or find them again.
+
+**Installed for two programs that run the game?** Both use the same clothing files in your game folder.
+Uninstall.bat asks which one you want:
+- **Remove it from both:** everything goes in one run.
+- **Remove it only from one:** its plugin goes, and the clothing files stay for the other program. To remove it there too
+  later, run Uninstall.bat again.
+
+**Did Uninstall.bat stop?** Close the game, its launcher and the program it names. Run Uninstall.bat again, before you play.
 
 </details>
 
@@ -245,6 +259,7 @@ In Immersive you have to buy or find them again.
 - **Retagged:** costume heads and bodies that need it now hide the body parts underneath, so your character doesn't clip through them.
 - **Reslotted:** pieces in the wrong slot were moved. Putting on a badge no longer takes off your shirt and pants.
 - **Camera fixed:** over 400 pieces, such as belts, holsters and leg armor, now get the right camera view.
+- **Marked:** almost all our tiles have a small pink corner, so you can tell our pieces from the game's own.
 
 </details>
 
@@ -275,21 +290,21 @@ In Immersive you have to buy or find them again.
 <a name="known-limits"></a>
 <p><img src="docs/images/readme/head-known-limits.png" width="100%" alt="07 Known limits"></p>
 
-- **One game build, story mode only.** Made for 1.0.2.1. After a game update, remove it until a new release is out.
-- **Some NPC clothes clip or float**, since they were made for other bodies. Preview before you keep one. In Wardrobe Studio, the
-  ones that don't sit right yet are in **Experimental**, where you can still wear them. Immersive leaves those out, along with bag straps, mannequin
+- **One game version, story mode only.** Made for 1.0.2.1. After a game update, remove it until a new release is out.
+- **Some NPC clothes clip or float**, since they were made for other bodies. Preview before you keep one. On the pause menu pages, the
+  ones that don't sit right yet are in **Experimental**, where you can still wear them. The stores in Immersive leave those out, along with bag straps, mannequin
   parts and clothes made for bigger bodies.
-- **Tattoos in Immersive:** in the game's tattoo studios, a new tattoo does not replace an old one under it yet.
+- **Tattoos in both Immersive versions:** in the game's tattoo studios, a new tattoo does not replace an old one under it yet.
 - **Outfits in the world are an early version.** More places will come and some will move.
-- **The first open after starting the game** has failed once in testing (Wardrobe Studio); open it again and it comes up.
-- In Wardrobe Studio, some outfits use the game's own story clothes. Those are unlocked from the start while it is installed.
+- **The first open after starting the game** has failed once in testing (pause menu pages); open it again and it comes up.
+- Some outfits use the game's own story clothes. Those are unlocked from the start while the mod is installed.
 - Bugs we know about and have not fixed yet are in the [changelog](CHANGELOG.md), under **Known issues**.
 
 <details>
 <summary><b>The Wardrobe Studio row only resumes the game</b></summary>
 
-If you use VISE, look for a `ViceHook.dll` in your `mods` folder. If you copied it there from the folder with `vodka.exe` or
-`larp.exe`, close the game and delete the copy in `mods`. Keep the one beside the program: VISE needs it.
+If you use VISE, look for a `ViceHook.dll` in your `mods` folder. If you copied it there from the folder of the program
+that runs the game, close the game and delete the copy in `mods`. Keep the one beside the program: VISE needs it.
 
 </details>
 
@@ -297,23 +312,29 @@ If you use VISE, look for a `ViceHook.dll` in your `mods` folder. If you copied 
 <summary><b>Works with other mods</b></summary>
 
 - Mods that only add their own plugin, such as trainers, should work beside it.
-- It can clash with a mod that replaces the same game files: `mods\rpf\data.rpf`, `mods\rpf\common.rpf`, or the game's
-  clothing and shop lists. The game loads only one version of each.
-- Install.bat lists files of another mod under **ANOTHER MOD** before it replaces them. If you say yes they are backed
+- **Mods that change `data.rpf`, `common.rpf` or `script.rpf`:** the game loads only one version of each. Install.bat finds the
+  other mod's version, in your mods folder or in your game folder, and asks if you want to merge. Your own `data.rpf` in the
+  game folder is never changed. Run Install.bat again after you update or remove the other mod.
+- It can still clash with a mod that replaces the game's clothing or shop lists.
+- Install.bat lists other files of another mod under **ANOTHER MOD** before it replaces them. If you say yes they are backed
   up, and that mod may not work until you run Uninstall.bat.
+- **Kerosene:** if your outfits keep going back to other clothes, look in Player > Model Changer > **Wear Their Look**. While
+  **Keep It On** is on there, Kerosene puts its own look back. Turn it off or revert the look.
 - It cannot see a clash when the other mod keeps its clothing or shop lists in a different place.
 - **More Saved Outfits and Rename:** works beside ours. You need its version 1.0.1 or newer.
 - **Villain Wear:** dress with one of the two mods at a time.
 - **Mods that add their own row to the pause menu, such as GyroVI:** with VISE 0.6.2 or newer all the rows work side by side,
-  also with ViceHook installed. On a LarpCity version that has its own settings row in the pause menu, the other mod's row can
+  also with ViceHook installed. If the program you play with adds its own settings row to the pause menu, the other mod's row can
   still be missing and the Wardrobe Studio row can open that mod instead. Added, updated or removed VISE? Run Install.bat again.
 - **Homestead** adds its own **Homestead** row below Settings, but only while the pause menu has no rows of other mods.
   When Install.bat finds Homestead, it puts the Wardrobe Studio row under **Pause menu > Game**, below Exit, so both rows show.
-  Installed Homestead later? Run Install.bat again. On a LarpCity version with its own settings row,
+  Installed Homestead later? Run Install.bat again. If the program you play with adds its own settings row,
   Homestead adds no row: pause and press **H** to open it.
-- **TrueKeys with VODKA:** both change the keyboard. Set `Enabled = 0` in `bindings.ini`, beside `vodka.exe`, so that only
-  TrueKeys does it.
-- VODKA and LarpCity can share one game folder. If you have both, run Uninstall.bat before you play with the other one.
+- **TrueKeys:** if the program you play with has a `bindings.ini` beside it, both change the keyboard. Set `Enabled = 0` in that
+  file, so that only TrueKeys does it.
+- **Two programs on one game folder:** if you play with both, run Install.bat once for each and choose the same
+  version. Do not play with one that does not have the mod: the clothing files are in the shared game folder, and car sales
+  and other payouts then pay far too much.
 
 </details>
 
@@ -322,7 +343,7 @@ If you use VISE, look for a `ViceHook.dll` in your `mods` folder. If you copied 
 <a name="report-a-problem"></a>
 <p><img src="docs/images/readme/head-report-a-problem.png" width="100%" alt="08 Report a problem"></p>
 
-[Open an issue](../../issues/new/choose) and pick the form that fits. Say which version you have, Wardrobe Studio or Immersive.
+[Open an issue](../../issues/new/choose) and pick the form that fits. Say which version you have: Wardrobe Studio, Immersive or Immersive + Pause Menu.
 
 - **Clothing problem**: a piece in the wrong category, with a wrong tile, name or price, or that looks wrong.
 - **Salon or tattoo problem**: the same for hair, beards, make-up, nails, piercings, grillz and tattoos.
@@ -334,8 +355,8 @@ The clothing and salon forms need no log. Give the full menu path (category, sub
 <details>
 <summary><b>What to add to a bug report</b></summary>
 
-The bug form asks for VODKA or LarpCity, the loader version and the lines from `ViceHook.log` (in the `mods` folder; with only
-VISE: `vise.log`, beside `vodka.exe` or `larp.exe`). If the install stopped, add `Install.log` from the extracted folder.
+The bug form asks what you start the game with, the loader version and the lines from `ViceHook.log` (in the `mods` folder;
+with only VISE: `vise.log`, beside the program that runs the game). If the install stopped, add `Install.log` from the extracted folder.
 
 We write only file names into that log, but other programs may write your Windows user name there: **replace it before you
 paste**.
@@ -353,6 +374,8 @@ Please do not post links to game files or ask where to get the game. Such posts 
 <p><img src="docs/images/readme/head-credits.png" width="100%" alt="09 Credits"></p>
 
 Leonida Outfitters by SirReborn. Built with the assistance of Claude (Anthropic).
+
+Thanks to **Vari_Ares** for the idea of the pink corner on our tiles.
 
 <details>
 <summary><b>Built on and with</b></summary>

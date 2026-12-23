@@ -13,7 +13,8 @@ in these files:
 | `setup/look.py` | How the installer looks: colors, choices, progress bar |
 | `setup/setup.py` | Checks your game version, builds the files, backs up, installs, puts everything back |
 | `setup/tools/psinw/` | Writes our pieces, sections, names and prices into copies of the game's lists |
-| `setup/tools/psinw/immersive.py` | Immersive version: puts our pieces, prices and racks into copies of the game's stores |
+| `setup/tools/psinw/immersive.py` | Both Immersive versions: puts our pieces, prices and racks into copies of the game's stores |
+| `setup/tools/psinw/menuprice.py` | Immersive + Pause Menu: gives a price to what no store sells |
 | `setup/icons.py` | Makes the three pictures of the choice box from your own copy of the game |
 | `setup/supported.json` | SHA-256 of the game files the setup reads, to check your game version |
 
@@ -28,7 +29,7 @@ servers for your own PC and a download of a public name list. The setup uses non
 | `uikit/` | `UiKit.dll`: draws messages on the screen and reads keyboard and pad |
 | `wsarchives/` | `WardrobeStudioArchives.dll`: lets the game load the files the setup built |
 | `viserow/` | `0-WardrobeStudioRow.asi`: the Wardrobe Studio row in the pause menu when you use VISE |
-| `worldoutfits/` | `WorldOutfits.asi`: the outfits you find in the world (Immersive version only) |
+| `worldoutfits/` | `WorldOutfits.asi`: the outfits you find in the world (both Immersive versions) |
 | `shared/` | The ViceHook plugin SDK and the header of UiKit |
 
 ## Files in the zip you cannot read as text

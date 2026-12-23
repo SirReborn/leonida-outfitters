@@ -9,5 +9,6 @@ int markedWorn(int inventory, unsigned item, unsigned* slot);
 void tick();
 bool running();
 int percent();
+bool clothesLoaded();
 void checkPage();
 }

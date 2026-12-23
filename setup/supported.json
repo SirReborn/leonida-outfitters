@@ -1,6 +1,7 @@
 {
  "build": "1.0.2.1",
  "pe_timestamp": 1794606036,
+ "pause_head": "732da27d574d99b396cb5d71e6c9dfac60bbf3e923a15130f9f021f38a84c13a",
  "sha256": {
   "exe": "e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993",
   "catalog_rpf": "a7dac3a95968c206fd95c239bf35f31f2b29dd21f2859d9b94b27c43e471332c",

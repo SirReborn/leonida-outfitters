@@ -4,7 +4,7 @@
 This page is for doing it by hand in a command window. Python is included: where a command says `python`, use
 `python\python.exe` from this folder, or your own Python 3.10 or newer.
 
-Wardrobe Studio adds over 24,000 pieces (colours included), new sections, more than 2,300 outfits in the game's own Outfits page and our own
+Wardrobe Studio adds over 24,000 pieces (colours included), new sections, more than 2,900 outfits in the game's own Outfits page and our own
 shop page to the game's own wardrobe, and hairstyles, hair colours, make-up, nails, piercings, grillz and tattoos to its salon and tattoo pages. To do that,
 the game's item files have to be changed. Those files belong to the game, so we do not put them in the download.
 **This setup makes them on your PC, from your own game.** The download only holds what Wardrobe Studio adds: lists of
@@ -14,14 +14,13 @@ piece numbers, section names, our own piece names and prices, and our own pictur
 - The game, version **1.0.2.1** (the setup checks it and stops if your version is different).
 - The Wardrobe Studio plugin in your `mods` folder (from the same download).
 - About **2 GB free disk space** while it runs (it leaves about 520 MB behind).
-- A mod loader: a `ViceHook.dll` in your `mods` folder (whichever one you use), or VISE 0.9.1. It is not in this download.
-  VISE 0.8.0 works too, and 0.6.2 is the oldest that works. With 0.9.0, a click on the Wardrobe Studio row in the pause menu may do nothing.
+- A mod loader: a `ViceHook.dll` in your `mods` folder (whichever one you use), or VISE 0.9.8. It is not in this download.
+  VISE 0.9.1 and 0.8.0 work too, and 0.6.2 is the oldest that works. With 0.9.0, a click on the Wardrobe Studio row in the pause menu may do nothing.
 - The game **closed**.
 
 ## Steps
 1. Unzip the setup folder into your `mods` folder (the one with `ViceHook.dll`) or anywhere else.
-   `python setup.py find` shows which mods folder and game folder the setup would use (it looks for LarpCity and
-   VODKA; if it finds nothing, name them with `--mods "<folder>"` and `--game "<folder>"`). You can leave out
+   `python setup.py find` shows which mods folder and game folder the setup would use (if it finds nothing, name them with `--mods "<folder>"` and `--game "<folder>"`). You can leave out
    `--mods` and `--game` below: the setup then shows what it found and asks before it uses it.
 2. Open a command window in that folder and check your game first:
    `python setup.py check --game "<your game folder>"`
@@ -33,20 +32,20 @@ piece numbers, section names, our own piece names and prices, and our own pictur
    each of our mods it finds there (Wardrobe Studio, Animations, World Builder), and on LarpCity v1.4 or newer
    also LarpCity's own "LARP settings" row (`--layer-row on|off` to choose yourself). The pause menu holds 11 rows at most. `--keep-work` keeps its work
    folder (about 1 GB), so a later change of the pause-menu rows does not need a full build.
-   For the Immersive version add `--edition immersive`. Its outfits plugin and its settings are put in place by `Install.bat` only.
+   For Immersive add `--edition immersive`, for Immersive + Pause Menu `--edition immersive-menu`. Their outfits plugin and settings are put in place by `Install.bat` only.
 4. Install them (game closed):
    `python setup.py install --game "<your game folder>" --mods "<your mods folder>" --from "<the folder of step 3>"`
    Before it copies anything, it makes a backup of every file it would replace.
-5. Start the game. Open the wardrobe: the new pieces are in their sections, marked with a pink "WS" tile.
+5. Start the game. Open the wardrobe: the new pieces are in their sections, almost all with a small pink corner on the tile.
 
 ## Remove it
 `python setup.py uninstall --game "<your game folder>" --mods "<your mods folder>"` (game closed)
 puts back every file exactly as it was before step 4, and removes what the setup added.
 **Before you remove Wardrobe Studio, take its pieces off your character and save.** If you play and
 save without Wardrobe Studio, the added pieces leave that save. The game's own clothes stay. Install it again and you
-can take the pieces again for free.
+can take the pieces again for free. In both Immersive versions you have to buy or find them again.
 
-## After you add or remove one of our other mods, or update LarpCity
+## After you add or remove one of our other mods, or update the program you play with
 With VISE, the Wardrobe Studio row is added by VISE each time the game starts, so it stands beside the rows of other VISE mods: the
 setup puts `0-WardrobeStudioRow.asi` into VISE's `plugins` folder for that. If you add VISE later, or take it out, run
 the setup again, so that the row is there. If another mod of this set has a row in the pause menu too, all of its rows

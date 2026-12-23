@@ -262,10 +262,18 @@ void readPlace(const Ped& p) {
 bool makeChair() {
     ++g_modelsOpen;
     bool loaded = false;
-    for (int i = 0; i < 300 && !loaded; ++i) {
-        vh::invoke<void>(kRequestModel, kChairModel, FALSE);
-        loaded = yes(vh::invoke<uint64_t>(kModelLoaded, kChairModel));
-        if (!loaded) WAIT(0);
+
+    for (int round = 0; round < 2 && !loaded; ++round) {
+        const uint64_t since = ws::now();
+        while (!loaded && ws::now() - since < 5000) {
+            vh::invoke<void>(kRequestModel, kChairModel, FALSE);
+            loaded = yes(vh::invoke<uint64_t>(kModelLoaded, kChairModel));
+            if (!loaded) WAIT(0);
+        }
+        if (loaded || round) break;
+        ws::log("salon: the model %08X did not load in 5 s: asked again", unsigned(kChairModel));
+        vh::invoke<void>(kModelDone, kChairModel);
+        WAIT(250);
     }
     std::string why;
     const bool made = loaded && vspawn::object(kChairModel, vec(g_at[0], g_at[1], g_at[2]), &g_chair, &why) && ws::exists(g_chair);

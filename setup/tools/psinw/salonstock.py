@@ -25,12 +25,12 @@ TABS = {JASON: {'Short': 0x5E517CCD, 'Medium': 0x1604311A, 'Long': 0xD91927A4, '
                 'Full Beards': BEARDS, 'Goatees & Chins': 0x348A6614, 'Moustaches': 0xC0040E69},
         LUCIA: {'Short': 0x22F359AA, 'Medium': 0xE2C6AB85, 'Long': 0xAE117866, 'Afros': 0xB31E0730}}
 # the game: Signature colours 40 to 120, middle about 60; sold ones by family: Black 48, Brown 52, Blonde 55, Bleached 57, Platinum 75, Dyed 105 (middle)
-COLOUR_USD = {'Black': 50, 'Brown': 50, 'Blonde': 55, 'Bleached': 60, 'Redhead': 60, 'Grey': 60, 'More Shades': 60, 'Platinum': 70, 'Dyed': 80, 'Dyed 2': 80}
+COLOUR_USD = {'Black': 50, 'Brown': 50, 'Blonde': 55, 'Bleached': 60, 'Redhead': 60, 'Grey': 60, 'Streaks & Tips': 80, 'Platinum': 70, 'Dyed Warm': 80, 'Dyed Cool': 80}
 COLOUR_TAB = {0x619BFE8A: 'Black', 0x13F7A829: 'Brown', 0x02088526: 'Blonde', 0x71055ED9: 'Platinum', 0x85801E27: 'Bleached', 0x553867B1: 'Redhead', 0xE8608A38: 'Grey',
-              0x17CD9E12: 'Dyed', 0x4E5D37F6: 'Dyed 2', 0x3CBAFD1A: 'More Shades', 0xADA86A09: 'Black', 0x48FE9ADC: 'Brown', 0xAD2548C9: 'Blonde', 0xDFE47AC0: 'Platinum',
-              0x6AECB73E: 'Bleached', 0x79CF9F85: 'Redhead', 0xE5DAB467: 'Grey', 0x7D39E529: 'Dyed', 0x1458D704: 'Dyed 2', 0xE52974DA: 'More Shades', 0xE45B09D6: 'Black',
-              0x10B5033B: 'Brown', 0xE3911A2C: 'Blonde', 0xF2A183B5: 'Platinum', 0x7A49A272: 'Bleached', 0x203FD07C: 'Redhead', 0x6CF6EA50: 'Grey', 0x480C6825: 'Dyed',
-              0xDBA1FAB1: 'Dyed 2', 0xC10DB51E: 'More Shades'}
+              0x17CD9E12: 'Dyed Warm', 0x4E5D37F6: 'Dyed Cool', 0x3CBAFD1A: 'Streaks & Tips', 0xADA86A09: 'Black', 0x48FE9ADC: 'Brown', 0xAD2548C9: 'Blonde', 0xDFE47AC0: 'Platinum',
+              0x6AECB73E: 'Bleached', 0x79CF9F85: 'Redhead', 0xE5DAB467: 'Grey', 0x7D39E529: 'Dyed Warm', 0x1458D704: 'Dyed Cool', 0xE52974DA: 'Streaks & Tips', 0xE45B09D6: 'Black',
+              0x10B5033B: 'Brown', 0xE3911A2C: 'Blonde', 0xF2A183B5: 'Platinum', 0x7A49A272: 'Bleached', 0x203FD07C: 'Redhead', 0x6CF6EA50: 'Grey', 0x480C6825: 'Dyed Warm',
+              0xDBA1FAB1: 'Dyed Cool', 0xC10DB51E: 'Streaks & Tips'}
 NOT_COSMETIC = {'432F5278'}                                        # a clothing record: the salon page cannot buy it
 
 
@@ -55,6 +55,11 @@ def wanted():
         out.append((r, NAILS if r['group'] == 'Nails' and r['who'] == 'Lucia' else JASON if r['who'] == 'Jason' else LUCIA, shops))
     assert len({r['kit'] for r, _, _ in out}) == len(out), 'a look twice'
     return out
+
+
+def signature():
+    "our signature colours: id -> (price, [salon names])"
+    p = RO + 'signature.tsv'; return {int(r['id'], 16): (int(r['price']), [x.strip() for x in r['shops'].split(';')]) for r in tsv(p)} if os.path.isfile(p) else {}
 
 
 def moves(): return [(JASON if r['who'] == 'Jason' else LUCIA, r['list_no'], r['to']) for r in tsv(RO + 'moves.tsv')]
@@ -114,14 +119,14 @@ def main(base, out):
         b, o, _ = s.stock_record(t, FREE_STORE[t]); L = s.pairs(b, o)
         set_stock(t, FREE_STORE[t], [(i, SIG_COLOUR) if (i, k) in gone else (i, k) for i, k in L]); log.append(f'{t:08X}: {len(gone)} doubled colours of the game out of our tabs')
     # ---- what no shop sells: colours, and nails of the game
-    q = Price(rd('price.zmt')); bi = q.map(M_BAC)[0]; NM = names(); X17 = sorted(n for n in S if n != "Sara's Unisex"); BS = sorted({x for r, t, shops in W if r['group'] == 'Facial Hair' for x in shops}); extra = []
+    q = Price(rd('price.zmt')); bi = q.map(M_BAC)[0]; NM = names(); X17 = sorted(n for n in S if n != "Sara's Unisex"); BS = sorted({x for r, t, shops in W if r['group'] == 'Facial Hair' for x in shops}); extra = []; SG = signature(); assert all(x in X17 for _, L in SG.values() for x in L), 'signature.tsv names another shop'
     cash = lambda i: [u for c in q.costs_of(bi, q.find(M_BAC, i)[1]) if c[2] == COST_SHOP_DEFAULT for _, u in c[5]]
     real = {t: {i for b, o in s.records(R_INV, 40) if u32(B[b], o) not in FREE_STORE.values() and u32(B[b], o + 4) == t for i, _ in s.pairs(b, o + 8)} | {i for i, _ in s.pairs(*s.stock_record(t, 'default')[:2])} for t in (JASON, LUCIA, NAILS)}      # sold by the game, per character
     for t in (JASON, LUCIA):
         for k in nodes[t]:
             if k in COLOUR_TAB:
-                for i in set(ents(t, k)) - real[t]: extra.append((i, t, k, X17 if par[t][k] == HAIR_COLOUR else BS, None if cash(i) else COLOUR_USD[COLOUR_TAB[k]]))
-        extra += [(i, t, SIG_COLOUR, X17, None) for i, k in s.pairs(*s.stock_record(t, FREE_STORE[t])[:2]) if k == SIG_COLOUR and i not in real[t]]
+                for i in set(ents(t, k)) - real[t]: extra.append((i, t, k, SG[i][1] if i in SG else X17 if par[t][k] == HAIR_COLOUR else BS, None if cash(i) else SG[i][0] if i in SG else COLOUR_USD[COLOUR_TAB[k]]))
+        extra += [(i, t, SIG_COLOUR, SG[i][1] if i in SG else X17, SG[i][0] if i in SG else None) for i, k in s.pairs(*s.stock_record(t, FREE_STORE[t])[:2]) if k == SIG_COLOUR and i not in real[t]]
     NODE = {0x58D3C6EF: SHORT, 0x63B06865: LONG, 0x7D49E857: TOE}; have = {i: k for k in nodes[NAILS] for i in ents(NAILS, k)}; ownnails = {int(r['kit'], 16) for r, t, _ in W if t == NAILS}
     loose = [(NODE[k], e) for k in NODE for e in raw(LUCIA, k) if u32(e, 0) not in real[NAILS] | ownnails]; extra += [(u32(e, 0), NAILS, have.get(u32(e, 0), k), [n for n in X17 if NAILS in S[n]], None) for k, e in loose]
     # ---- nail counter
