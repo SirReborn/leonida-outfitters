@@ -344,7 +344,7 @@ void load() {
         fclose(nk);
         for (Piece& p : g_pieces) if (no.count(p.id)) { p.sent = 2; p.reported = true; given++; }
     }
-    ws::log("autoadd: %d pieces listed, %d of them the game's own (never given), %d given up earlier (not kept by the game)",
+    ws::log("autoadd: %d pieces listed, %d of them with a price (given only when worn), %d given up earlier (not kept by the game)",
             (int)g_pieces.size(), games, given);
     g_nextScan = ws::now() + 8000;
     QueryPerformanceFrequency(&g_qpf);
@@ -378,7 +378,8 @@ void wearing(const unsigned* items, int n, const char* why) {
         }
         for (Piece& p : g_pieces) {
             if (p.id != item) continue;
-            if (!p.game && (p.who == w || p.who == '?') && p.sent < 2 && p.fails < kMaxFails && t - p.tried > 10000) {
+
+            if ((p.who == w || p.who == '?') && p.sent < 2 && p.fails < kMaxFails && t - p.tried > 10000) {
                 addOne(inv, p);
                 g_addedInRun = 0;
                 ws::log("own worn: %08X is worn but was not owned (%s): added to the wardrobe", item, why);

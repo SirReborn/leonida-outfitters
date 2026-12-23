@@ -109,12 +109,12 @@ m0, m1 = mods(q0), mods(q1); ok('price modifiers unchanged; the free ones name n
 ok('no price modifier on a look of ours', not [i for i in price if m1[1].get(i)])
 # ---- texts, add list, file rules, unlocks
 with tempfile.TemporaryDirectory() as tmp:
-    def dump(d): subprocess.run([sys.executable, '-I', T + '/textwrite.py', 'dump', os.path.join(d, 'menu.zldbmt'), tmp + '/m'], check=True, capture_output=True); return json.load(open(tmp + '/m', encoding='utf-8'))
+    def dump(d): subprocess.run([sys.executable, '-I', '-X', 'utf8', T + '/textwrite.py', 'dump', os.path.join(d, 'menu.zldbmt'), tmp + '/m'], check=True, capture_output=True); return json.load(open(tmp + '/m', encoding='utf-8'))
     a, b = dump(A), dump(O); ok('texts: old ones the same, one new (Extra Long Nails), one changed (Beards & Stubble)', {k: v for k, v in b.items() if a.get(k) != v} == {f'0x{XL:08X}': 'Extra Long Nails', '0x462ECB76': 'Beards & Stubble'} and set(a) <= set(b))
     ok('every colour group and new tab of the nail counter has a name', all(b.get('0x' + X(q[-1])) for q, *_ in t1[N] if q[-1] not in n0))
 NM = {int(l[0], 16): l[5] for l in (x.split('\t') for x in open(os.path.join(sys.argv[4], 'salon', 'items.tsv'), encoding='utf-8').read().split('\n')) if len(l) > 5 and l[0][0] != '#'}
 gr = [[NM[i] for i in ids(n)] for t in (J, L, N) for n in t1[t] if n[1] == GROUP and set(ids(n)) <= set(NM)]
 ok('names: the looks behind one tile all have different names', all(len(set(g)) == len(g) for g in gr), (len(gr), 'tiles'))
 ok('add list unchanged, no salon look in it', rd(A, 'added.txt') == rd(O, 'added.txt') and not {l.split()[0].upper() for l in rd(O, 'added.txt').decode().split('\n') if l.split()} & set(map(X, price)))
-for n in ('shop.zmt', 'price.zmt'): ok('rules, fixcheck ' + n, all(subprocess.run([sys.executable, '-I', f'{T}/{c}', os.path.join(O, n)], capture_output=True).returncode == 0 for c in ('rules.py', 'fixcheck.py')))
+for n in ('shop.zmt', 'price.zmt'): ok('rules, fixcheck ' + n, all(subprocess.run([sys.executable, '-I', '-X', 'utf8', f'{T}/{c}', os.path.join(O, n)], capture_output=True).returncode == 0 for c in ('rules.py', 'fixcheck.py')))
 print('ALL GOOD' if not bad else f'{bad} BAD'); sys.exit(bool(bad))

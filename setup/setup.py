@@ -194,7 +194,7 @@ def pe_timestamp(path):
 
 
 def tool_name(args):
-    return os.path.basename(args[2] if args[0] == sys.executable and args[1] == '-I' else args[0])
+    return os.path.basename(next((a for a in args[1:] if str(a).endswith('.py')), args[0]) if args[0] == sys.executable else args[0])
 
 
 def crash_code(code):
@@ -264,7 +264,8 @@ def run(args, out=None, cwd=None, ok=(0,), env=(), again=True):
 
 
 def py(tool, *args, out=None, ok=(0,), env=(), again=True):
-    return run([sys.executable, '-I', os.path.join(TOOLS, tool)] + [str(a) for a in args], out=out, ok=ok, env=env, again=again)
+    # -X utf8: with -I Python ignores PYTHONIOENCODING, and a folder name in other letters would stop the script
+    return run([sys.executable, '-I', '-X', 'utf8', os.path.join(TOOLS, tool)] + [str(a) for a in args], out=out, ok=ok, env=env, again=again)
 
 
 def draft(tool, *args, **kw):
@@ -995,7 +996,7 @@ def start_ours(c):
     try:
         with open(os.path.join(w, 'spec.json'), 'w', encoding='utf-8') as f: json.dump(spec, f)
         with open(os.path.join(w, 'ours.log'), 'w', encoding='utf-8') as f:
-            c.ours = subprocess.Popen([sys.executable, '-I', '-B', os.path.join(HERE, 'tools', 'onepass', 'ours.py'), 'all', os.path.join(w, 'spec.json')], stdin=subprocess.DEVNULL, stdout=f, stderr=f,
+            c.ours = subprocess.Popen([sys.executable, '-I', '-X', 'utf8', '-B', os.path.join(HERE, 'tools', 'onepass', 'ours.py'), 'all', os.path.join(w, 'spec.json')], stdin=subprocess.DEVNULL, stdout=f, stderr=f,
                                       creationflags=getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0) | getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     except OSError as e: log(f'  our archives: {e}')
 
@@ -1084,7 +1085,7 @@ def npc_bags(c, M):
     done = {'data': 0, 'common': 0}; d = os.path.join(HERE, 'tools', 'npcbags')
     if os.path.isdir(d):
         import subprocess
-        r = subprocess.run([sys.executable, '-I', os.path.join(d, 'prop_build.py'), VICERPF, c.g['exe'], c.game, *(os.path.join(M, 'rpf', f) for f in ('data.rpf', 'common.rpf')), os.path.join(c.work, 'npcbags'), c.B('npc_bags.json')],
+        r = subprocess.run([sys.executable, '-I', '-X', 'utf8', os.path.join(d, 'prop_build.py'), VICERPF, c.g['exe'], c.game, *(os.path.join(M, 'rpf', f) for f in ('data.rpf', 'common.rpf')), os.path.join(c.work, 'npcbags'), c.B('npc_bags.json')],
                            capture_output=True, text=True, encoding='utf-8', errors='replace', creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         for l in (r.stdout + r.stderr).splitlines(): log(l)
         if r.returncode == 0: return
@@ -1327,7 +1328,7 @@ def verify_packed(out, wb, g, c):
         same = r.returncode == 0 and r.stdout == open(B(built), 'rb').read()
         return [f'read back {built}: {"= built" if same else "DIFFERENT"}'], [] if same else [built]
     def deep(a):
-        r = start([VICERPF, 'verify', '--exe', exe, '--data', '--deep', a], capture_output=True, text=True); t = last(r.stdout)
+        r = start([VICERPF, 'verify', '--exe', exe, '--data', '--deep', a], capture_output=True, text=True, encoding='utf-8', errors='replace'); t = last(r.stdout)
         return [f'verify {os.path.basename(a)}: {t}'], [] if r.returncode == 0 and ' 0 problems' in t else [os.path.basename(a)]
     archives = [f'{I}/catalog_shop_sp.rpf', f'{I}/catalog_price_sp.rpf', f'{I}/catalog_sp.rpf', f'{I}/catalog_awards_sp.rpf', lang,
                 *[f'{M}/rpf/{a}' for a in ('data.rpf', 'common.rpf', *(['script.rpf'] if need['scenes'] else [])) if a not in other]] + ([f'{P}/{BLIPS}'] if need['icons'] else [])
@@ -1341,7 +1342,7 @@ def verify_packed(out, wb, g, c):
     for game_rel, ours, want in (('data.rpf', f'{M}/rpf/data.rpf', ((2 if by_vise else 3) + sign['data']) + bags['data']), ('common.rpf', f'{M}/rpf/common.rpf', 1 + sign['common'] + bags['common']),
                                  *([('script.rpf', f'{M}/rpf/script.rpf', len(need['scenes']))] if need['scenes'] else [])):
         if game_rel in other: continue
-        r = start([VICERPF, 'diff', '--exe', exe, os.path.join(os.path.dirname(exe), game_rel), ours], capture_output=True, text=True)
+        r = start([VICERPF, 'diff', '--exe', exe, os.path.join(os.path.dirname(exe), game_rel), ours], capture_output=True, text=True, encoding='utf-8', errors='replace')
         t = [l for l in r.stdout.splitlines() if l.strip()]
         n = sum(1 for l in t if l[:1] in '~+-' and '.rpf (' not in l)
         log(f'  {game_rel} vs game: ' + '; '.join(t[-1:]) + f' ({n} entries of ours)')

@@ -7,6 +7,12 @@ How versions after 1.0.0 work: 1.0.0 has every reviewed piece. Pieces that do no
 **Experimental** section. Each later version moves a batch of fixed pieces to their proper place and names
 them here, under "Fixed" ("these pieces can now be worn properly"), with each piece's new menu path.
 
+## [2.1.1] - 2026-12-24
+
+### Fixed
+- In both Immersive versions, clothes you wear indoors now become yours for free, so you can save the outfit. Before, saving could stop with a message that some of the clothes don't belong to you.
+- Install.bat no longer stops with "UnicodeEncodeError" when a folder name has letters such as Cyrillic, Chinese or Polish ones.
+
 ## [2.1.0] - 2026-12-23
 
 ### Added

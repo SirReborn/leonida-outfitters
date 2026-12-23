@@ -21,7 +21,7 @@ def full(f):
 items = lambda raw: [int.from_bytes(raw[k:k + 4], 'little') for k in range(0, len(raw), 24)]
 tmp = tempfile.mkdtemp(); atexit.register(shutil.rmtree, tmp, True)
 def labels(f):
-    q = subprocess.run([sys.executable, '-I', T + 'textwrite.py', 'dump', f, tmp + '/m.json'], capture_output=True); assert not q.returncode, q.stderr; return json.load(open(tmp + '/m.json', encoding='utf-8'))
+    q = subprocess.run([sys.executable, '-I', '-X', 'utf8', T + 'textwrite.py', 'dump', f, tmp + '/m.json'], capture_output=True); assert not q.returncode, q.stderr; return json.load(open(tmp + '/m.json', encoding='utf-8'))
 # ---- what is wanted: straight from the lists; the stores of a studio from the game's own shop table
 ident = {r['name']: (int(r['jason_store'], 16), int(r['lucia_store'], 16)) for r in rd(R + 'studios.tsv')}
 fang = ident.pop('Electric Fang', None); ok("ten studios and Electric Fang", len(ident) == 10 and fang, sorted(ident)); ident['Inked Mermaid'] = ident.get('The Inked Mermaid'); ten = [k for k in ident if k != 'Inked Mermaid']
@@ -34,7 +34,7 @@ for r in prc:
     i = int(r['kit'], 16); assert i not in price; price[i] = int(r['price']); sect[i] = r['kind']; name[i] = r['name']; [want[ident[x][r['who'] == 'Lucia']].add(i) for x in r['shops'].split('; ')]
 ok('the lists', tat and prc and 0x72F90962 not in price, f'{len(tat)} tattoos, {len(prc)} piercings and grillz')
 # ---- shop
-for f in ('shop.zmt', 'price.zmt'): ok(f + ': rules, fixcheck', all(subprocess.run([sys.executable, '-I', T + t, out + f], capture_output=True).returncode == 0 for t in ('rules.py', 'fixcheck.py')))
+for f in ('shop.zmt', 'price.zmt'): ok(f + ': rules, fixcheck', all(subprocess.run([sys.executable, '-I', '-X', 'utf8', T + t, out + f], capture_output=True).returncode == 0 for t in ('rules.py', 'fixcheck.py')))
 (t0, d0, i0), (t1, d1, i1) = full(base + 'shop.zmt'), full(out + 'shop.zmt'); mine = {k for v in ident.values() for k in v}; S = lambda a, b: a >= b if LATER else a == b
 ok('every other shop type: tree the same', S(set(t1), set(t0)) and all(t1.get(k) == v for k, v in t0.items() if k not in (J, L)), len(t0)); ok('default stock of every type the same', all(d1.get(k) == v for k, v in d0.items()) and S(set(d1), set(d0)))
 ok('every store that is not one of the 20 the same (Electric Fang, our own page, salons, clothing)', len(mine) == 20 and S(set(i1), set(i0)) and all(i1.get(k) == v for k, v in i0.items() if k not in mine), len(i0) - 20)
@@ -75,7 +75,7 @@ mod = [l for l in p1 if '1766D9DD' in l and l.startswith('BundlePriceModifiers')
 u, q = ([l.split() for l in open(x + 'added.txt')] for x in (base, out)); mk = {y[0].upper() for x, y in zip(u, q) if x != y}; on = {x[0].upper() for x in u if x} & mineid
 ok('add list: mark g on ours, nothing else', len(u) == len(q) and all(y == x or y == x + ['g'] for x, y in zip(u, q)) and (mk >= on if LATER else mk == on) and all(y[-1] == 'g' for y in q if y and y[0].upper() in mineid), len(on))
 # ---- the 2.0 pack behind it
-open(tmp + '/ids', 'w').write('\n'.join(sorted(mineid)) + '\n'); r = subprocess.run([sys.executable, '-I', T + 'buycheck.py', BUILD + 'awards_final.zmt', tmp + '/ids'], capture_output=True, text=True); ok('pack: all visible, unlocked, can be bought', r.returncode == 0, r.stdout.strip().replace('\n', ' ')[-90:])
+open(tmp + '/ids', 'w').write('\n'.join(sorted(mineid)) + '\n'); r = subprocess.run([sys.executable, '-I', '-X', 'utf8', T + 'buycheck.py', BUILD + 'awards_final.zmt', tmp + '/ids'], capture_output=True, text=True, encoding='utf-8', errors='replace'); ok('pack: all visible, unlocked, can be bought', r.returncode == 0, r.stdout.strip().replace('\n', ' ')[-90:])
 sw = open(BUILD + 'swatches_final.zmt', 'rb').read(); q = Swatches(sw); ok('pack: every piece has a tile picture record', not [i for i in price if i not in q.by_id])
 nc = [r['kit'] for r in tat + prc if not r['camera_value']]; print(f'note {len(nc)} pieces have no camera place in the list')
 print('RESULT', 'BAD' if bad else 'good', bad); sys.exit(bool(bad))

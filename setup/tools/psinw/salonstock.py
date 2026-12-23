@@ -171,7 +171,7 @@ def main(base, out):
     open(os.path.join(out, 'price.zmt'), 'wb').write(q.p.build())
     # ---- text, add list, plan
     j = os.path.join(out, 'salon_text.json'); json.dump({f'0x{XLONG:08X}': XLONG_TEXT, f'0x{BEARDS:08X}': BEARDS_TEXT}, open(j, 'w'))
-    subprocess.run([sys.executable, '-I', T + '/textwrite.py', 'add', os.path.join(base, 'menu.zldbmt'), os.path.join(out, 'menu.zldbmt'), j], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([sys.executable, '-I', '-X', 'utf8', T + '/textwrite.py', 'add', os.path.join(base, 'menu.zldbmt'), os.path.join(out, 'menu.zldbmt'), j], check=True, stdout=subprocess.DEVNULL)
     shutil.copyfile(os.path.join(base, 'added.txt'), os.path.join(out, 'added.txt'))      # salon looks are style records, never in the clothing list
     with open(os.path.join(out, 'salon_plan.tsv'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('salon\twho\ttree\tstore\titem\tleaf\tprice\tname\n'); f.writelines('\t'.join(x) + '\n' for x in plan)

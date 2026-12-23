@@ -51,7 +51,7 @@ servers for your own PC and a download of a public name list. The setup uses non
 - Game files. There are none here or in the zip.
 
 ## Check the download
-- The release page shows the SHA-256 of the zip. In PowerShell: `Get-FileHash leonida-outfitters-2.0.0.zip`
+- The release page shows the SHA-256 of the zip. In PowerShell: `Get-FileHash leonida-outfitters-2.1.1.zip`
 - `SHA256SUMS.txt` in the zip lists every file. The installer scripts there are the same files as here.
 
 ## Build it yourself

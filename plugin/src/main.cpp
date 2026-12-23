@@ -51,7 +51,7 @@ void scriptMain() {
     tattoopage::load();
     choicebox::tattoo = &tattoopage::open;
     autoadd::load();
-    ws::log("Wardrobe Studio 2.1.0 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
+    ws::log("Wardrobe Studio 2.1.1 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
     for (;;) {
         ownedindex::tick();
         payoutfix::tick();

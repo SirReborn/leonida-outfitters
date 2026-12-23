@@ -68,7 +68,7 @@ def main(base, out):
         cb = last_block(q.p, T_COST); set_arr(q.p, q.p.bdata[bi], hit + COSTS_AT, cb, append(q.p, cb, q.new_cost(COST_SHOP_DEFAULT, int(r['price']))), 1)
     open(j(out, 'price.zmt'), 'wb').write(q.p.build())
     json.dump(labels, open(j(out, 'text.json'), 'w', encoding='utf-8'), indent=1)
-    q = subprocess.run([sys.executable, '-I', T + 'textwrite.py', 'add', j(base, 'menu.zldbmt'), j(out, 'menu.zldbmt'), j(out, 'text.json')], capture_output=True, text=True)
+    q = subprocess.run([sys.executable, '-I', '-X', 'utf8', T + 'textwrite.py', 'add', j(base, 'menu.zldbmt'), j(out, 'menu.zldbmt'), j(out, 'text.json')], capture_output=True, text=True, encoding='utf-8', errors='replace')
     if q.returncode: sys.exit('textwrite.py failed: ' + (q.stdout + q.stderr)[-800:])
     # sold pieces are not handed out for free: mark g (only pieces that stand on the add list; tattoos never do)
     own = {r['kit'] for r in tat + prc}; ls = open(j(base, 'added.txt'), 'rb').read().decode('ascii').split('\n'); n = 0

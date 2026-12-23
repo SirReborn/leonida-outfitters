@@ -245,7 +245,7 @@ def build(d, src, out):
     wr(q.p.build(), out, 'price.zmt')
     tj = os.path.join(out, 'text.json')
     wr(json.dumps({f'0x{k:08X}': v for k, v in text.items()}, indent=1).encode(), tj)
-    if text: subprocess.run([sys.executable, '-I', os.path.join(HERE, 'textwrite.py'), 'add', os.path.join(src, 'menu.zldbmt'), os.path.join(out, 'menu.zldbmt'), tj], check=True, stdout=subprocess.DEVNULL)
+    if text: subprocess.run([sys.executable, '-I', '-X', 'utf8', os.path.join(HERE, 'textwrite.py'), 'add', os.path.join(src, 'menu.zldbmt'), os.path.join(out, 'menu.zldbmt'), tj], check=True, stdout=subprocess.DEVNULL)
     else: wr(rd(src, 'menu.zldbmt'), out, 'menu.zldbmt')
     want, marked, ls = {k for k, v in price.items() if v[1]}, set(), rd(src, 'added.txt').decode('ascii').split('\n')
     for i, l in enumerate(ls):
@@ -372,7 +372,7 @@ def whole(s):
 
 
 def dump_text(p):
-    t = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'textwrite.py'), 'dump', p], capture_output=True, check=True).stdout
+    t = subprocess.run([sys.executable, '-I', '-X', 'utf8', os.path.join(HERE, 'textwrite.py'), 'dump', p], capture_output=True, check=True).stdout
     return {int(k, 16) if k.lower().startswith('0x') else joaat(k): v for k, v in json.loads(t.decode('utf-8')).items()}
 
 

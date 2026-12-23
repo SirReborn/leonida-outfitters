@@ -17,7 +17,7 @@ def save(p, x):
 def write(p, d):
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, 'wb') as f: f.write(d)
-def child(*a): return subprocess.run([sys.executable, '-I', '-B', HERE, *a], capture_output=True, text=True, encoding='utf-8', errors='replace')
+def child(*a): return subprocess.run([sys.executable, '-I', '-X', 'utf8', '-B', HERE, *a], capture_output=True, text=True, encoding='utf-8', errors='replace')
 def okay(r):
     if r.returncode: raise SystemExit(f'part failed ({r.returncode}): {(r.stderr or r.stdout).strip()[-600:]}')
 

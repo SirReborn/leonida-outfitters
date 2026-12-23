@@ -56,7 +56,7 @@ void load() {
     takeOffAny = setting(L"Wardrobe", L"take_off_any", 1, "1 = every worn piece can be taken off, 0 = only what the game allows") != 0;
     mannequinHeads = setting(L"Wardrobe", L"mannequin_heads", 1, "1 = a mannequin head goes on when you choose it, 0 = it does not") != 0;
     helmetsStay = setting(L"Wardrobe", L"helmets_stay", 1, "1 = a helmet stays on when you walk indoors, 0 = the game takes it off") != 0;
-    ownWorn = setting(L"Wardrobe", L"own_worn", 1, "1 = free pieces you wear count as yours, so the look can be saved as an outfit, 0 = they do not") != 0;
+    ownWorn = setting(L"Wardrobe", L"own_worn", 1, "1 = pieces you wear count as yours, so the look can be saved as an outfit, 0 = they do not") != 0;
     hideBody = setting(L"Wardrobe", L"hide_body", 1, "1 = your own body does not show through mannequin, ghost and tail pieces, 0 = it does") != 0;
     noFiller = setting(L"Wardrobe", L"no_filler", 1, "1 = the game adds no pants, top or shoes by itself, 0 = it does") != 0;
     ringCamera = setting(L"Wardrobe", L"ring_camera", 1, "1 = rings on the left hand are shown by the left-hand camera, 0 = the game's own view") != 0;
