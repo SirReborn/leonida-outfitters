@@ -1,4 +1,8 @@
 <p align="center">
+  <b>English</b> | <a href="README.tr.md">Türkçe</a>
+</p>
+
+<p align="center">
   <img src="docs/images/readme/banner.jpg" width="100%" alt="Leonida Outfitters. Behind the name, five looks side by side: a county sheriff, a zookeeper with a broom, Lucia at the beach, a rodeo cowboy and a gang member.">
 </p>
 
