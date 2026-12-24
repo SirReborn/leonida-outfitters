@@ -205,8 +205,8 @@ modu yeniden kurup parçaları yine ücretsiz alabilirsiniz.
 
 **Oyunu çalıştıran iki program için mi kurdunuz?** İkisi de oyun klasörünüzdeki aynı kıyafet dosyalarını kullanır.
 Uninstall.bat hangisini istediğinizi sorar:
-- **İkisinden de kaldır:** her şey tek seferde kaldırılır.
-- **Yalnızca birinden kaldır:** o programın eklentisi silinir, kıyafet dosyaları diğer program için kalır. Sonradan oradan da
+- **İkisinden de kaldır** (ekranda "Remove it from both"): her şey tek seferde kaldırılır.
+- **Yalnızca birinden kaldır** (ekranda "Remove it only from ..."): o programın eklentisi silinir, kıyafet dosyaları diğer program için kalır. Sonradan oradan da
   kaldırmak için Uninstall.bat dosyasını yeniden çalıştırın.
 
 **Uninstall.bat yarıda mı kaldı?** Oyunu, başlatıcısını ve belirttiği programı kapatın. Oynamadan önce Uninstall.bat dosyasını yeniden çalıştırın.
@@ -318,7 +318,7 @@ oraya kopyaladıysanız oyunu kapatın ve `mods` klasöründeki kopyayı silin. 
 <details>
 <summary><b>Diğer modlarla çalışma</b></summary>
 
-- Trainer'lar gibi yalnızca kendi eklentisini ekleyen modlar yanında çalışır.
+- Trainer'lar gibi yalnızca kendi eklentisini ekleyen modların bununla birlikte sorunsuz çalışması beklenir.
 - **`data.rpf`, `common.rpf` veya `script.rpf` dosyalarını değiştiren modlar:** oyun bunların her birinden yalnızca bir sürüm yükler. Install.bat,
   diğer modun sürümünü mods klasörünüzde veya oyun klasörünüzde bulur ve birleştirmek isteyip istemediğinizi sorar. Oyun klasöründeki kendi
   `data.rpf` dosyanız asla değiştirilmez. Diğer modu güncelledikten veya kaldırdıktan sonra Install.bat dosyasını yeniden çalıştırın.
