@@ -381,6 +381,8 @@ Leonida Outfitters by SirReborn. Built with the assistance of Claude (Anthropic)
 
 Thanks to **Vari_Ares** for the idea of the pink corner on our tiles.
 
+Turkish translation by **bugycugy**.
+
 <details>
 <summary><b>Built on and with</b></summary>
 

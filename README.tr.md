@@ -384,6 +384,8 @@ Leonida Outfitters, SirReborn tarafından geliştirildi. Claude (Anthropic) yard
 
 Kutucuklarımızdaki pembe köşe fikri için **Vari_Ares**'e teşekkürler.
 
+Türkçe çeviri: **bugycugy**.
+
 <details>
 <summary><b>Üzerine kurulanlar ve kullanılanlar</b></summary>
 
