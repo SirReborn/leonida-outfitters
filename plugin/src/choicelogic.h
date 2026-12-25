@@ -10,6 +10,10 @@ constexpr uint64_t REPEAT_FIRST_MS = 400, REPEAT_NEXT_MS = 130;
 constexpr uint64_t GAP_MS = 1000;
 constexpr uint64_t IDLE_MS = 120000;
 constexpr uint64_t NOT_SHOWN_MS = 1500;
+constexpr uint64_t ACTIONS_WARM_MS = 250;
+constexpr int ACTIONS_WARM_FRAMES = 5;
+constexpr uint64_t KEYS_QUIET_MS = 200;
+constexpr uint64_t ACTIONS_LET_GO_MS = 100;
 constexpr uint64_t RELEASE_MAX_MS = 2000;
 
 struct Buttons { bool down[kButtons] = {}; bool any() const { for (bool d : down) if (d) return true; return false; } };
@@ -39,6 +43,43 @@ public:
 private:
     uint64_t born_ = 0, next_[kButtons] = {};
     bool armed_[kButtons] = {}, was_[kButtons] = {};
+};
+
+class PadWay {
+public:
+    enum Way { None, Kit, Actions };
+    Way way() const { return way_; }
+
+    void open(uint64_t now) {
+        born_ = now, frames_ = 0, keysAt_ = 0, heldAt_ = 0;
+        presses_.open(now);
+    }
+    void disarm() { presses_.disarm(); }
+
+    void step(const Buttons& kit, const Buttons& actions, bool keys, uint64_t now, bool out[kButtons]) {
+        frames_++;
+        if (keys) keysAt_ = now;
+        if (kit.any()) way_ = Kit;
+        const bool trusted = way_ != Kit && now - born_ >= ACTIONS_WARM_MS && frames_ >= ACTIONS_WARM_FRAMES &&
+                             (!keysAt_ || now - keysAt_ >= KEYS_QUIET_MS);
+        if (!trusted) return presses_.disarm();
+        if (actions.any()) heldAt_ = now;
+        bool p[kButtons] = {};
+        presses_.step(actions, now, p);
+        for (int i = 0; i < kButtons; i++)
+            if (p[i]) out[i] = true, way_ = Actions;
+    }
+
+    bool held(const Buttons& actions, uint64_t now) {
+        if (way_ != Actions) return false;
+        if (actions.any()) heldAt_ = now;
+        return heldAt_ && now - heldAt_ < ACTIONS_LET_GO_MS;
+    }
+private:
+    Way way_ = None;
+    uint64_t born_ = 0, keysAt_ = 0, heldAt_ = 0;
+    int frames_ = 0;
+    Presses presses_;
 };
 
 enum class Out { Stay, Choose, Back };

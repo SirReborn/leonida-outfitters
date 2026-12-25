@@ -9,6 +9,7 @@
 
 #include "config.h"
 #include "tattoohide.h"
+#include "tattooclear.h"
 
 namespace tattooreplace {
 namespace {
@@ -35,6 +36,9 @@ std::vector<Victim> g_victims;
 int g_poll = 0, g_misses = 0;
 std::string g_missed;
 bool g_off = false, g_found = false;
+bool g_all = false;
+uint64_t g_took = 0;
+constexpr uint64_t kAllGapMs = 500;
 bool g_stale = false;
 
 int place(uint32_t item) {
@@ -87,7 +91,7 @@ void off(const char* why, bool callFailed = true) {
     if (callFailed) tattoohide::stop("a script call failed");
 }
 
-uint64_t service(const pagecall::Found& page, std::string* why = nullptr) {
+uint64_t find(const pagecall::Found& page, std::string* why, uint64_t wanted) {
     using pagecall::f64;
     const auto no = [&](const std::string& s) { if (why) *why = s; return uint64_t(0); };
     const auto t = [](uint64_t o) { return (unsigned long long)pagecall::typeHash(o); };
@@ -101,12 +105,13 @@ uint64_t service(const pagecall::Found& page, std::string* why = nullptr) {
     for (uint32_t i = 0; i < n; ++i) {
         const uint64_t s = f64(list + 0x28 + uint64_t(size) * i + 0x10);
         if (!s) continue;
-        if (pagecall::typeHash(s) != kItems) { if (i < 24) seen += ws::fmt(" %llX", t(s)); continue; }
+        if (pagecall::typeHash(s) != wanted) { if (i < 24) seen += ws::fmt(" %llX", t(s)); continue; }
         const uint64_t of = pagecall::typeHash(f64(s + 8));
         return of == kOwner || of == kOwner2 ? s : no(ws::fmt("the item service belongs to type %llX", (unsigned long long)of));
     }
     return no(ws::fmt("no item service among %u of %u (entries of %u bytes):%s", count, room, size, seen.c_str()));
 }
+uint64_t service(const pagecall::Found& page, std::string* why = nullptr) { return find(page, why, kItems); }
 
 uint64_t readyService(uint64_t th, const pagecall::Found& page, std::string* why, bool* failed) {
     const uint64_t s = service(page, why);
@@ -124,15 +129,17 @@ int owned(uint64_t th, uint64_t s, uint32_t item, uint64_t (&record)[8]) {
     if (!pagecall::call(th, pagecall::shared(), kFnOwned, "tattoo owned? func_605414", a, 3, r, 1, true)) return -1;
     return (r[0] & 0xFF) && uint32_t(record[2]) == item ? 1 : 0;
 }
-bool take(uint64_t th, const pagecall::Found& page, uint32_t item, bool* had) {
+
+bool take(uint64_t th, const pagecall::Found& page, uint32_t item, bool* had, bool* later) {
     uint64_t record[8];
     std::string why;
     bool failed = false;
     const uint64_t s = readyService(th, page, &why, &failed);
+    if (!failed && !s && pagecall::moved(page)) return *later = true, false;
     if (!s && !failed) ws::log("tattoo replace: item service: %s", why.c_str());
     const int have = s ? owned(th, s, item, record) : -1;
     const uint64_t s2 = have < 0 ? 0 : service(page);
-    if (!s2) return false;
+    if (!s2) return *later = have >= 0 && pagecall::moved(page), false;
     *had = have == 1;
     uint64_t r[4] = {};
     if (have) {
@@ -147,14 +154,16 @@ bool take(uint64_t th, const pagecall::Found& page, uint32_t item, bool* had) {
     return pagecall::call(th, pagecall::shared(), kFnUnwear, "tattoo off (not owned) func_606363", a, 7, r, 1);
 }
 
-void dropReady(uint64_t th, const pagecall::Found& page) {
+bool drop(uint64_t th, const pagecall::Found& page, bool keepFocus) {
     using pagecall::f64;
     const uint64_t c = pagecall::object(page), scene = c ? f64(c + 0x128) : 0, body = pagecall::typeHash(scene) == kScene ? f64(scene + 0xD8) : 0;
     const uint64_t preview = pagecall::typeHash(body) == kBody ? f64(body + 0x48) : 0;
-    if (pagecall::typeHash(preview) != kPreview) return;
-    const uint64_t a[3] = {preview, 1, 0xFFFFFFFFull};
+    if (pagecall::typeHash(preview) != kPreview) return false;
+    const uint64_t a[3] = {preview, keepFocus, 0xFFFFFFFFull};
     uint64_t r[4] = {};
-    if (!pagecall::call(th, pagecall::shared(), kFnDropReady, "tattoo looks made ahead func_5E2A81", a, 3, r, 0, true)) off("a script call failed");
+    if (pagecall::call(th, pagecall::shared(), kFnDropReady, "tattoo looks made ahead func_5E2A81", a, 3, r, 0, true)) return true;
+    off("a script call failed");
+    return false;
 }
 
 void bought(uint32_t item) {
@@ -175,7 +184,7 @@ void settle() {
         v = g_victims;
     }
     if (v.empty()) return;
-    bool open = false;
+    bool open = false, all = false;
     for (Victim& x : v) {
         if (x.state == 1) {
             if (!worn(x.item)) x.state = 2;
@@ -189,8 +198,12 @@ void settle() {
         for (const Victim& x : v)
             for (Victim& y : g_victims)
                 if (y.item == x.item && y.state == 1) y.state = x.state;
-        if (!open && g_victims.size() == v.size()) g_victims.clear(), g_stale = true;
-        else return;
+        if (open || g_victims.size() != v.size()) return;
+        all = g_all;
+        g_victims.clear();
+        g_all = false;
+        if (all) tattooclear::finished();
+        g_stale = !all;
     }
     std::string s;
     int shown = 0, gone = 0;
@@ -199,6 +212,11 @@ void settle() {
         ++gone;
         const std::string n = shown < 3 ? name(x.item) : "";
         if (!n.empty()) s += (shown++ ? ", " : "") + n;
+    }
+    if (all) {
+        ws::log("tattoo remove all: %d of %zu are off", gone, v.size());
+        if (gone < int(v.size())) return ws::notify("%d of %zu tattoos couldn't be removed", int(v.size()) - gone, v.size());
+        return;
     }
     if (!gone) return;
     if (!shown) ws::notify(gone == 1 ? "Replaced 1 tattoo" : "Replaced %d tattoos", gone);
@@ -213,12 +231,41 @@ bool covers(uint32_t a, uint32_t b) {
     const std::vector<uint32_t> r = row(a);
     return std::find(r.begin(), r.end(), b) != r.end();
 }
+int count() { return kTattoos; }
+uint32_t id(int i) { return kIds[i]; }
+bool wears(uint32_t item) { return worn(item); }
+const char* words(uint32_t label) { return text(label); }
+bool hasText(uint32_t label) { return text(label) != nullptr; }
+bool dropLooks(uint64_t th, const pagecall::Found& page, bool keepFocus) { return !g_off && drop(th, page, keepFocus); }
+void stale() {
+    std::lock_guard<std::mutex> l(g_lock);
+    g_stale = true;
+}
+bool canTake() {
+    std::lock_guard<std::mutex> l(g_lock);
+    return !g_off && !g_all && g_victims.empty();
+}
+uint64_t service(const pagecall::Found& page, uint64_t type) {
+    const uint64_t s = find(page, nullptr, type);
+    return s && pagecall::f8(s + 0x10) ? s : 0;
+}
+bool takingAll() {
+    std::lock_guard<std::mutex> l(g_lock);
+    return g_all;
+}
+bool takeAll(const std::vector<uint32_t>& list) {
+    std::lock_guard<std::mutex> l(g_lock);
+    if (g_off || g_all || !g_victims.empty() || list.empty()) return false;
+    for (const uint32_t item : list) g_victims.push_back({item});
+    g_took = 0;
+    return g_all = true;
+}
 void begin() {
     std::lock_guard<std::mutex> l(g_lock);
     g_watch.clear();
     g_victims.clear();
     g_poll = 0;
-    g_off = g_stale = g_found = false;
+    g_off = g_stale = g_found = g_all = false;
     g_misses = 0;
     g_missed.clear();
     ws::detail("tattoo replace: %s, %d tattoos, %d pairs from %d %%", cfg::tattooReplace ? "on" : "off (tattoo_replace = 0)", kTattoos, kPairCount, kPercent);
@@ -257,18 +304,28 @@ void tick(uint32_t focus, bool stands) {
 void step(uint64_t th, const pagecall::Found& page) {
     if (!cfg::tattooReplace || g_off) return;
     uint32_t item = 0;
-    bool stale = false;
+    bool stale = false, all = false;
     {
         std::lock_guard<std::mutex> l(g_lock);
         stale = g_stale;
         g_stale = false;
+        int left = 0;
         for (const Victim& x : g_victims)
-            if (!x.state) { item = x.item; break; }
+            if (!x.state && !left++) item = x.item;
+        all = g_all;
+        if (all && left == 1 && g_took && ws::now() - g_took < kAllGapMs)
+            for (const Victim& x : g_victims)
+                if (x.state == 1) return;
     }
-    if (stale) return dropReady(th, page);
+    if (stale) {
+        if (!drop(th, page, true) && !g_off && pagecall::moved(page)) tattooreplace::stale();
+        return;
+    }
     if (item) {
-        bool had = false;
-        const bool ok = take(th, page, item, &had);
+        bool had = false, later = false;
+        if (all) tattooclear::mark(page), g_took = ws::now();
+        const bool ok = take(th, page, item, &had, &later);
+        if (later) return;
         ws::log("tattoo replace: %08X: %s", item, !ok ? "the call FAILED" : had ? "taken off and out of the inventory" : "taken off (it was not owned)");
         if (!ok) off("a script call failed");
         std::lock_guard<std::mutex> l(g_lock);
@@ -313,5 +370,6 @@ void end(const char* why) {
     for (const Victim& x : g_victims) ws::log("tattoo replace: %08X left at step %d (%s)", x.item, x.state, why);
     g_watch.clear();
     g_victims.clear();
+    g_all = false;
 }
 }

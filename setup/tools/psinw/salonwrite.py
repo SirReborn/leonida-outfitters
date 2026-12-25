@@ -49,6 +49,8 @@ def lists(folder, to):
     J('salon_labels.json', {'items': {'0x' + X(i.id): {'name': '0x' + i.name[1:], 'variant': '0x' + i.variant[1:]} if i.name[0] == '@' else
                                       {'name': lab(i, 'name'), 'variant': lab(i, 'variant')} for i in I}})
     t = {lab(i, k): i.name if k == 'name' or not i.variant else i.variant for i in I if i.name[0] != '@' for k in ('name', 'variant')}
+    two = {H(r[0]): r[1] for r in rows(folder, 'second_lines.tsv')}; assert set(two) <= {i.id for i in I}      # secondline.py
+    J('salon_second.json', {'0x' + X(i): f'ws_item_{i:08x}_second' for i in two}); t.update({f'ws_item_{i:08x}_second': v for i, v in two.items()})
     more = rows(folder, 'texts.tsv')
     t.update({'0x' + k: v for n, k, v in more if n == 'cos'}); J('salon_text.json', t); J('salon_menu.json', {'0x' + k: v for n, k, v in more if n == 'menu'})
     put('salon_prices.tsv', [f'{X(i.id)}\t-\tfree' for i in I if i.price == 'free'])
@@ -86,6 +88,13 @@ def stock_rows(folder):
     return out
 
 
+def mirror_rows(folder):
+    "the home mirror sells from the default stock of its list: {list: {(piece, node)}}"
+    out = {}
+    for t, i, k in rows(folder, 'mirror.tsv') if os.path.isfile(os.path.join(folder, 'mirror.tsv')) else (): out.setdefault(H(t), set()).add((H(i), H(k)))
+    return out
+
+
 def whole(words, old): return [y for w in words for y in (old if w == '*' else [H(w)])]
 
 
@@ -120,6 +129,9 @@ def shop(folder, src, dst):
     for st, t, more, less in stock_rows(folder):
         L = sorted((mine[t] - set(sh.pairs(*sh.stock_record(t, 'default')[:2])) - less) | more); b, o, _ = sh.stock_record(t, st)
         assert len(L) <= 65535; set_arr(p, B[b], o, PB, append(p, PB, b''.join(struct.pack('<II', *x) for x in L)), len(L)); log.append(f'store {X(st)}: {len(L)} pieces')
+    for t, more in mirror_rows(folder).items():
+        b, o, _ = sh.stock_record(t, 'default'); L = sorted(set(sh.pairs(b, o)) | more); assert more <= mine[t]
+        set_arr(p, B[b], o, PB, append(p, PB, b''.join(struct.pack('<II', *x) for x in L)), len(L))
     open(dst, 'wb').write(p.build()); print('; '.join(log[-4:]))
 
 
@@ -240,6 +252,7 @@ def check(folder, cat, shp, prc, sw, ks, kt, kb):
     for st, t, _, _ in stock_rows(folder):
         inc = s.pairs(*s.stock_record(t, st)[:2]); stock[st] = {i for i, _ in inc} | {i for i, _ in s.pairs(*s.stock_record(t, 'default')[:2])}
         no(f'store {X(st)} stocks what no tab shows', [X(i) for i, k in inc if (i, k) not in shown[t]]); no(f'store {X(st)} list out of order', [1] if inc != sorted(inc) else [])
+    for t, more in mirror_rows(folder).items(): d = s.pairs(*s.stock_record(t, 'default')[:2]); no('home mirror: piece not in stock or on no tile', [X(i) for i, k in more if (i, k) not in d or (i, k) not in shown[t]]); no('home mirror: list out of order', [1] if d != sorted(d) else [])
     twin = {H(r[0]) for r in rows(folder, 'twins.tsv')} if os.path.isfile(os.path.join(folder, 'twins.tsv')) else set()      # the same hair twice: a record for the saves, no tile, no store
     every = set().union(*stock.values()); no('pieces that no store of ours has', [X(i.id) for i in I if i.id not in every | twin]);
     no('twins on sale or on a tile', [X(i) for i in twin if i in every or any(i == k for S in shown.values() for k, _ in S)]); no('twins without a record', [X(i) for i in twin - {i.id for i in I}]); no('no part of the pack, but stocked', [1] * len(every & LEFT_OUT))

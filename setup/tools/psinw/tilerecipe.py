@@ -169,9 +169,10 @@ class Prints:
         return (l[0] if first else next((x for x in l if x[2] < .9), l[0]))[:2]
 
 
-STEPS = ('prints', 'patterns', 'same', 'shoes', 'lens', 'worn', 'palette', 'texture', 'outfits')
+STEPS = ('prints', 'patterns', 'same', 'shoes', 'lens', 'worn', 'palette', 'texture', 'outfits', 'tintflag')
 SHOES, GLASSES = 0xD7C6BADD, (0xD49A5421, 0xAA762282)
 HALF, THIRDS = 0x809DD704E3B79A8A, 0x556D13B5E3F033D9      # the game's masks for two and three upright stripes
+SHINE = 0xD8F6B9251786ECAF                                  # brushed metal: on 75 of the game's jewellery tiles
 TRUE_COLOUR = 0xFCEF23E3                                    # palette of a piece that is not tinted
 rgb = lambda x: (x & 255, x >> 8 & 255, x >> 16 & 255)
 bgr = lambda c: 0xFF000000 | round(c[2]) << 16 | round(c[1]) << 8 | round(c[0])
@@ -207,6 +208,7 @@ class Recipe:
 
     def is_mask(s, i, t, m):
         """is the pattern a mask (tinted) or a picture in true colour: as in the game's tiles with it; else the list of masks; else by its tints"""
+        if 'tintflag' in s.steps: return m.get((P_PTINT, 0), 0) >> 24 == 255      # the first tint is switched on: right on 284 of the game's 285 pattern tiles
         o = [q for x, q in s.by_pattern.get(t, ()) if x != i]
         if o: return 2 * sum(o) > len(o)
         return t in s.masks if s.masks else (P_PTINT, 0) in m and (P_PTINT, 1) in m
@@ -279,7 +281,7 @@ class Recipe:
             t = s.pattern(m) if 'patterns' in s.steps else 0
             if t and t not in s.absent:
                 mask = s.is_mask(i, t, m); tex, flags = [t, 0, 0, 0], F_MASK if mask else F_PATTERN
-                tint = [0xFF000000 | m[P_PTINT, j] & 0xFFFFFF if mask and (P_PTINT, j) in m else 0 for j in range(3)] + [0]
+                tint = [0xFF000000 | m[P_PTINT, j] & 0xFFFFFF if mask and (P_PTINT, j) in m and ('tintflag' not in s.steps or m[P_PTINT, j] >> 24) else 0 for j in range(3)] + [0]
                 s.how = 'pattern as a mask' if mask else 'pattern in true colour'
             if 'lens' in s.steps and l[1] in GLASSES:
                 o = [s.second(x) for x in s.by_lens.get(s.presets.lens(k[0]), ()) if x != i]
@@ -290,6 +292,22 @@ class Recipe:
         pr = s.print_of(i, k[1])
         if pr and pr[0] in s.absent: pr = None
         return s.record(colour, tex, tint, pr, flags)
+
+    def coloured(s, i, form, c):
+        """a tile in given colours, in the game's own forms: one; shine = plain metal; half = left, right; face = outer, middle, outer (its watches); three"""
+        assert len(c) == {'one': 1, 'shine': 1, 'half': 2, 'face': 2, 'three': 3}[form], (i, form, c)
+        k = s.kits.get(i); pr = s.print_of(i, k[1]) if k and form == 'one' else None
+        tex = {'one': 0, 'shine': SHINE, 'half': HALF}.get(form, THIRDS)          # THIRDS: tint 0 = the middle, tint 1 = the right stripe
+        tint = [0x73000000] if form == 'shine' else list(c[1:])
+        s.how = 'colours of its own: ' + form
+        return s.record(c[0], [tex, 0, 0, 0], tint + [0] * (4 - len(tint)), None if pr and pr[0] in s.absent else pr, 0)
+
+    def pictured(s, i, colour, tex, inks, kind):
+        """a picture of the game's own files on a ground; tattoo = with the flags and scales of the game's tattoo tiles"""
+        assert tex not in s.absent and kind in ('print', 'tattoo') and len(inks) <= 3, (i, tex, kind)
+        c, l = s.record(colour, [0] * 4, [0] * 4, (tex, tuple(inks) + (0,) * (3 - len(inks)), None)); s.how = 'picture of its own: ' + kind
+        if kind == 'tattoo': l = l[:68] + struct.pack('<II3f', struct.unpack_from('<I', l, 68)[0] | 0x900, 0, 1.0, 0.9, 1.1)
+        return c, l
 
     def record(s, colour, tex, tint, pr, flags=None):
         inks = pr[1] if pr else (0, 0, 0)

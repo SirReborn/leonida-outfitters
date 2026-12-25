@@ -14,7 +14,7 @@ piece numbers, section names, our own piece names and prices, and our own pictur
 - The game, version **1.0.2.1** (the setup checks it and stops if your version is different).
 - The Wardrobe Studio plugin in your `mods` folder (from the same download).
 - About **2 GB free disk space** while it runs (it leaves about 520 MB behind).
-- A mod loader: a `ViceHook.dll` in your `mods` folder (whichever one you use), or VISE 0.9.8. It is not in this download.
+- A mod loader: a `ViceHook.dll` in your `mods` folder (whichever one you use), or VISE 0.9.10. It is not in this download.
   VISE 0.9.1 and 0.8.0 work too, and 0.6.2 is the oldest that works. With 0.9.0, a click on the Wardrobe Studio row in the pause menu may do nothing.
 - The game **closed**.
 
@@ -62,8 +62,8 @@ then step 4 again. Until then a removed mod's row stays in the menu and does not
   supports the new game version. Do not use files built for an older game version.
 
 ## If it stops
-- "not supported": your game is a different version, or another mod already changed one of the game files the setup
-  reads. The message names the file.
+- "not supported": your game is a different version. If only a game file was changed, the setup names it and asks if you
+  want to go on.
 - "already there and are not ours": another mod uses the same files (for example its own `rpf\data.rpf` in the mods
   folder). Only one mod can own each of those files. You can choose to replace it (`--force`; uninstall puts it
   back), but the other mod's change is then gone while Wardrobe Studio is installed.

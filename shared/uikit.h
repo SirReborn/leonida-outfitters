@@ -105,6 +105,9 @@ inline UiKeyDownFn uikitKeyDown() {  // not before uikitAvailable() (below) said
 // Pad buttons: XINPUT_GAMEPAD_* bits, plus these two for the triggers.
 #define UI_PAD_LT 0x10000
 #define UI_PAD_RT 0x20000
+// The sticks (1.1.4; an older UiKit ignores them).
+#define UI_PAD_LS 0x40000
+#define UI_PAD_RS 0x80000
 UIKIT_API void uiBlockGamePad(uint32_t buttons);
 // Every connected pad merged (XInput, the layer's GameInput, the layer's SDL 3 reads), never blocked by UiKit,
 // whether or not the game is in front. XINPUT_GAMEPAD's layout. FALSE when no pad is connected.

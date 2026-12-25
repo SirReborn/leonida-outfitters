@@ -343,6 +343,7 @@ def extract_inputs(game, wg, edition=EDITION, any_version=False):
             if e.advice: raise
             log(f'  {arch}: {e}')
             if shutil.disk_usage(wg).free < 2e8: raise Fail('there is no free disk space left for the temporary files')
+            if name in OPTIONAL: continue
             raise merge.damaged(arch)
     # entries of the extracted archives
     def cat(name, arch_key, entry):
@@ -357,7 +358,11 @@ def extract_inputs(game, wg, edition=EDITION, any_version=False):
     cat('awards_zmt.zmt', 'awards_rpf', E_AWARDS)
     cat('minigame_list.zmt', 'minigame_lang_rpf', E_MG_LIST)
     cat('minigame_template.zldbmt', 'minigame_lang_rpf', E_MG_TEMPLATE)
-    if edition in WITH_STORES: cat('blips_zmt.zmt', 'blips_rpf', E_PLACES)
+    if 'blips_rpf' in got:
+        try: cat('blips_zmt.zmt', 'blips_rpf', E_PLACES)
+        except Fail as e:
+            if e.advice: raise
+            log(f'  places on the map: {e}'); del got['blips_rpf']
     return got
 
 
@@ -365,6 +370,7 @@ HASHED = ['exe', 'catalog_rpf', 'shop_rpf', 'price_rpf', 'awards_rpf', 'unlocks_
           'text_final_global', 'text_final_menu', 'swatches_zmt', 'gameconfig_zmt', 'pause_xml', 'kits_zmt', 'kits_rpf',
           'minigame_lang_rpf', 'data_rpf', 'common_rpf']
 HASHED_IMMERSIVE = ['script_rpf', 'blips_rpf']
+OPTIONAL = ('blips_rpf',)        # only for the icon of a store on the map: changed or unreadable never stops an install (map_icons)
 
 
 def write_supported(got, path):
@@ -376,9 +382,16 @@ def write_supported(got, path):
     log(f'wrote {os.path.basename(path)} ({len(hashes)} hashes)')
 
 
+def other_files(bad):
+    """The game files behind the differences that nothing here can merge."""
+    where = {'exe': EXE, **{n: a for n, _, a, _ in INPUTS + INPUTS_IMMERSIVE}}
+    return list(dict.fromkeys(where[k].replace('/', '\\') for k in bad if k not in merge.MERGEABLE and k not in OPTIONAL))
+
+
 def check_inputs(got):
     """Hash every input and compare with supported.json: (the inputs that differ, all hashes). Differences that merge.py can
-    build on (data.rpf, common.rpf) are left to the step merge; with any other one it stops here."""
+    build on (data.rpf, common.rpf) are left to the step merge, one in OPTIONAL to map_icons(). With any other one the player
+    is asked: we only read these files and build on what is in them, so going on cannot damage the game."""
     names = HASHED + [k for k in HASHED_IMMERSIVE if k in got]
     hashes = {k: sha256(got[k]) for k in names}
     sup = supported()
@@ -386,15 +399,20 @@ def check_inputs(got):
     for k in names:
         log(f'  {k:18} {"ok" if k not in bad else "DIFFERENT"}  {hashes[k][:16]}')
     if not bad: log(f'game supported: all {len(names)} inputs match')
-    hard = [k for k in bad if k not in merge.MERGEABLE]
+    hard = [k for k in bad if k not in merge.MERGEABLE and k not in OPTIONAL]
     if hard:
-        where = {'exe': EXE, **{n: a for n, _, a, _ in INPUTS + INPUTS_IMMERSIVE}}
-        files = list(dict.fromkeys(where[k].replace('/', '\\') for k in hard)); many = len(files) > 1
-        e = Fail(f'NOT SUPPORTED: {merge.names_and(files)} in your game folder {"are" if many else "is"} not the original{"s" if many else ""}')
-        e.advice = (f'Nothing was changed. A mod changed {"these files" if many else "this file"}, or {"they are" if many else "it is"} damaged. Wardrobe Studio can be merged with '
-                    f'changes to {merge.names_and(a for a, k in merge.ARCHIVE_INPUT.items() if k in names)} only.\nPut the original {"files" if many else "file"} back, then run Install.bat again. If your game was just updated, '
-                    'wait for a Wardrobe Studio update.')
-        raise e
+        files = other_files(bad); many = len(files) > 1
+        it, isnt = ('them', 'are not the originals') if many else ('it', 'is not the original')
+        q = {'names': ['changed'], 'text': [
+            f'{merge.names_and(files)} in your game folder {isnt}. A mod changed {it}, or {"they are" if many else "it is"} damaged.',
+            f'You can install anyway. Leonida Outfitters only reads {it} and does not write to {it}. If something is wrong in the game afterwards, run Uninstall.bat.'],
+            'ask': 'Install anyway?'}
+        if not (merge.ASK_YES and merge.ASK_YES(q)):
+            e = Fail(f'{merge.names_and(files)} in your game folder {isnt}')
+            e.advice = (f'Nothing was changed. Run Install.bat again and answer yes to install anyway, or put the original {"files" if many else "file"} back first. '
+                        'If your game was just updated, wait for an update of Leonida Outfitters.')
+            raise e
+        log(f'  installed anyway, by the player\'s choice: {", ".join(hard)}')
     if bad: log(f'game version supported, but changed by something else: {", ".join(bad)}')
     return bad, hashes
 
@@ -546,7 +564,10 @@ def step_catalog(c):
     draft('retagchar.py', B('catalog_r4.zmt'), B('catalog_r8.zmt'), R('catalog', 'r8_chartag.tsv'), out=L('catalog'))
     # round 10: names for five game pieces that have none (or a wrong one) and now have a tile
     draft('itemprops.py', B('catalog_r8.zmt'), B('catalog_r10.zmt'), R('catalog', 'game_labels.json'), out=L('catalog'))
-    draft('labelset.py', B('catalog_r10.zmt'), B('catalog_clothes.zmt'), R('catalog', 'game_labels.json'), out=L('catalog'))
+    # ties: an item class of their own, or the wardrobe takes the shirt off while one is tried on
+    draft('ownclass.py', 'write', R('catalog', 'own_class.tsv'), B('catalog_r10.zmt'), B('catalog_own.zmt'), out=L('catalog'))
+    log('  ties: ' + last(draft('ownclass.py', 'check', R('catalog', 'own_class.tsv'), B('catalog_r10.zmt'), B('catalog_own.zmt'), out=L('catalog')), 2))
+    draft('labelset.py', B('catalog_own.zmt'), B('catalog_clothes.zmt'), R('catalog', 'game_labels.json'), out=L('catalog'))
 
 
 def step_awards(c):
@@ -633,7 +654,13 @@ def step_salon(c):
     J = B('salon_records.json')
     def catalog():
         draft(sw, 'catalog', S, B('catalog_clothes.zmt'), B('catalog_salon.zmt'), out=o['catalog'])
-        py('labelset.py', B('catalog_salon.zmt'), B('catalog_final.zmt'), B('salon_labels.json'), out=o['catalog'])
+        draft('salonslots.py', 'write', c.R('salon', 'slots.tsv'), B('catalog_salon.zmt'), B('catalog_slots.zmt'), out=o['catalog'])      # brows and lashes: a class and slot of their own
+        py('salonslots.py', 'check', c.R('salon', 'slots.tsv'), B('catalog_salon.zmt'), B('catalog_slots.zmt'), out=o['catalog'])
+        draft('labelset.py', B('catalog_slots.zmt'), B('catalog_labels.zmt'), B('salon_labels.json'), out=o['catalog'])
+        draft('secondline.py', 'write', B('catalog_labels.zmt'), B('catalog_second.zmt'), B('salon_second.json'), out=o['catalog'])      # name and style on two lines
+        py('oneline.py', 'write', B('catalog_second.zmt'), B('catalog_final.zmt'), c.R('salon', 'one_line.tsv'), out=o['catalog'])      # piercings and grillz: the name once
+        py('oneline.py', 'check', B('catalog_final.zmt'), c.R('salon', 'one_line.tsv'), out=o['catalog'])
+        py('secondline.py', 'check', B('catalog_final.zmt'), B('salon_second.json'), out=o['catalog'])
     def shop(): log('  ' + last(py(sw, 'shop', S, B('shop_clothes.zmt'), B('shop_final.zmt'), out=o['shop'])))
     def awards(): py('awardwrite.py', B('awards_clothes.zmt'), B('awards_final.zmt'), J, out=o['awards'])
     def unlocks(): py('unlockwrite.py', B('unlocks_clothes.zmt'), B('unlocks_final.zmt'), J, out=o['unlocks'])
@@ -652,7 +679,12 @@ def step_salon(c):
             with open(src[-1], 'wb') as f: r = start([VICERPF, 'cat', '--exe', g['exe'], f"{g['data_rpf']}/{entry}"], stdout=f, stderr=subprocess.PIPE)
             if r.returncode or os.path.getsize(src[-1]) == 0: raise Fail(f'could not read data.rpf/{entry}')
         with open(own, encoding='utf-8') as f: ids = 'all' if f.read().strip() == 'all' else own
-        more = ['--data=' + os.path.dirname(own), '--game=' + g['swatches_zmt'], '--price=' + B('price_clothes.zmt')]      # recipe/tiles/steps.txt = which steps are on
+        cuts = c.R('tiles', 'cuts.tsv'); made = B('cuts.ttpf')      # there: emblems and tattoos cut out of the player's own game files for our tiles
+        if os.path.exists(made): os.remove(made)
+        if os.path.isfile(cuts):
+            try: log('  ' + last(py('cutprint.py', cuts, c.game, g['exe'], VICERPF, os.path.join(c.work, 'cuts'), made, out=o['tiles'])))
+            except Fail as e: log(f'  the emblem pictures could not be made, those pieces get a plain tile ({e})'); os.path.exists(made) and os.remove(made)
+        more = ['--cuts=' + ('made' if os.path.exists(made) else 'none'), '--data=' + os.path.dirname(own), '--game=' + g['swatches_zmt'], '--price=' + B('price_clothes.zmt')]      # recipe/tiles/steps.txt = which steps are on
         log('  ' + last(py('swatchwrite.py', 'recipe', mid, B('swatches_final.zmt'), WS_TEXTURE, ids, *src, *more, B('kits_clothes.zmt'), g['kits_zmt'], out=o['tiles'])))
         merge.keep_tiles(c, B('swatches_final.zmt'))
     def text():
@@ -674,6 +706,32 @@ def step_salon(c):
     def tiles_too(): badge(tiles, 'which.txt', 'swatches', 'tiles', g['swatches_zmt'], g['catalog_zmt'], c.R('badge')); merge.keep_tiles(c, B('swatches_final.zmt'))
     catalog_too = lambda: badge(catalog, 'untag.txt', 'catalog', 'untag', g['catalog_zmt'])
     together(catalog_too, price, shop, awards, kits_salon, kits_tattoos, lambda: camera('kits_clothes.zmt', 'kits_final.zmt', 'big', 'kits_b'), tiles_too, unlocks, text)
+
+
+def blips_file(c):
+    """build/blips2.rpf: the game's worldblips.rpf with our icons in it."""
+    B, L, g, exe = c.B, c.L, c.g, c.g['exe']
+    for n in ('blips1.rpf', 'blips2.rpf'):
+        if os.path.exists(B(n)): os.remove(B(n))
+    vicerpf(exe, 'replace', '--out', B('blips1.rpf'), f"{g['blips_rpf']}/{E_PLACES}", B('places_stores.zmt'), out=L('pack'))
+    vicerpf(exe, 'edit', B('blips1.rpf'), '--rm', E_PLACES2, '-o', B('blips2.rpf'), out=L('pack'))
+
+
+def map_icons(c):
+    """The icons of our stores on the map, put into the player's own list of places. When another mod changed that list and ours
+    cannot be added, the map stays as it is and everything else is installed. False: no icons."""
+    if 'blips_rpf' in c.g:
+        try:
+            log('  ' + last(py('immersive.py', 'icons', c.R('immersive'), c.g['blips_zmt'], c.B('places_stores.zmt'), out=c.L('stores'))))
+            if 'blips_rpf' in c.bad:
+                log('  the places on the map were changed by another mod: built on that version')
+                blips_file(c); vicerpf(c.g['exe'], 'verify', '--data', '--deep', c.B('blips2.rpf'), out=c.L('stores'))
+            return True
+        except Fail as e:
+            if 'blips_rpf' not in c.bad: raise
+            log(f'  {e}')
+    log('  the icon of our store on the map is left out: another mod changed the places on the map, or they cannot be read')
+    return False
 
 
 def store_needs(c): return json.load(open(c.B('stores_needs.json'), encoding='utf-8'))
@@ -717,7 +775,9 @@ def step_stores(c):
             r = start([VICERPF, 'cat', '--exe', g['exe'], f"{g['script_rpf']}/{SCENES}/{entry}.zmt"], stdout=f, stderr=subprocess.PIPE)
         if r.returncode: raise Fail(f'could not read the store {name}')
     if need['scenes']: log('  ' + last(py(im, 'scenes', R, os.path.join(W, 'scenes_in'), os.path.join(W, 'scenes_out'), out=L('stores'))))
-    if need['icons']: log('  ' + last(py(im, 'icons', R, g['blips_zmt'], B('places_stores.zmt'), out=L('stores'))))
+    if need['icons'] and not map_icons(c):
+        need['icons'] = []
+        with open(B('stores_needs.json'), 'w', encoding='utf-8') as f: json.dump(need, f, indent=1)
     tables = TABLES
     if need['map_text']:
         with open(B('map_text.json'), 'w', encoding='utf-8') as f: json.dump(need['map_text'], f, ensure_ascii=False)
@@ -921,12 +981,11 @@ def step_pack(c):
     for rel in ('setup2.xml', 'content.xml', 'changesets/ccs_wardrobe000_catalog.meta', 'changesets/ccs_wardrobe000_language.meta',
                 'changesets/ccs_wardrobe000_metaped.meta', 'changesets/ccs_wardrobe000_ttdb.meta', 'data/ttdb/ui/ttdb_ui.ttpf'):
         shutil.copy(R('pack', *rel.split('/')), os.path.join(P, *rel.split('/')))
+    if os.path.exists(B('cuts.ttpf')) and merge.state(c, 'swatches') != 'theirs':      # the emblem pictures of this build go into the same store
+        py('cutprint.py', 'join', R('pack', 'data', 'ttdb', 'ui', 'ttdb_ui.ttpf'), B('cuts.ttpf'), os.path.join(P, 'data', 'ttdb', 'ui', 'ttdb_ui.ttpf'), out=L('pack'))
     if need['icons']:      # another icon on the map: worldblips.rpf with one entry changed, under a name of ours
         for d in ('levels/americas', 'changesets'): os.makedirs(os.path.join(P, d), exist_ok=True)
-        for n in ('blips1.rpf', 'blips2.rpf'):
-            if os.path.exists(B(n)): os.remove(B(n))
-        vicerpf(exe, 'replace', '--out', B('blips1.rpf'), f"{g['blips_rpf']}/{E_PLACES}", B('places_stores.zmt'), out=L('pack'))
-        vicerpf(exe, 'edit', B('blips1.rpf'), '--rm', E_PLACES2, '-o', B('blips2.rpf'), out=L('pack'))
+        blips_file(c)
         shutil.copy(B('blips2.rpf'), os.path.join(P, *BLIPS.split('/')))
         shutil.copy(R('immersive', 'pack', 'changesets', 'ccs_wardrobe000_worldblips.meta'), os.path.join(P, 'changesets'))
         pack_list(os.path.join(P, 'setup2.xml'), ['        <Item>wardrobe000_worldblips</Item>'],
@@ -1209,7 +1268,12 @@ def build(game, out, work, keep, mods=None, pause_rows=None, skip=(), only=None,
         if c.g is None and name != 'inputs': raise Fail('internal: inputs not read')
         os.environ['WS_GAME_TEXT'] = os.path.join(work, 'text')
         ts = datetime.datetime.now()
-        fn(c)
+        try: fn(c)
+        except Fail as e:
+            if not e.advice and other_files(c.bad):
+                e.advice = (f'Your game was not changed. The likely cause is {merge.names_and(other_files(c.bad))}, which is not the original. '
+                            'Put the original back, then run Install.bat again.')
+            raise
         log(f'   ({name}: {(datetime.datetime.now() - ts).total_seconds():.0f} s)')
     log(f'BUILD DONE: <out> ({(datetime.datetime.now() - t0).seconds // 60} min)')
     if not keep: shutil.rmtree(work, ignore_errors=True)
@@ -1697,7 +1761,7 @@ def has_exe(d):
 
 VISE_MIN = '0.6.2'        # as the mod loader: 0.6.0 does not always draw menus
 VISE_ROWS_MIN = '0.6.0'   # for our pause-menu row only, also when ViceHook is the loader
-VISE_BEST = '0.9.8'       # the one to use, and the newest one tested. 0.9.1 and 0.8.0 work as well
+VISE_BEST = '0.9.10'      # the one to use, and the newest one tested. 0.9.1 and 0.8.0 work as well
 VISE_BAD = ('0.9.0',)     # with these a click on our row may do nothing
 VISE_PAGE = 'github.com/letilav0/VISE/releases/tag/v' + VISE_BEST
 

@@ -10,6 +10,9 @@
 // (hide_body in the ini; with 0 nothing is taken off any more, and what still is off goes back on)
 // The load call follows Kerosene (MIT), src\metaped.cpp.
 #include "bodyhide.h"
+#include "facekeep.h"
+#include "facelog.h"
+#include "salon.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -89,7 +92,10 @@ struct Player {
     uint32_t id; const char* name;
     Half half[kParts];
     bool preview = false;
+    std::string face;
     uint64_t clothes = 0;
+    facekeep::OnPlayer<Piece> keep{};
+    facekeep::OnCopy keepCopy{};
     bool whole = false;
 };
 #define PART(name, cats, list) {name, cats, std::size(cats), list, std::size(list)}
@@ -376,6 +382,8 @@ void step() {
 }
 
 bool g_copiesOff = false;
+int g_copyFaults = 0;
+constexpr int kMostCopyFaults = 50;
 
 int findCopies(const Ped& player, uint64_t* out, int most) {
     alignas(16) uint64_t handle[2];
@@ -398,7 +406,7 @@ int findCopies(const Ped& player, uint64_t* out, int most) {
             if (*reinterpret_cast<const uint64_t*>(ped + 0x20) == model && (*reinterpret_cast<const uint32_t*>(ped + 0x9C) & 0x1FFFF) == i) out[n++] = ped;
         }
         return n;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return -2; }
 }
 
 struct Dead { uint64_t at = 0, kind = 0; };
@@ -425,6 +433,8 @@ void copies(const Ped& player, const Player& who, std::vector<Piece>& buf) {
     if (g_copiesOff) return;
     uint64_t found[4];
     const int n = findCopies(player, found, 4);
+    if (n == -2 && ++g_copyFaults < kMostCopyFaults) return;
+    if (n >= 0) g_copyFaults = 0;
     if (n < 0) { g_copiesOff = true; ws::log("body: the wardrobe's copy of the player cannot be read: only the player himself is changed"); return; }
     for (Copy& c : g_copies)
         if (c.at && (std::find(found, found + n, c.at) == found + n || !ENTITY::DOES_ENTITY_EXIST(c.ped))) c = Copy{};
@@ -498,10 +508,56 @@ void newTries(Player& who, const std::vector<Piece>& worn) {
         if (h.off.item) h.gaveUpBack = false, h.puts = 0;
 }
 
+void storeFace(const Ped& ped, const Player& who) {
+    constexpr uint64_t kNewSet = 0xF3C87E2F9F2FF6B1ull, kFreeSet = 0x8D7FC24751107432ull, kFaceToSet = 0xC4A66B60B1AB2291ull, kSetToSlot = 0xFE3B247C095DE5E5ull, kMarks = 0x18BF4B8DCC2DA693ull;
+    constexpr uint32_t kBaseLook = 0x3DB5F65Au;
+    const int32_t set = vh::invoke<int32_t>(kNewSet);
+    bool ok = false;
+    if (set != -1) {
+        ok = vh::invoke<bool>(kFaceToSet, ped, set);
+        if (ok) vh::invoke<bool>(kSetToSlot, who.id, set, kBaseLook);
+        vh::invoke<void>(kFreeSet, set);
+    }
+    vh::invoke<int32_t>(kMarks, ped, static_cast<uint64_t>(3), static_cast<uint64_t>(0));
+    ws::log("face: %s: full face make-up had taken the chosen brows / lashes off: back on (brows %08X, lashes %08X)%s", who.name, who.keep.last.part[0].item, who.keep.last.part[1].item, ok ? "" : ", NOT stored");
+}
+bool putNow(const Ped& ped, uint32_t item, Key key, bool freshKey, bool load) {
+    if ((freshKey || !key.lo) && !buildKey(ped, item, &key)) return false;
+    if (!resident(key)) { if (load) request(key); return false; }
+    vh::invoke<BOOL>(kWear, ped, key.lo, static_cast<uint64_t>(key.hi), static_cast<uint64_t>(1));
+    return true;
+}
+facekeep::Face<Piece> g_face;
+void keepFace(const Ped& ped, Player& who, const std::vector<Piece>& worn) {
+    const auto face = facekeep::read(worn);
+    const uint64_t now = GetTickCount64();
+    unsigned put = 0;
+    const Piece* from = nullptr;
+    if (who.preview) {
+        const salon::Tile t = salon::tile();
+
+        put = who.keepCopy.step(now, g_face, face, facekeep::Tile{t.item, t.cls});
+        from = g_face.part;
+    } else {
+        const bool open = std::any_of(std::begin(g_copies), std::end(g_copies), [](const Copy& c) { return c.at != 0; });
+        const auto what = who.keep.step(now, open, face, &put);
+        from = who.keep.owed;
+        g_face = face;
+        for (int i = 0; i < 2; i++) if (who.keep.sure && who.keep.owed[i].item) g_face.part[i] = who.keep.owed[i];
+        if (what == who.keep.kBack) storeFace(ped, who);
+        if (what == who.keep.kGaveUp) ws::log("face: %s: the chosen brows / lashes do not stay on with this full face make-up", who.name);
+        if (what != who.keep.kNothing) who.keep.drop();
+    }
+    for (int i = 0; i < 2; i++)
+        if (put & (1u << i)) putNow(ped, from[i].item, from[i].key, (who.preview ? who.keepCopy.tries : who.keep.tries) > 3, true);
+}
+
 void lookAt(const Ped& ped, Player& who, std::vector<Piece>& buf) {
     const int n = readWorn(ped, buf.data(), int(buf.size()));
     if (n < 20) return;
     const std::vector<Piece> worn(buf.begin(), buf.begin() + n);
+    facelog::note(who.name, who.preview, worn, &who.face);
+    keepFace(ped, who, worn);
     newTries(who, worn);
     for (Half& h : who.half) half(ped, who, h, worn);
     if (cfg::hideBody) bareForm(ped, who, worn);
@@ -569,12 +625,7 @@ bool footwear(const Ped& ped, std::vector<viewlogic::Piece>* worn, std::string* 
 }
 void takeOff(const Ped& ped, uint32_t item) { vh::invoke<void>(kTakeOff, ped, static_cast<uint64_t>(item)); }
 bool putOn(const Ped& ped, viewlogic::Piece piece, bool freshKey, bool load) {
-    if (g_fault || !ready()) return false;
-    Key key{piece.lo, piece.hi};
-    if ((freshKey || !key.lo) && !buildKey(ped, piece.item, &key)) return false;
-    if (!resident(key)) { if (load) request(key); return false; }
-    vh::invoke<BOOL>(kWear, ped, key.lo, static_cast<uint64_t>(key.hi), static_cast<uint64_t>(1));
-    return true;
+    return !g_fault && ready() && putNow(ped, piece.item, Key{piece.lo, piece.hi}, freshKey, load);
 }
 void bareFeet(bool on) { g_bareFeet = on; }
 

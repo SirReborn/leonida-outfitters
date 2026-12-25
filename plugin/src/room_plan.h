@@ -6,13 +6,20 @@
 
 namespace room_plan {
 struct V { float x = 0, y = 0, z = 0; };
-enum Group { SHELL, PAPER, DISC, LAMP, PANEL, SOLID };
+enum Group { SHELL, PAPER, DISC, LAMP, PANEL, SOLID, THING };
 struct Piece {
     Group group;
     uint64_t key;
     V size;
     V at;
     float pitch, yaw;
+
+    float roll = 0;
+    bool origin = false;
+    bool must = true;
+    bool loose = false;
+    int tint = -1;
+    uint32_t state = 0;
 };
 constexpr uint64_t kBlock = 0x77CAC227B9F81819ull;
 
@@ -29,10 +36,15 @@ constexpr uint64_t kBlind = 0x469E37744F182147ull;
 constexpr uint64_t kGate = 0x1231ECF3E8E441BCull;
 constexpr V kRugSize{3.78f, 6.70f, 0.02f}, kBlindSize{5.36f, 0.07f, 2.60f}, kGateSize{10.02f, 0.21f, 9.97f};
 constexpr V kBlockSize{4.18f, 1.80f, 4.19f}, kSheetSize{1.22f, 2.44f, 0.02f}, kDiscSize{6.61f, 6.61f, 0.03f};
+constexpr float kDiscTop = 0.0255f;
 constexpr float kDiscSurface = 0.0455f;
 constexpr float kShellHalf = 1.5f * 4.18f, kCeiling = 4.10f, kPaperHalf = 4.88f;
 
-inline V turn(V p, float pitch, float yaw) {
+inline V turn(V p, float pitch, float yaw, float roll = 0) {
+    if (roll) {
+        const float t = roll * 0.01745329252f, c = std::cos(t), s = std::sin(t);
+        p = {p.x * c + p.z * s, p.y, p.z * c - p.x * s};
+    }
     const float d = 0.01745329252f, cp = std::cos(pitch * d), sp = std::sin(pitch * d), cy = std::cos(yaw * d), sy = std::sin(yaw * d);
     const V a{p.x, p.y * cp - p.z * sp, p.y * sp + p.z * cp};
     return {a.x * cy - a.y * sy, a.x * sy + a.y * cy, a.z};

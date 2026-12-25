@@ -310,7 +310,11 @@ void progressEnd() {
     if (g_progress.born && !g_progress.endAt) g_progress.done = 1.f, g_progress.endAt = ws::now() + TOAST_FADE_MS;
 }
 
-void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL, BOOL isUpNow) { nativeshop::onTurnKey(key, !isUpNow); }
+void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL, BOOL isUpNow) {
+    perf::onKey(key, !isUpNow);
+    perf::Scope perfScope(perf::kKeys);
+    nativeshop::onTurnKey(key, !isUpNow);
+}
 
 void tick() {
     g_mainFiber = GetCurrentFiber();

@@ -39,6 +39,7 @@ void log(const char* pattern, ...) {
     va_start(args, pattern);
     const std::string line = "WardrobeStudio: " + expand(pattern, args);
     va_end(args);
+    perf::Scope perfScope(perf::kLogLine);
     logLine(line.c_str());
 }
 
@@ -104,6 +105,7 @@ void jobs::workerMain() {
         if (g_work.empty()) continue;
         const std::function<void()> next = std::move(g_work.front());
         g_work.pop();
+        perf::Scope perfScope(perf::kWorker);
         next();
     }
 }

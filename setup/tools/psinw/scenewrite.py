@@ -154,6 +154,42 @@ class Scene:
                 s.set_float(x[0], h)
         return (ax, ay, az, h0, dh, len(used))
 
+    # ---- new points: the scene as a tree, written back in the order the game's own writer uses ----
+    def tree(s):
+        """[name, [(member, value, kind, data, tail)], [children]] of the first node; data of a vec3 / text = the value itself"""
+        A, S, V = s.attrs(), s.strings(), s.vecs(); b, ab = s.p.bdata[s.arr[4][2]], s.p.bdata[s.ab]
+        def mk(i):
+            name, _, child, _, _, first, n, _ = struct.unpack_from('<IHHHHHBB', b, 16 * i); at, kids = [], []
+            for k in range(first, first + n) if n else ():
+                _, m, v, d, kind, _ = A[k]
+                at.append((m, v, kind, struct.pack('<fff', *V[d]) if kind == 1 else S[d] if kind == 5 else d, bytes(ab[16 * k + 13:16 * k + 16])))
+            while child != 65535: kids.append(mk(child)); child = struct.unpack_from('<H', b, 16 * child + 8)[0]
+            return [name, at, kids]
+        return mk(0)
+
+    def set_tree(s, root):
+        ids, order, vec, st, at, rec = {}, [], {}, {}, bytearray(), {}
+        def num(x):
+            if x is None: return 65535
+            if id(x) not in ids: ids[id(x)] = len(ids); order.append(x)
+            return ids[id(x)]
+        def emit(x, par, nx, pv):
+            i = num(x); first = len(at) // 16 if par is not None else 65535
+            for m, v, kind, d, tail in x[1]:
+                if kind == 1: d = vec.setdefault(d, len(vec))
+                elif kind == 5: d = st.setdefault(d, len(st))
+                at.extend(struct.pack('<IIIB', m, v, d, kind) + tail)
+            ch = num(x[2][0]) if x[2] else 65535
+            rec[i] = struct.pack('<IHHHHHBB', x[0], num(par), ch, num(nx), num(pv), first, len(x[1]), 1)
+        emit(root, None, None, None); stack = [root]
+        while stack:
+            p = stack.pop(); k = p[2]
+            for q, c in enumerate(k): emit(c, p, k[q + 1] if q + 1 < len(k) else None, k[q - 1] if q else None)
+            stack.extend(k)
+        new = bytes(at), b''.join(vec), b''.join(struct.pack('<Q', h) for h in st), b''.join(rec[i] for i in range(len(rec)))
+        for k, b, z in zip((0, 2, 3, 4), new, (16, 12, 8, 16)):
+            s.p.bdata[s.arr[k][2]] = bytearray(b); struct.pack_into('<II', s.rb, 16 * k, len(b) // z, len(b) // z)
+
     def verify(s):
         vv = s.vecs(); bad = []
         for i, m, v, d, kind, fl in s.attrs():

@@ -17,6 +17,11 @@ ops.tsv (tab separated, no head line, '#' = comment), one op per line:
     <id> model <drawable>,<normal>,<material>   the asset's wear states get this model, normal map and material (16 hex digits each)
     <id> settag <tag>=<value>               the asset itself gets this kit tag with this one value
     <id> droptag <tag>                      the asset itself loses this kit tag
+    <id> ask <state>=<name>                 while the asset is worn in <state>, it asks <name> of everything else that is worn (state member 83698D93)
+    <id> answer <state>:<name>=<own state>  worn in <state> and asked for <name>, the asset is shown in <own state> (state extension 07CB5E8D)
+    <id> askalso <state>=<name>             as ask, but what the template asks in <state> is written into the asset first, so nothing gets lost
+    <id> reply <state>:<name>=<own state>   as answer, with the template's answers written in first; <name> may be one the game's pieces ask,
+                                            <own state> may stand on the template, and - means: no answer, the asset keeps its look
 All other names are 8 hex digits.
 
 Formats: record F795E8BA (0x58): states list +8 {n, n, ref}, tag map +0x28 {.., ref +8, count u16 +0x10, cap u16 +0x12}.
@@ -27,6 +32,9 @@ A changed map / list is written as a NEW array in new blocks; only the reference
 so no existing reference moves. An asset without wear states of its own cannot take a mask / layer / state tag: refused, unless 'states' gives it some.
 The replace group (tag D4A5BD74: which pieces push each other out) is read by the game from the wear state only (0x874720), first the
 asset's own state, then the template's: write it with 'statetag', not with --tag.
+ask / answer: the game's own "if X is worn, then style Y" (0x2790C00). <name> must be a name of our own, never a wear state's: a piece without
+an answer is tried in the state of that name, and many pieces inherit states from the template of another garment. The game takes a template's
+asks / answers only when the state has none, so both ops refuse to hide some.
 --check decodes both files completely and compares every asset: only the asked fields may differ."""
 import struct
 import sys
@@ -35,6 +43,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kitretag import Copier, KIT, Psin, REC, lsch, records, root_of, stride, u16, u32, u64
 
 T_LIST, STATE, TAGE, MASKE, HASH = 0x1C65C1AA, 0x37E52277, 0x100, 0x102, 0x4A
+EXTE, PAIR, ANSWERS, T_ANS = 0x101, 0x103, 0x2BD0EE02, 0x7CB5E8D     # state extension map +0x28: entry {key, 0, ref}; its object of asked name -> own state, map at +8
 PAL, TINT, PRE, PIC, STAGS = 0x1C, 0x20, 0x24, 0x10, 0xA0     # record: palette u32, three u8 tints, garment preset u32; wear state: picture u64, its tag map
 
 
@@ -59,6 +68,16 @@ def ops_of(path):
         elif kind == 'droptag': d.setdefault('droptag', []).append(int(v, 16))
         elif kind == 'statetag':
             k, x = (int(y, 16) for y in v.split('=')); assert x and k not in d['statetag'], i; d['statetag'][k] = x
+        elif kind == 'ask':
+            k, x = (int(y, 16) for y in v.split('=')); assert x and x not in d.setdefault('ask', {}).get(k, []), i; d['ask'].setdefault(k, []).append(x)
+        elif kind == 'askalso':
+            k, x = (int(y, 16) for y in v.split('=')); assert x and x not in d.setdefault('ask', {}).get(k, []), i; d['ask'].setdefault(k, []).append(x); d.setdefault('full_ask', set()).add(k)
+        elif kind == 'reply':
+            (k, x), y = v.split('=')[0].split(':'), v.split('=')[1]; k, x, y = int(k, 16), int(x, 16), 0 if y == '-' else int(y, 16)
+            assert x and x not in d.setdefault('answer', {}).get(k, {}), i; d['answer'].setdefault(k, {})[x] = y; d.setdefault('full_answer', set()).add(k); d.setdefault('replies', set()).add((k, x))
+        elif kind == 'answer':
+            (k, x), y = v.split('=')[0].split(':'), int(v.split('=')[1], 16); k, x = int(k, 16), int(x, 16)
+            assert x and y and x not in d.setdefault('answer', {}).get(k, {}), i; d['answer'].setdefault(k, {})[x] = y
         elif kind == 'palette': assert d['palette'] is None, i; d['palette'] = int(v, 16)
         elif kind == 'preset': assert d['preset'] is None, i; d['preset'] = int(v, 16)
         elif kind == 'picture': assert d['picture'] is None and len(v) == 16, i; d['picture'] = int(v, 16)
@@ -98,10 +117,64 @@ def set_map(p, buf, o, ref, n):
     struct.pack_into('<Q', buf, o + 8, ref); struct.pack_into('<HH', buf, o + 0x10, n, n)
 
 
+def asked(p, buf, o):
+    """the names a wear state asks of the other pieces"""
+    n = u32(buf, o + 0x4C); assert n == u32(buf, o + 0x48)
+    if not n: return []
+    b, at = p.ref(u64(buf, o + 0x50)); assert p.blocks[b][0] == HASH
+    return list(struct.unpack_from(f'<{n}I', p.bdata[b], at))
+
+
+def answers(p, buf, o):
+    """(object bytes, {asked name: own state}) of a wear state, or (None, {})"""
+    for e in entries(p, buf, o + 0x28, EXTE, 0x10):
+        if u32(e, 0) == T_ANS:
+            b, at = p.ref(u64(e, 8)); assert p.blocks[b][0] == ANSWERS and stride(p, ANSWERS) == 0x20
+            return bytes(p.bdata[b][at:at + 0x20]), dict(struct.unpack('<II', x) for x in entries(p, p.bdata[b], at + 8, PAIR, 8))
+    return None, {}
+
+
+def hidden(p, R, g, G, tpl, state, what):
+    """what the templates give this wear state when it has nothing of its own"""
+    while tpl:
+        q, (_, b, o) = (p, R[tpl]) if tpl in R else (g, G[tpl])
+        for sb, so in states(q, b, o):
+            if u32(q.bdata[sb], so) == state:
+                w = asked(q, q.bdata[sb], so) if what == 'ask' else answers(q, q.bdata[sb], so)[1]
+                if w: return w
+                break
+        tpl = u32(q.bdata[b], o + 4)
+    return None
+
+
+def from_templates(p, R, g, G, ops):
+    for i, op in ops.items():
+        if op.get('full_ask') or op.get('full_answer'):
+            q, (_, b, o) = (p, R[i]) if i in R else (g, G[i]); tpl = u32(q.bdata[b], o + 4)
+            op['tpl_ask'] = {k: hidden(p, R, g, G, tpl, k, 'ask') or [] for k in op.get('full_ask', ())}
+            op['tpl_answer'] = {k: hidden(p, R, g, G, tpl, k, 'answer') or {} for k in op.get('full_answer', ())}
+
+
+def climbs(p, R, g, G, i, state):
+    """does the asset or one of its templates have this wear state"""
+    while i:
+        q, (_, b, o) = (p, R[i]) if i in R else (g, G[i])
+        if any(u32(q.bdata[sb], so) == state for sb, so in states(q, b, o)): return True
+        i = u32(q.bdata[b], o + 4)
+    return False
+
+
+def state_names(p, R): return {u32(p.bdata[sb], so) for _, b, o in R.values() for sb, so in states(p, b, o)}
+
+
 def build(ours_path, game_path, out_path, ops):
     p, g = (Psin(open(x, 'rb').read()) for x in (ours_path, game_path))
     assert lsch(p) == lsch(g), 'schemas differ'
     R, G = records(p), records(g); rb, ro = root_of(p); cp, new = Copier(p, g), New(p); copied = 0
+    from_templates(p, R, g, G, ops)
+    names = {x for op in ops.values() for v in op.get('ask', {}).values() for x in v} | {x for op in ops.values() for k, v in op.get('answer', {}).items() for x in v if (k, x) not in op.get('replies', ())}
+    if names:
+        real = names & (state_names(p, R) | state_names(g, G)); assert not real, f'names of real wear states asked: {sorted(map(hex, real))}'
     for i, op in ops.items():
         if i not in R:
             assert i in G, f'{i:08X}: in neither file'
@@ -148,10 +221,35 @@ def build(ours_path, game_path, out_path, ops):
                     es = [e for e in entries(p, S, so + STAGS, TAGE, 0x18) if u32(e, 0) not in op['statetag']]
                     es = sorted(es + [struct.pack('<IIIIQ', k, 0, 1, 1, new.put(HASH, struct.pack('<I', v))) for k, v in op['statetag'].items()], key=lambda e: u32(e, 0))
                     set_map(p, S, so + STAGS, new.put(TAGE, b''.join(es)), len(es))
+        if op.get('ask') or op.get('answer'):                                              # its own states first: copies of one game asset share theirs
+            st = states(p, b, o); have = {u32(p.bdata[x], y) for x, y in st}; tpl = u32(B, o + 4)
+            lack = (set(op.get('ask', {})) | {k for k, v in op.get('answer', {}).items()} | {y for k, v in op.get('answer', {}).items() for x, y in v.items() if (k, x) not in op.get('replies', ())}) - have
+            up = {y for k, v in op.get('answer', {}).items() for x, y in v.items() if (k, x) in op.get('replies', ()) and y} - have
+            assert all(climbs(p, R, g, G, tpl, y) for y in up), f'{i:08X}: a reply names a wear state neither it nor a template has'
+            assert not lack, f'{i:08X}: no wear state of its own named {sorted(map(hex, lack))}'
+            r = new.put(STATE, b''.join(bytes(p.bdata[x][y:y + 0xB8]) for x, y in st)); struct.pack_into('<Q', B, o + 16, r)
+            for sb, so in states(p, b, o):
+                S = p.bdata[sb]; k = u32(S, so)
+                if k in op.get('ask', {}):
+                    was = asked(p, S, so); add = op['ask'][k]
+                    if not was and k in op.get('full_ask', ()): was = op['tpl_ask'][k]
+                    assert not set(was) & set(add), f'{i:08X}: asks that already'
+                    assert was or k in op.get('full_ask', ()) or not hidden(p, R, g, G, tpl, k, 'ask'), f'{i:08X}: would hide what its template asks'
+                    n = len(was + add); struct.pack_into('<IIQ', S, so + 0x48, n, n, new.put(HASH, struct.pack(f'<{n}I', *was, *add)))
+                if k in op.get('answer', {}):
+                    obj, was = answers(p, S, so); add = op['answer'][k]
+                    if not was and k in op.get('full_answer', ()): was = dict(op['tpl_answer'][k])
+                    was = {a: c for a, c in was.items() if (k, a) not in op.get('replies', ())}; assert not set(was) & set(add), f'{i:08X}: answers that already'
+                    assert was or k in op.get('full_answer', ()) or not hidden(p, R, g, G, tpl, k, 'answer'), f'{i:08X}: would hide what its template answers'
+                    m = sorted({**was, **add}.items()); obj = bytearray(obj or b'\0' * 8 + b'\1' + b'\0' * 23)     # +8: 1 = the map is sorted
+                    set_map(p, obj, 8, new.put(PAIR, b''.join(struct.pack('<II', *x) for x in m)), len(m))
+                    es = [e for e in entries(p, S, so + 0x28, EXTE, 0x10) if u32(e, 0) != T_ANS]
+                    es = sorted(es + [struct.pack('<IIQ', T_ANS, 0, new.put(ANSWERS, bytes(obj)))], key=lambda e: u32(e, 0))
+                    set_map(p, S, so + 0x28, new.put(EXTE, b''.join(es)), len(es))
     open(out_path, 'wb').write(p.build())
     print(f'{len(ops)} assets changed ({copied} copied from the game file first); lists {sum(1 for o in ops.values() if o["list"])}, '
           f'masks {sum(1 for o in ops.values() if o["mask"])}, layers {sum(1 for o in ops.values() if o["layer"] is not None)}, '
-          f'state tags {sum(1 for o in ops.values() if o["statetag"])}, colours {sum(1 for o in ops.values() if o["palette"] is not None or o["tint"])}, presets {sum(1 for o in ops.values() if o["preset"] is not None)}, pictures {sum(1 for o in ops.values() if o["picture"] is not None)}; new blocks '
+          f'state tags {sum(1 for o in ops.values() if o["statetag"])}, colours {sum(1 for o in ops.values() if o["palette"] is not None or o["tint"])}, presets {sum(1 for o in ops.values() if o["preset"] is not None)}, pictures {sum(1 for o in ops.values() if o["picture"] is not None)}, asks {sum(1 for o in ops.values() if o.get("ask"))}, answers {sum(1 for o in ops.values() if o.get("answer"))}; new blocks '
           + ', '.join(f'{t:X} ({p.blocks[b][1]} B)' for t, b in {**cp.new, **new.b}.items()))
 
 
@@ -209,6 +307,21 @@ def expect(d, op, model=None):
                         + [(struct.pack('<IIIIQ', k, 0, 1, 1, 0), {8: (HASH, struct.pack('<I', v))}) for k, v in op['statetag'].items()])
             out.append((bytes(sr), sk))
         kids[8] = (kids[8][0], out)
+    if op.get('ask') or op.get('answer'):
+        out = []; seen = set()
+        for sr, sk in kids[8][1]:
+            sr, sk, k = bytearray(sr), dict(sk), u32(sr, 0); seen.add(k)
+            if k in op.get('ask', {}):
+                l = (sk.get(0x48, (0, b''))[1] or b''.join(struct.pack('<I', x) for x in op.get('tpl_ask', {}).get(k, []))) + b''.join(struct.pack('<I', x) for x in op['ask'][k])
+                sk[0x48] = (HASH, l); struct.pack_into('<II', sr, 0x48, len(l) // 4, len(l) // 4)
+            if k in op.get('answer', {}):
+                es = list(sk.get(0x28, (0, []))[1]); old = [e for e in es if u32(e[0], 0) == T_ANS]
+                obj, ok = old[0][1][8][1][0] if old else (b'\0' * 8 + b'\1' + b'\0' * 23, {})
+                obj, ok = bytearray(obj), dict(ok); put_map(obj, ok, 8, PAIR, [e for e in ok.get(8, (0, []))[1] or [(struct.pack('<II', *x), {}) for x in op.get('tpl_answer', {}).get(k, {}).items()] if (k, u32(e[0], 0)) not in op.get('replies', ())] + [(struct.pack('<II', *x), {}) for x in op['answer'][k].items()])
+                put_map(sr, sk, 0x28, EXTE, [e for e in es if u32(e[0], 0) != T_ANS] + [(struct.pack('<IIQ', T_ANS, 0, 0), {8: (ANSWERS, [(bytes(obj), ok)])})])
+            out.append((bytes(sr), sk))
+        if not set(op.get('ask', {})) | set(op.get('answer', {})) <= seen: raise SystemExit('ask / answer on a wear state the asset does not have')
+        kids[8] = (kids[8][0], out)
     return bytes(raw), kids
 
 
@@ -216,6 +329,7 @@ def check(in_path, out_path, game_path, ops):
     a, b, g = (Psin(open(x, 'rb').read()) for x in (in_path, out_path, game_path)); errs = []
     A, Bx, G = records(a), records(b), records(g)
     if lsch(a) != lsch(b): errs.append('LSCH differs')
+    from_templates(a, A, g, G, ops)
     if set(Bx) != set(A) | set(ops): errs.append('asset set differs')
     if list(Bx)[:len(A)] != list(A): errs.append('asset order differs')
     for i in Bx:

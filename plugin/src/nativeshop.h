@@ -10,6 +10,7 @@ bool open();
 bool busy();
 void stop();
 bool pageUp();
+bool readsUnworn(uint32_t item);
 bool closing();
 bool takeFallback();
 void tick();

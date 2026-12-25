@@ -3,6 +3,7 @@
 #include "autoadd.h"
 #include "bodyhide.h"
 #include "nofill.h"
+#include "wearany.h"
 #include "common.h"
 #include "choicebox.h"
 #include "config.h"
@@ -17,10 +18,14 @@
 #include "store.h"
 #include "studio.h"
 #include "takeoff.h"
+#include "slotmove.h"
 #include "tattoopage.h"
+#include "tattoostudio.h"
 #include "payoutfix.h"
 #include "ui.h"
 #include "vest.h"
+#include "viewfix.h"
+#include "wornkits.h"
 
 namespace {
 
@@ -42,35 +47,46 @@ void scriptMain() {
     if (getGameVersion() != ws::kGameBuild) return otherBuild();
     nativeshop::noteFiber();
     cfg::load();
-    store::load();
-    phonehold::load();
-    studio::load();
-    room::load();
-    salon::load();
-    choicebox::salon = &salon::open;
-    tattoopage::load();
-    choicebox::tattoo = &tattoopage::open;
-    autoadd::load();
-    ws::log("Wardrobe Studio 2.1.1 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
+    perf::load();
+    {
+        perf::Scope perfScope(perf::kLoad);
+        store::load();
+        phonehold::load();
+        studio::load();
+        room::load();
+        salon::load();
+        choicebox::salon = &salon::open;
+        tattoopage::load();
+        choicebox::tattoo = &tattoopage::open;
+        autoadd::load();
+    }
+    ws::log("Wardrobe Studio 2.2.0 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
     for (;;) {
-        ownedindex::tick();
-        payoutfix::tick();
-        ui::tick();
-        nativeshop::tick();
-        pauseentry::tick();
-        choicebox::tick();
-        salon::tick();
-        tattoopage::tick();
-        studio::tick();
-        phonehold::tick();
-        room::tick();
-        if (cfg::pages) room::ahead(choicebox::up() || studio::away() || nativeshop::busy() || salon::busy() || tattoopage::busy());
-        vest::tick();
-        takeoff::tick();
-        ringview::tick();
-        bodyhide::tick();
-        nofill::tick();
-        if (!nativeshop::busy() && !salon::busy() && !tattoopage::busy()) autoadd::tick();
+        PERF_TICK(kOwnedTick, ownedindex::tick());
+        PERF_TICK(kPayout, payoutfix::tick());
+        PERF_TICK(kUi, ui::tick());
+        PERF_TICK(kShop, nativeshop::tick());
+        PERF_TICK(kPauseRow, pauseentry::tick());
+        PERF_TICK(kChoiceBox, choicebox::tick());
+        PERF_TICK(kSalon, salon::tick());
+        PERF_TICK(kTattoo, tattoopage::tick());
+        PERF_TICK(kTattooStudio, tattoostudio::tick());
+        PERF_TICK(kStudio, studio::tick());
+        PERF_TICK(kPhone, phonehold::tick());
+        PERF_TICK(kRoom, room::tick());
+        if (cfg::pages) PERF_TICK(kRoomAhead, room::ahead(choicebox::up() || studio::away() || nativeshop::busy() || salon::busy() || tattoopage::busy()));
+        PERF_TICK(kVest, vest::tick());
+        PERF_TICK(kTakeOff, takeoff::tick());
+        if (perf::optional()) PERF_TICK(kWornKits, wornkits::tick());
+        if (perf::optional()) PERF_TICK(kViewFix, viewfix::tick());
+        if (perf::optional()) PERF_TICK(kRingView, ringview::tick());
+        if (perf::optional()) PERF_TICK(kBodyHide, bodyhide::tick());
+        PERF_TICK(kWearAny, wearany::tick());
+        if (perf::optional()) PERF_TICK(kNoFill, nofill::tick());
+        if (!nativeshop::busy() && !salon::busy() && !tattoopage::busy()) {
+            if (perf::optional()) PERF_TICK(kAutoAdd, autoadd::tick());
+            if (!autoadd::running() && perf::optional()) PERF_TICK(kSlotMove, slotmove::tick());
+        }
         ui::waitFrame();
     }
 }
@@ -98,11 +114,15 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         break;
     case DLL_PROCESS_DETACH:
         ownedindex::onUnload(reserved != nullptr);
+        wearany::onUnload(reserved != nullptr);
+        wornkits::onUnload(reserved != nullptr);
         salon::onUnload(reserved != nullptr);
+        tattoostudio::onUnload(reserved != nullptr);
         tattoopage::onUnload(reserved != nullptr);
         nativeshop::onUnload(reserved != nullptr);
         vest::onUnload(reserved != nullptr);
         takeoff::onUnload(reserved != nullptr);
+        viewfix::onUnload(reserved != nullptr);
         ringview::onUnload(reserved != nullptr);
         bodyhide::onUnload(reserved != nullptr);
         nofill::onUnload(reserved != nullptr);

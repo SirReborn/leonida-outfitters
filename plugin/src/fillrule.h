@@ -28,7 +28,7 @@ struct Lead {
     std::atomic<uint64_t> takenAt{0};
     std::atomic<uint32_t> named[16]{};
     std::atomic<uint32_t> at{0};
-    uint32_t pushed = 0;
+    std::atomic<uint32_t> pushed{0};
     uint32_t ids[128]{};
     int n = 0;
 
@@ -42,7 +42,7 @@ struct Lead {
         }
         if (!inUse) return left;
         if (piece) return choice.load(relaxed);
-        return !key && !marked && afterPiece.load(relaxed) && !justTaken(time) ? choice.load(relaxed) : kAll;
+        return !key && !marked && afterPiece.load(relaxed) && !justTaken(time) ? kAll & ~pushed.load(relaxed) : kAll;
     }
 
     uint32_t body(uint32_t missing, const uint32_t* worn, int count, uint64_t time) {
@@ -53,6 +53,7 @@ struct Lead {
                 if (worn[i] && std::find(ids, ids + n, worn[i]) == ids + n && std::any_of(std::begin(named), std::end(named), [&](const auto& k) { return k.load() == worn[i]; })) by = worn[i];
         if (by) pushed |= gone;
         pushed &= missing;
+        if (gone && !by && missing == kAll) pushed = 0;
         n = std::min(count, int(std::size(ids)));
         std::copy(worn, worn + n, ids);
         choice.store(missing & ~pushed);

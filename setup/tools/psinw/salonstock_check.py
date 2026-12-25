@@ -41,6 +41,11 @@ for n, v in ST.items():
     for t in (J, L): n in {x for r in sg.values() for x in r['shops'].split('; ')} and want[v[t]].update(i for i, r in sg.items() if n in r['shops'].split('; '))
 for v in s17: want[v[J]] |= hair[J] - set(sg); want[v[L]] |= hair[L] - set(sg); N in v and want[v[N]].update(nailx)
 for v in beard: want[v[J]] |= face
+OWN = {}      # own.tsv: free, in every salon that sells the kind
+for o in R(RO + 'own.tsv') if os.path.isfile(RO + 'own.tsv') else ():
+    i = int(o['item'], 16); t = N if o['kind'] == 'toenails' and o['who'] == 'Lucia' else J if o['who'] == 'Jason' else L; OWN[i] = t
+    for v in ST.values():
+        if t in v and any(tab[x]['kind'] == o['kind'] and tab[x]['who'] == o['who'] for x in want.get(v[t], ()) if x in tab): want[v[t]].add(i)
 ok('251 hair colours and 312 facial hair colours get a price', len(cx) == 549 and len(set(cx) & hair[J] & hair[L]) == 244 and len(set(cx) & face) == 305, (len(s17), 'salons,', len(beard), 'with beards; at the price of the game:', [len(x - set(cx)) for x in (hair[J], hair[L], face, nailx)]))
 print(len(price), 'looks,', sum(map(len, want.values())), 'places,', len(want), 'stock lists')
 # ---- stock
@@ -75,8 +80,8 @@ ok('nail counter: the tabs of the game start with their own tiles, unchanged', a
 where = collections.defaultdict(set); [where[i].add(q[1]) for q, k, h, E in t1[N] if len(q) > 1 for i in (u32(e, 0) for e in E)]
 TAB = {'Manicure > Short Nails': SH, 'Extra Long Nails': XL, 'Manicure > Toenails': TO}; ROW = {'928': XL, '929': XL, '932': SH, '933': LO, '934': XL, '935': TO}
 nails = {i for i in listed if tab[i]['who'] == 'Lucia' and tab[i]['group'] == 'Nails'}
-ok('nail counter: every nail once, in the tab of the list, nothing else of ours', all(where[i] == {ROW.get(tab[i]['list_no']) or TAB[tab[i]['tab']]} for i in nails) and set(where) == nails | nailx | {i for n in n0.values() for i in ids(n)} and all(len(where[i]) == 1 for i in where), (len(nails), '+', len(nailx), 'of the game'))
-ok('nail counter: colour groups as in the barber tree', all(k == GROUP and E == next(e for q2, k2, h2, e in t0[L] if q2[-1] == q[-1]) for q, k, h, E in t1[N] if len(q) == 3), sum(len(q) == 3 for q, *_ in t1[N]))
+ok('nail counter: every nail once, in the tab of the list, nothing else of ours', all(where[i] == {ROW.get(tab[i]['list_no']) or TAB[tab[i]['tab']]} for i in nails) and set(where) == nails | nailx | {i for i in OWN if OWN[i] == N} | {i for n in n0.values() for i in ids(n)} and all(len(where[i]) == 1 for i in where), (len(nails), '+', len(nailx), 'of the game'))
+ok('nail counter: colour groups as in the barber tree', all(k == GROUP and E == [x for x in next(e for q2, k2, h2, e in t0[L] if q2[-1] == q[-1]) if u32(x, 0) in nails] for q, k, h, E in t1[N] if len(q) == 3), sum(len(q) == 3 for q, *_ in t1[N]))
 sec = {t: {i: q for q, k, h, E in t1[t] for i in (u32(e, 0) for e in E)} for t in (J, L)}; top = {'Hair': 0x30EB82C6, 'Facial Hair': 0x509DE9C8, 'Make-Up': 0x114C7BD5, 'Lashes': (0x509DE9C8, 0x114C7BD5), 'Brows': (0x509DE9C8, 0x114C7BD5), 'Body Hair': 0xC11043F6, 'Nails': 0xFD0C5B02}
 ok('barber chair: every look in the section of its kind, none in Experimental', all((lambda v, q: q[1] in (v if isinstance(v, tuple) else (v,)))(top[tab[i]['group']], sec[J if tab[i]['who'] == 'Jason' else L][i]) for i in listed if i not in nails))
 sold = {t: set(i for i, _ in d1[t]) | set().union(*(inc[s] for s in i1 if i1[s][0] == t and s not in FREE)) for t in (J, L, N)}
@@ -88,7 +93,7 @@ ok('nothing that is Out or Experimental is sold, 72F90962 nowhere', not exper & 
 name = {int(r['kit'], 16): r for r in R(RO + 'looks.tsv') if len(r['kit']) == 8}
 for f, who, TT in ((0x55FFE2D6, 'Jason', (J,)), (0x67EE52E1, 'Lucia', (L, N))):
     page = {i for i, _ in i0[f][1]}; rest = page - set().union(*(sold[t] for t in TT))
-    ok(f'complete, {who}: every look of the free salon page is sold to this character, but the Experimental ones', all(i in name and name[i]['place'] == 'Salon Experimental' for i in rest), f'{len(page)} = {len(page) - len(rest)} sold + {len(rest)} Experimental: ' + ', '.join(sorted({name[i]['list_no'] + ' ' + name[i]['name'] for i in rest if i in name})))
+    ok(f'complete, {who}: every look of the free salon page is sold to this character, but the Experimental ones', all(i in name and name[i]['place'] in ('Salon Experimental', 'Salon Repeat') for i in rest), f'{len(page)} = {len(page) - len(rest)} sold + {len(rest)} Experimental: ' + ', '.join(sorted({name[i]['list_no'] + ' ' + name[i]['name'] for i in rest if i in name})))
 def shown(st):
     t = i1[st][0]; h = inc[st] | {i for i, _ in d1[t]}; c = collections.defaultdict(collections.Counter)
     for q, k, hh, E in t1[t]:
@@ -97,10 +102,14 @@ def shown(st):
     return c
 mx = [(max(v.values()), len(v), X(st)) for st in want for v in shown(st).values()]
 ok('size: at most 65 tiles in a tab and 12 tabs in a section, as on the free page', max(m for m, _, _ in mx) <= 65 and max(n for _, n, _ in mx) <= 12, (max(mx)[0], 'tiles', max(n for _, n, _ in mx), 'tabs'))
+# ---- the characters' own looks
+def lead(t, i): return next(ids((q, k, h, E)) for q, k, h, E in t1[t] if i in ids((q, k, h, E)))
+ok('own looks: single tiles in front of their tab, sold to their character only', all(set(lead(t, i)[:lead(t, i).index(i)]) <= set(OWN) for i, t in OWN.items()) and all({s for s in want if i in inc[s]} == {s for s in want if i in want[s]} for i in OWN), len(OWN))
 # ---- prices
 def costs(q): bi = q.map(M_BAC)[0]; return {k: tuple((c[2], c[3], c[4], tuple(c[5])) for c in q.costs_of(b, o)) for k, b, o in q.pairs(M_BAC)}
 q0, q1 = Price(rd(A, 'price.zmt')), Price(rd(O, 'price.zmt')); c0, c1 = costs(q0), costs(q1)
 ok('every look costs its price in cash, cost_free is gone', all(c1.get(i) == ((0xC96FEC6B, 1, 0x537EE473, ((0x7C407083, u),)),) for i, u in price.items()), len(price))
+ok('own looks: cost_free and nothing else', all([(c[0], c[3]) for c in c1[i]] == [(0x3B79583B, ())] for i in OWN))
 ok('no cost_free left on any look of ours, beside the cash or alone', not [i for i in price if any(c[0] == 0x3B79583B for c in c1[i])])
 ok('every other price unchanged', set(c0) == set(c1) and all(c1[k] == v for k, v in c0.items() if k not in price), len(c0) - len(price))
 def mods(q):

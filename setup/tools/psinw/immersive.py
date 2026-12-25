@@ -14,6 +14,8 @@ Recipe: every folder <recipe dir>/<name> with a store.json, in order of name. st
   counter  our pieces on racks of the game's list. plan.tsv: shop_type store item price rack rack_name own_tab.
   tool     a program of its own: not done here (setup.py runs it afterwards).
 goods.tsv: price empty = goods of the game, they keep their price. rack / key = 8 hex digits; tab `-` = the list has no tabs.
+points.tsv, native_key = new: a rack point the game does not have. pos = the goods, stand = where the player stands (x y z), heading = where the
+  player looks (radians). At least 0.4 m from every other rack point.
 points.tsv: a rack point of the scene, by its place and its key in the game, the list it opens (key) and for whom (J, L, JL); flags_off (optional) =
   flags of the point to take away (16 = a stand for one item). scene = its name, or the 16 digits of its entry when the name is not known.
 map: {scene, name, text_label, text, icon: [from, to]}; all but scene optional.
@@ -26,7 +28,7 @@ from psin import Psin, u16, u32, u64
 from catwrite_v2 import WriterV2, ITEM_MAP
 import psinedit, storewrite
 from psinedit import append, arr, last_block, set_arr
-from pricewrite import Price, COST_FREE, COST_SHOP_DEFAULT, M_BAC, COSTS_AT, T_COST, joaat
+from pricewrite import CASH, Price, COST_FREE, COST_SHOP_DEFAULT, M_BAC, COSTS_AT, T_COST, joaat
 from storewrite import Shop, R_TPL, R_DEF, R_INV, T_ENTRY, T_PAIR, ITEM
 from scenewrite import Scene, name64
 
@@ -38,6 +40,7 @@ WHO64 = {'JL': 0xA08E033DB4A222FC, 'J': 0x194BE051816FA22C, 'L': 0x33893EDD2B7F2
 M_WHO, M_RACK, M_TITLE, M_POS, M_FLAGS = 0x7BDC1F84, 0x15906666, 0xB99CBC33, 0x0C18F604, 0x67D26872
 M_TYPE, M_STORE = {'J': 0x44583148, 'L': 0x1CDB46DC}, {'J': 0x465ED567, 'L': 0xB11CEADE}
 MAX_TAB, MAX_TABS = 190, 7
+POINTS, M_ID, M_STAND, M_HEAD = 0x252503D4, 0x1A59185D, 0x01166164, 0x43F5CF44         # the list of rack points, their name, place and direction
 FILES = ('shop.zmt', 'price.zmt', 'menu.zldbmt', 'added.txt')
 
 
@@ -239,7 +242,7 @@ def build(d, src, out):
     q = Price(rd(src, 'price.zmt')); bi = q.map(M_BAC)[0]; at = q.find
     for k, (usd, _) in price.items():
         hit = at(M_BAC, int(k, 16))[1]
-        if hit is None or [(x[2], x[5]) for x in q.costs_of(bi, hit)] != [(COST_FREE, [])]: stop(k, 'has another cost than free')
+        if hit is None or [(x[2], x[5]) for x in q.costs_of(bi, hit)] not in ([(COST_FREE, [])], [(COST_SHOP_DEFAULT, [(CASH, 25)])]): stop(k, 'has another cost than free')  # $25 = the placeholder of the game's own pieces no shop sells
         cb = last_block(q.p, T_COST)
         set_arr(q.p, q.p.bdata[bi], hit + COSTS_AT, cb, append(q.p, cb, q.new_cost(COST_SHOP_DEFAULT, usd)), 1)
     wr(q.p.build(), out, 'price.zmt')
@@ -251,6 +254,7 @@ def build(d, src, out):
     for i, l in enumerate(ls):
         f = l.split()
         if not f or f[0].upper() not in want: continue
+        if f[3:] == ['g']: marked.add(f[0].upper()); continue  # one of the game's own pieces: marked by an earlier step
         if len(f) != 3: stop(f[0], 'has a mark in the add list already')
         ls[i] = l.rstrip('\r') + ' g' + ('\r' if l.endswith('\r') else ''); marked.add(f[0].upper())
     if marked != want: stop(len(want - marked), 'pieces are not in the add list:', *sorted(want - marked)[:5])
@@ -291,6 +295,35 @@ def add_hash(sc, h):
     return n - 1
 
 
+def add_points(sc, name, rows):
+    """new rack points: a copy of a plain point of the scene (no flags, for both) with our place, list and buyer"""
+    f = lambda m, x, tl: (m, joaat('%f' % struct.unpack('<f', struct.pack('<f', x))[0]), 2, struct.unpack('<I', struct.pack('<f', x))[0], tl)
+    def v(m, t, tl):
+        b = struct.pack('<fff', *(float(x) for x in t.split())); return (m, joaat('%f,%f,%f' % struct.unpack('<fff', b)), 1, b, tl)
+    def lists(x):
+        return ([x] if x[0] == POINTS else []) + [y for k in x[2] for y in lists(k)]
+    root = sc.tree(); L = lists(root)
+    if len(L) != 1: stop(name, len(L), 'lists of points')
+    pts = L[0][2]; at = lambda p, m: next((a for a in p[1] if a[0] == m), None); place = lambda p: struct.unpack('<fff', at(p, M_POS)[3])
+    model = next((p for p in pts if at(p, M_FLAGS) and at(p, M_FLAGS)[3] == 0 and len(p[2]) == 1 and at(p, M_WHO)[1] == WHO['JL'] and at(p, M_RACK)[3] != DEAD_BIN), None)
+    # a room with no plain point (the gym's one counter has flag 4): copy a point that is no stand for one item, and keep its flags
+    model = model or next((p for p in pts if at(p, M_FLAGS) and not at(p, M_FLAGS)[3] & 16 and len(p[2]) == 1 and at(p, M_RACK)[3] != DEAD_BIN), None)
+    if model is None: stop(name, 'no plain point to copy')
+    fl = at(model, M_FLAGS)[3]
+    for i, r in enumerate(rows):
+        xyz = [float(x) for x in r['pos'].split()]
+        if min(sum((a - b) ** 2 for a, b in zip(place(p), xyz)) ** .5 for p in pts) < 0.4: stop(name, r['pos'], 'too close to another rack point')
+        k = int(r['key'], 16); ident = f'ws_{name}_{i + 1:02d}'
+        new = {M_FLAGS: lambda t: (M_FLAGS, joaat(str(fl)), 3, fl, t), M_WHO: lambda t: (M_WHO, WHO[r['who']], 5, WHO64[r['who']], t),
+               M_RACK: lambda t: (M_RACK, joaat(str(k - ((k >> 31) << 32))), 3, k, t), M_ID: lambda t: (M_ID, joaat(ident), 5, name64(ident), t), M_POS: lambda t: v(M_POS, r['pos'], t),
+               M_STAND: lambda t: v(M_STAND, r['stand'], t), M_HEAD: lambda t: f(M_HEAD, float(r['heading']), t)}
+        copy = lambda x: [x[0], [new[a[0]](a[4]) if a[0] in new else a for a in x[1]], [copy(q) for q in x[2]]]
+        q = copy(model); have = {a[0] for x in [q] + q[2] for a in x[1]}
+        if not set(new) <= have: stop(name, 'the point to copy lacks a member')
+        pts.append(q)
+    sc.set_tree(root)
+
+
 def edit_scene(c, name, raw):
     sc = Scene(raw); A, P = sc.attrs(), rack_points(sc)
 
@@ -302,7 +335,7 @@ def edit_scene(c, name, raw):
     for w in 'JL': one(M_TYPE[w], c['store_type'][w]); one(M_STORE[w], c['store_id'][w])
     done = set()
     for r in c['points']:
-        if r['scene'] != name: continue
+        if r['scene'] != name or r['native_key'] == 'new': continue
         at, was = [float(v) for v in r['pos'].split()], int(r['native_key'], 16)
         h = [m for p, m in P if A[m[M_RACK]][3] == was and max(abs(u - v) for u, v in zip(p, at)) < 0.011]
         if len(h) != 1 or h[0][M_RACK] in done: stop(name, r['pos'], f'{len(h)} racks there')
@@ -314,6 +347,8 @@ def edit_scene(c, name, raw):
             f, off = A[h[0][M_FLAGS]][3], int(r['flags_off'])
             if f & off != off: stop(name, r['pos'], 'does not have flag', off)
             sc.set_attr(h[0][M_FLAGS], joaat(str(f & ~off)), f & ~off)
+    extra = [r for r in c['points'] if r['scene'] == name and r['native_key'] == 'new']
+    if extra: add_points(sc, name, extra)
     if sc.verify(): stop(name, 'a value does not fit its check number')
     return sc.p.build()
 
@@ -458,7 +493,7 @@ def check(d, src, out, sc_in, sc_out, cat=None):
     m0, m1 = dump_text(os.path.join(src, 'menu.zldbmt')), dump_text(os.path.join(out, 'menu.zldbmt'))
     ok('texts: ours are there, the others the same', m1 == {**m0, **text} and not any(m0.get(k, v) != v for k, v in text.items()), len(text))
     a0, a1 = rd(src, 'added.txt').decode('ascii').splitlines(), rd(out, 'added.txt').decode('ascii').splitlines(); g = {k for k, v in price.items() if v[1]}
-    ok('add list: every sold piece has the mark g, the rest is the same', a1 == [l + ' g' if l.split() and l.split()[0].upper() in g else l for l in a0] and g <= {l.split()[0].upper() for l in a0 if l.split()}, len(g))
+    ok('add list: every sold piece has the mark g, the rest is the same', a1 == [l + ' g' if l.split() and l.split()[0].upper() in g and l.split()[3:] != ['g'] else l for l in a0] and g <= {l.split()[0].upper() for l in a0 if l.split()}, len(g))
     ok('every text of the recipe is in the table', all(k in m1 for k in text))
     n = 0
     for c in own if sc_in != '-' else ():          # -: the stores are another mod's, by the player's choice (merge.py)

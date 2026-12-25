@@ -64,6 +64,7 @@ Spot spotFrom(const json& j) {
 }
 
 void saveLocations() {
+    perf::Scope perfScope(perf::kStoreSave);
     json j = json::object();
     json mine = json::array();
     for (const Spot& s : g_spots)

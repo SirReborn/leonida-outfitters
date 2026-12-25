@@ -3,5 +3,6 @@
 
 namespace nofill {
 void tick();
+void tookOff();
 void onUnload(bool processExit);
 }

@@ -79,6 +79,8 @@ DWORD WINAPI hkPad(DWORD slot, XINPUT_STATE* state) {
         state->Gamepad.wButtons &= ~WORD(m & 0xFFFF);
         if (m & UI_PAD_LT) state->Gamepad.bLeftTrigger = 0;
         if (m & UI_PAD_RT) state->Gamepad.bRightTrigger = 0;
+        if (m & UI_PAD_LS) state->Gamepad.sThumbLX = state->Gamepad.sThumbLY = 0;
+        if (m & UI_PAD_RS) state->Gamepad.sThumbRX = state->Gamepad.sThumbRY = 0;
     }
     return r;
 }
@@ -164,6 +166,8 @@ bool WINAPI hkGIGamepad(void* self, GIGamepadState* st) {
         for (auto& k : kGIMap) if (m & k.xi) st->buttons &= ~k.gi;
         if (m & UI_PAD_LT) st->leftTrigger = 0;
         if (m & UI_PAD_RT) st->rightTrigger = 0;
+        if (m & UI_PAD_LS) st->leftX = st->leftY = 0;
+        if (m & UI_PAD_RS) st->rightX = st->rightY = 0;
     }
     return r;
 }
@@ -252,6 +256,40 @@ uint32_t giSlotOnDisk(uint8_t* game) {
     return slot;
 }
 
+// The same slot found in the loaded image alone, for layers without larp's game-dir.txt (VODKA). They clear the import
+// directory after binding, but the entries stay: GameInput.dll's is the one whose Name field (offset 12) holds the
+// address of that name. Method from Kerosene (MIT, src\pads.cpp). Only a slot bound outside the game image counts.
+uint32_t giSlotByName(uint8_t* base) {
+    static const char kName[] = "GameInput.dll";
+    auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    const uint32_t image = nt->OptionalHeader.SizeOfImage;
+    auto sec = IMAGE_FIRST_SECTION(nt);
+    for (int s = 0; s < nt->FileHeader.NumberOfSections; s++) {
+        const uint32_t va = sec[s].VirtualAddress, ch = sec[s].Characteristics;
+        if ((ch & IMAGE_SCN_MEM_EXECUTE) || !(ch & IMAGE_SCN_MEM_READ) || va >= image) continue;
+        uint8_t* lo = base + va;
+        const uint32_t len = std::min<uint32_t>(sec[s].Misc.VirtualSize, image - va);
+        __try {
+            for (uint32_t i = 0; i + sizeof kName <= len; i++) {
+                const void* g = memchr(lo + i, 'G', len - i - (sizeof kName - 1));
+                if (!g) break;
+                i = uint32_t(static_cast<const uint8_t*>(g) - lo);
+                if (_strnicmp(reinterpret_cast<const char*>(lo + i), kName, sizeof kName) != 0) continue;
+                const uint32_t nameRva = va + i;
+                for (uint32_t j = 0; j + sizeof(IMAGE_IMPORT_DESCRIPTOR) <= len; j += 4) {
+                    auto d = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR*>(lo + j);
+                    if (d->Name != nameRva || !d->FirstThunk || d->FirstThunk > image - 8) continue;
+                    const auto fn = *reinterpret_cast<uint8_t**>(base + d->FirstThunk);  // its only import: ordinal 1
+                    if (fn && (fn < base || fn >= base + image)) return d->FirstThunk;
+                }
+            }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            continue;  // a page that cannot be read: the next section
+        }
+    }
+    return 0;
+}
+
 GICreate findGameInputCreate() {
     uint8_t* base = ukGameImage();
     if (!base) return nullptr;
@@ -259,7 +297,11 @@ GICreate findGameInputCreate() {
     uint32_t slot = giSlotIn(nt, [&](uint32_t rva) -> void* { return base + rva; });
     const char* from = "the import table";
     if (!slot) slot = giSlotOnDisk(base), from = "the game exe on disk";
-    if (!slot) return nullptr;
+    if (!slot) slot = giSlotByName(base), from = "its name in the loaded game";
+    if (!slot) {
+        ukLog("input: the game's GameInput was not found: only XInput and SDL 3 pads are read");
+        return nullptr;
+    }
     void* fn = *reinterpret_cast<void**>(base + slot);
     if (!fn || !ukModuleOf(fn)) return nullptr;
     ukLog("input: GameInputCreate found (slot game+0x%X, from %s)", slot, from);
@@ -297,7 +339,9 @@ void giStart(ULONGLONG now) {
 // Hooks GetGamepadState for blocking, on top of a loader's detour (see the top of this file).
 void giHook(ULONGLONG now) {
     if (!g_giTarget || g_giGamepad || g_giHookTried || !g_wantPads.load()) return;
-    if (!carriesDetour(g_giTarget) && now - g_giFirstPad < 10000) return;
+    // The wait is for a loader that hooks it too. VISE does not, and there the menu would share the pad with the game.
+    static const bool vise = GetModuleHandleW(L"vise_core.dll") != nullptr;
+    if (!vise && !carriesDetour(g_giTarget) && now - g_giFirstPad < 10000) return;
     g_giHookTried = true;
     std::lock_guard<std::mutex> lock(g_hookLock);
     if (hook(g_giTarget, reinterpret_cast<void*>(&hkGIGamepad), &g_giGamepad))
@@ -424,6 +468,8 @@ int16_t __cdecl hkSdlAxis(void* pad, int a) {
         }
         const uint32_t m = padBlocked();
         if ((a == kSdlLeftTrigger && (m & UI_PAD_LT)) || (a == kSdlRightTrigger && (m & UI_PAD_RT))) return 0;
+        if ((m & UI_PAD_LS) && (a == kSdlLeftX || a == kSdlLeftY)) return 0;
+        if ((m & UI_PAD_RS) && (a == kSdlRightX || a == kSdlRightY)) return 0;
     }
     return v;
 }

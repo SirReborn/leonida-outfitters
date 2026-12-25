@@ -9,6 +9,7 @@ extern bool pages;
 extern bool choiceBox;
 extern bool ownRoom;
 extern int roomBrightness;
+extern bool pageCounts;
 extern bool manyCash;
 extern bool mouseZoom;
 extern bool turnKeysBlock;
@@ -25,9 +26,11 @@ extern bool keepVest;
 extern bool takeOffAny;
 extern bool hideBody;
 extern bool noFiller;
+extern bool takeOffAll;
 extern bool mannequinHeads;
 extern bool helmetsStay;
 extern bool ownWorn;
+extern bool wearAnything;
 extern bool ringCamera;
 extern bool tattooReplace;
 extern bool keepSaved;
@@ -35,5 +38,6 @@ extern bool keepSaved;
 extern bool wearStyle;
 
 extern bool details;
+extern int perf;
 void load();
 }

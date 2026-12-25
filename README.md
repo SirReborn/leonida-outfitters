@@ -52,7 +52,7 @@ The main release holds all three versions. Pick your preference during the insta
 </tr>
 <tr>
 <td><img src="docs/images/readme/disc-store_clothes.png" width="44" align="left" hspace="10" vspace="8" alt="Clothes emblem"> <b>Every piece and outfit</b><br>You own only what you pick</td>
-<td><img src="docs/images/readme/disc-store_clothes_thrift.png" width="44" align="left" hspace="10" vspace="8" alt="Clothes store emblem"> <b>In the game's stores</b><br>Hand-picked to suit the locations you visit</td>
+<td><img src="docs/images/readme/disc-store_clothes_thrift.png" width="44" align="left" hspace="10" vspace="8" alt="Clothes store emblem"> <b>In the game's stores</b><br>Every branch has its own stock, picked for its area</td>
 </tr>
 <tr>
 <td><img src="docs/images/readme/disc-store_barber.png" width="44" align="left" hspace="10" vspace="8" alt="Barber emblem"> <b>Every salon style and tattoo</b><br>Hair, make-up, nails, piercings, grillz</td>
@@ -90,7 +90,7 @@ The main release holds all three versions. Pick your preference during the insta
 <p><img src="docs/images/readme/head-install.png" width="100%" alt="02 Install"></p>
 
 **You need:** GTA VI for Xbox Series on PC, version **1.0.2.1**, and a mod loader:
-[ViceHook](https://github.com/0x000NULL/vicehook) or [VISE 0.9.8](https://github.com/letilav0/VISE/releases/tag/v0.9.8).
+[ViceHook](https://github.com/0x000NULL/vicehook) or [VISE 0.9.10](https://github.com/letilav0/VISE/releases/tag/v0.9.10).
 
 1. Close the game.
 2. Download the zip from [Releases](../../releases/latest) and extract all of it to any folder: right-click it, **Extract All**.
@@ -111,7 +111,7 @@ Keep the extracted folder: you need it to remove the mod.
 - **A mod loader, already installed:** [ViceHook](https://github.com/0x000NULL/vicehook), or the copy that comes with
   Kerosene. Both are a file named `ViceHook.dll` in your `mods` folder, and only one may be there. The loader is not in
   the download. If it is missing, Install.bat opens the right folder so you can put it in.
-- **Or [VISE 0.9.8](https://github.com/letilav0/VISE/releases/tag/v0.9.8).** VISE 0.9.1 and 0.8.0 work too. Please do not use 0.9.0:
+- **Or [VISE 0.9.10](https://github.com/letilav0/VISE/releases/tag/v0.9.10).** VISE 0.9.8, 0.9.1 and 0.8.0 work too. Please do not use 0.9.0:
   with it, a click on the Wardrobe Studio row in the pause menu may do nothing. Newer versions are not tested yet. The oldest
   version that works is 0.6.2.
 - When VISE is the loader, our plugin files go into VISE's `plugins` folder. If a real `ViceHook.dll` is also in `mods`, the
@@ -287,6 +287,31 @@ Uninstall.bat asks which one you want:
   <img src="docs/images/readme/in-the-game.jpg" width="100%" alt="Wardrobe Studio: One new row in the pause menu (the pause menu with the Wardrobe Studio row highlighted). Clothes, Salon or Tattoo Parlor (a small box over the game with the three choices). What you pick is yours to keep (the safehouse wardrobe on Outfits, Uniforms, Lucia in a police uniform). Immersive: In the game's stores (Lucia tries on sport gloves for $14 at Bargain World). Outfits to find (Jason at the lockers of a fire station, with the prompt Take Outfit). Our own store is on the map (its name, Leonida Outfitters - Ocean Beach, and a short description). Leonida Outfitters, on Ocean Beach (Lucia tries on pink fingerless gloves inside for $32).">
 </p>
 
+<details>
+<summary><b>Buttons and settings</b></summary>
+
+On the pause menu pages:
+- **Clothes:** up and down change the **Wear Style** of a piece that has more than one, such as tucked in or open. Hold
+  **Take Off All** to undress down to the underwear. Hold the left mouse button to look closer.
+- **Tattoo Parlor:** hold **Remove All Tattoos** to take them all off at once. The button is in the game's own tattoo studios too,
+  at the game's price for each tattoo.
+- **Salon and Tattoo Parlor:** hold the right mouse button to zoom out and the left one to zoom in. At nails, press **H** to see the
+  other hand.
+
+In `WardrobeStudio.ini`, beside the plugin (close the game first):
+
+| Setting | Under | What it does |
+|---|---|---|
+| `room_brightness=15` | `[Shop]` | How bright the white room is, 0 to 20 |
+| `own_room=1` | `[Shop]` | 0 opens the pages in a garage |
+| `wear_styles=1` | `[Shop]` | 0: up and down do not change the Wear Style |
+| `page_counts=1` | `[Shop]` | Keeps changing tabs quick. Set 0 if the number of pieces in a section looks wrong |
+| `take_off_all=1` | `[Wardrobe]` | 0: no Take Off All button |
+| `tattoo_replace=1` | `[Tattoos]` | 0: a new tattoo never takes off the ones it covers, and there is no Remove All Tattoos button |
+| `perf=0` | `[Log]` | 1 writes `WardrobeStudio_perf.txt`, to send us when the game stutters |
+
+</details>
+
 <p><img src="docs/images/photos/21-strip-2.jpg" width="100%" alt="Jason as a biker in a leather vest and bandana, standing by a motorcycle at a roadside bar"></p>
 
 <br><br>
@@ -296,8 +321,8 @@ Uninstall.bat asks which one you want:
 
 - **One game version, story mode only.** Made for 1.0.2.1. After a game update, remove it until a new release is out.
 - **Some NPC clothes clip or float**, since they were made for other bodies. Preview before you keep one. On the pause menu pages, the
-  ones that don't sit right yet are in **Experimental**, where you can still wear them. The stores in Immersive leave those out, along with bag straps, mannequin
-  parts and clothes made for bigger bodies.
+  ones that don't sit right yet are in **Experimental**, where you can still wear them. The stores in Immersive leave most of those out. Clothes made for
+  bigger bodies hang only in our own store there, on the Big Fit rack.
 - **Tattoos in both Immersive versions:** in the game's tattoo studios, a new tattoo does not replace an old one under it yet.
 - **Outfits in the world are an early version.** More places will come and some will move.
 - **The first open after starting the game** has failed once in testing (pause menu pages); open it again and it comes up.
@@ -319,6 +344,8 @@ that runs the game, close the game and delete the copy in `mods`. Keep the one b
 - **Mods that change `data.rpf`, `common.rpf` or `script.rpf`:** the game loads only one version of each. Install.bat finds the
   other mod's version, in your mods folder or in your game folder, and asks if you want to merge. Your own `data.rpf` in the
   game folder is never changed. Run Install.bat again after you update or remove the other mod.
+- **`packs.rpf`, `story000.rpf` or `shared_minigame000.rpf` is not the original?** Install.bat names the file and asks if you want
+  to install anyway. It only reads these files.
 - It can still clash with a mod that replaces the game's clothing or shop lists.
 - Install.bat lists other files of another mod under **ANOTHER MOD** before it replaces them. If you say yes they are backed
   up, and that mod may not work until you run Uninstall.bat.

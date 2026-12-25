@@ -5,4 +5,7 @@
 namespace tattoofree {
 void on();
 void off();
+int price();
+int studio();
+bool isFree();
 }

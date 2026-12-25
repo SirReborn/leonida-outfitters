@@ -7,6 +7,81 @@ How versions after 1.0.0 work: 1.0.0 has every reviewed piece. Pieces that do no
 **Experimental** section. Each later version moves a batch of fixed pieces to their proper place and names
 them here, under "Fixed" ("these pieces can now be worn properly"), with each piece's new menu path.
 
+## [2.2.0] - 2026-12-25
+
+### Added
+- **166 new outfits,** in the wardrobe under Outfits. In both Immersive versions they are sold in the clothing stores: most branches of Ferruccio Tucci, Nola, Slinger, Alpha Sports and Endzone now have up to five for each character.
+- **Take Off All** on the wardrobe page in the pause menu: hold the button to undress down to the underwear. Hair, tattoos, piercings and make-up stay. Off: `take_off_all=0` under `[Wardrobe]` in WardrobeStudio.ini.
+- **Wear Styles on the wardrobe page in the pause menu:** up and down change the style of the piece you are looking at, and a worn piece can be worn again in another style.
+- **Remove All Tattoos** in the Tattoo Parlor and in every tattoo studio: hold the button to take them all off at once. It is free in Wardrobe Studio. In both Immersive versions, and in the game's own studios, it costs the normal $250 for each. Piercings stay on.
+- **Clothes that adjust to what is worn with them:** trousers make room for a leg holster, Jason's Tactical Work Pants fit under leg armor, dress shirts close under a tie, shirts tuck in under aprons and fit under overalls, gloves go under long sleeves, Duty Pants go into riding boots, and holster and bag straps lie on top of jackets. They go back to normal by themselves.
+- Added legs tucked into the boots as a Wear Style on 19 of Jason's cargo pants.
+- Added 17 tattoos to Tattoo Parlor > Experimental, for Jason and Lucia.
+- Added a performance report, off by default: set `perf=1` under `[Log]` in WardrobeStudio.ini and send us `WardrobeStudio_perf.txt` if the game stutters. It holds no names, folders or save data.
+- Immersive: added over 600 pieces to the six Alpha Sports stores: shoes, caps, tops, leggings, shorts and team kits.
+- Immersive: added Sports Gear to every Alpha Sports, with helmets, goggles, gloves and towels.
+- Immersive: added shoes, caps, tanks, shorts and hoodies in team colors to the four Endzone stores, and a rack for low tops and court sneakers. Each store has its own teams.
+- Immersive: added three of the game's own team pieces that no store sold to Endzone.
+- Immersive: added linen pants, skirts, shoes and earrings at Little Cuba, bags and backpacks at Telegraphe, and jewelry, shades, backpacks and socks at Lost Mines.
+- Immersive: added a Bargain Bin with cheap finds to Little Cuba and Telegraphe.
+- Immersive: added new racks, such as swimwear at Beach Please, boots at the Slinger stores and overalls at Hamlet Thrift. More racks are open to both Jason and Lucia.
+- Immersive: added a Tattoo Studio Shirts rack to Dr Froogal, and biker caps to Dr Froogal and Hamlet Thrift.
+- Immersive: added a Big Fit rack to our own store, for clothes made for a bigger body. Bag straps and mannequin parts are sold there now too.
+
+### Changed
+- **Immersive: every branch has its own stock.** Stores of the same chain now differ. Each has a smaller range picked for its area, and our own store on Ocean Beach carries the rest, about 11,500 things.
+- **Immersive: every store was sorted again.** Tabs hold what they say, similar pieces and colors hang together, and the game's own pieces come first.
+- **Immersive: each tattoo studio and salon has its own selection.** 576 tattoos moved to a studio that suits them, and hairstyles, nails, beards and make-up were spread over the salons again.
+- Immersive: many prices changed, because the pieces hang in other stores now.
+- **Better names:** about 11,000 pieces have a better name or color name.
+- **Better tiles:** jewelry, watches, shoes and other pieces show their own colors, such as gold and silver side by side. 37 more uniform shirts show their shoulder patch, and the logo or print sits in the middle on 272 hats, T-shirts and other clothes.
+- **Piercings and grillz:** every color is its own tile in the Tattoo Parlor, as in the game's own tabs, and about 200 pieces have a name that says the right color.
+- Changing tabs in the wardrobe no longer makes the game stutter: the pieces in a section are counted once, not every time.
+- Install.bat no longer refuses when `packs.rpf`, `story000.rpf` or `shared_minigame000.rpf` in your game folder is not the original. It names the file and asks if you want to install anyway. These files are only read, never changed.
+- Both Immersive versions: another mod's changes to the places on the map no longer stop the install. Our store's icon is added to that mod's map, or left out when that is not possible.
+- Immersive: Ferruccio Tucci and Nifty have one outfit stand for Jason and one for Lucia.
+
+### Fixed
+- PlayStation controllers: the window with Clothes, Salon and Tattoo Parlor now works with the controller in more setups, and your character stands still while it is open.
+- On a ZQSD (AZERTY) keyboard, A changes the tab again in the wardrobe. The character turns with your own keys for moving left and right.
+- A saved outfit without clothes, or with a piece left off on purpose, no longer comes back with clothes added.
+- A jacket put on in the pause menu wardrobe stays on while you look at shirts, with the button to show or hide it. Every other layer you put on during the visit works the same way, so the right shirt shows under a blazer.
+- Ties, bow ties, neck bows and neckerchiefs no longer take the shirt off while you try them on.
+- A shirt no longer keeps the hole of a bib apron after the apron is taken off or swapped. A shirt already saved with the hole has to be put on once more.
+- 370 pieces no longer turn into another garment next to certain tops, hoods or hats.
+- Neck gaiters and bandanas can be pulled down again. They have only their own two Wear Styles, up and down. The extra ones from 2.1.0 got in the way.
+- Jason's five wallet chains are back in Accessories > Belts & Gear, and in the four outfits that had lost one.
+- Leg holsters, drop leg pouches, leg armor and knee pads are shown at the leg in the wardrobe, not at the feet.
+- Bare feet, legs and other body parts could stop being put right on the character shown in the wardrobe until the game was restarted.
+- Toenails, brows, lashes and body hair bought in a salon can be taken off again. Each salon that sells them has a free "Own" tile first in the list, and so does the mirror at home.
+- New brows no longer share a slot with toenails, or new lashes with make-up. You can wear them together, and the ones you already own move over by themselves.
+- Full face make-up no longer takes off the brows and lashes you chose.
+- Lucia's see-through dresses no longer take her bra off.
+- Tattoos, piercings and grillz with only one style no longer show their name twice.
+- Hairstyles, tattoos and nails with more than one style show their name again, not only the name of the style.
+- Nose studs and hoops no longer take out your earrings.
+- Silver Nipple Rings are silver now. Jason has a silver and a black pair, Lucia a gold and a black pair.
+- The cameras on Jason's right ribs and left foot in the Tattoo Parlor show the tattoo.
+- Install.bat no longer stops when our own files were copied in by hand, or were changed later by another mod.
+- The pink corner sits in the top right on every tile. On about 280 tiles it could be in another corner.
+- Immersive: gloves can be seen in every store that sells them.
+- Immersive: the red rhinestone dress is sold only at Ferruccio Tucci.
+
+### Removed
+- 27 pieces that never worked as single clothes, among them all the retro outfits. If you own one, you keep it, and it stays in your saved outfits.
+- Four shirts that only work as part of a work outfit are off the wardrobe page. The seven outfits that use them stay.
+- Six empty tattoos, and piercing styles that showed nothing or looked the same as another one.
+- Immersive: about 100 pieces that were the same as another piece on sale are gone from the stores.
+- Immersive: clothes you get from the story or from challenges are no longer sold, and neither are the pieces that make an outfit in the world special. You have to find those.
+- Immersive: two stained teeth pieces are no longer sold as gold grillz in two tattoo studios.
+
+### Known issues
+- Lucia's Studded Corset still lets her skin show through.
+- A few earrings have unfinished colors.
+- Bags are still an early version. Some clip, depending on what you wear under them.
+- Take Off All is only on the wardrobe page in the pause menu, not in the wardrobe at home or in stores.
+- In both Immersive versions, a new tattoo from the game's tattoo studios does not replace an old one under it yet.
+
 ## [2.1.1] - 2026-12-24
 
 ### Fixed

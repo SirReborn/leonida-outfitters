@@ -229,6 +229,7 @@ def with_print(colour, layer, picture, inks):
 
 def recipe(a):
     from tilerecipe import Recipe, STEPS
+    from scenewrite import name64
     opt = {x[2:].split('=', 1)[0]: x.split('=', 1)[1] for x in a if x.startswith('--')}; a = [x for x in a if not x.startswith('--')]
     folder = opt.get('data'); steps = [x[0].strip() for x in lines(folder, 'steps.txt')]
     assert set(steps) <= set(STEPS), f'steps.txt: unknown step {set(steps) - set(STEPS)}'
@@ -256,14 +257,19 @@ def recipe(a):
     skip = {int(x[0], 16) for x in lines(folder, 'keep_ws.tsv')}
     logo = {int(x[0], 16): (int(x[1], 16), [0xFF000000 | int(v[4:6] + v[2:4] + v[:2], 16) for v in x[2].split(',')]) for x in lines(folder, 'print_tiles.tsv')}
     hand = {int(x[0], 16): 0xFF000000 | int(x[1][4:6] + x[1][2:4] + x[1][:2], 16) for x in lines(folder, 'hand_tiles.tsv')}
+    own = {int(x[0], 16): (x[1], [0xFF000000 | int(v[4:6] + v[2:4] + v[:2], 16) for v in x[2:]]) for x in lines(folder, 'colour_tiles.tsv')}
+    abgr = lambda v: 0xFF000000 | int(v[4:6] + v[2:4] + v[:2], 16)
+    own_pic = {int(x[0], 16): (abgr(x[1]), int(x[2], 16), [abgr(v) for v in x[3].split(',') if v != '-'], x[4]) for x in lines(folder, 'picture_tiles.tsv') if len(x) < 6 or opt.get('cuts') == 'made'}      # sixth column: a picture cut at install
+    cut_of = {int(x[0], 16): (int(x[1], 16), name64(x[2])) for x in lines(folder, 'print_cuts.tsv')} if opt.get('cuts') == 'made' else {}; moved = []      # one logo cut out of the sheet, in the middle of the tile
     for i, s in todo:
-        t = 'on the keep list' if i in skip else rc.tile(s)
+        t = 'on the keep list' if i in skip else rc.pictured(i, *own_pic[i]) if i in own_pic else rc.coloured(i, *own[i]) if i in own else rc.tile(s)
         if isinstance(t, str): why.setdefault(t, []).append(i); continue
         if i in logo: t = with_print(*t, *logo[i]); rc.how = 'one logo in place of the sheet'
         if i in hand: t = (hand[i], t[1]); rc.how = 'colour by hand'
+        if i in cut_of and t[1] and u64(t[1], 32) == cut_of[i][0]: t = (t[0], t[1][:32] + struct.pack('<Q', cut_of[i][1]) + t[1][40:]); moved.append(i)      # only the picture; ground, fabric, inks, flags stay
         sw.set_recipe(i, *t); done[i] = t; how.setdefault(rc.how, []).append(i)
-    if set(hand) - set(done): sys.exit('hand_tiles.tsv: no own tile for ' + ' '.join(f'{i:08X}' for i in sorted(set(hand) - set(done))) + '; nothing written')
-    if set(logo) - set(done): sys.exit('print_tiles.tsv: no own tile for ' + ' '.join(f'{i:08X}' for i in sorted(set(logo) - set(done))) + '; nothing written')
+    if x := sorted({i for i in set(hand) - set(done) if i not in before or picture(i)}): sys.exit('hand_tiles.tsv: no own tile for ' + ' '.join(f'{i:08X}' for i in x) + '; nothing written')
+    if x := sorted({i for i in set(logo) - set(done) if i not in before or picture(i)}): sys.exit('print_tiles.tsv: no own tile for ' + ' '.join(f'{i:08X}' for i in x) + '; nothing written')
     if 'outfits' in steps and opt.get('price'):
         from outfitwrite import bundles
         left = set(why.get('no kit record', []))
@@ -289,7 +295,7 @@ def recipe(a):
         assert (x is None) == (lay is None) and (x is None or (x[1] >= len(lay0) and bytes(ql[x[1]:x[1] + LSZ]) == lay))
     open(a[1], 'wb').write(data)
     print(f'{len(done)} of {len(todo)} tiles made from the piece\'s own data, {len(todo) - len(done)} keep the picture'
-          + ''.join(f'; {k}: {len(v)}' for k, v in how.items() if steps) + ''.join(f'; {k}: {len(v)}' for k, v in why.items()) + f'; {len(before) - len(done)} other tiles unchanged; wrote {a[1]} ({len(data)} bytes)')
+          + (f'; logo in the middle: {len(moved)} of {len(cut_of)}' if cut_of else '') + ''.join(f'; {k}: {len(v)}' for k, v in how.items() if steps) + ''.join(f'; {k}: {len(v)}' for k, v in why.items()) + f'; {len(before) - len(done)} other tiles unchanged; wrote {a[1]} ({len(data)} bytes)')
 
 
 def main():

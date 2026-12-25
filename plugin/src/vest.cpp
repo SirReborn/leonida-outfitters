@@ -218,8 +218,12 @@ void respawnTestOff() {
     } __except (EXCEPTION_EXECUTE_HANDLER) { g_testNews = 2; }
 }
 
-void onCopyWorn(void* call) {
+void testOffTimed() {
+    perf::Scope perfScope(perf::kHookCopyWorn);
     respawnTestOff();
+}
+void onCopyWorn(void* call) {
+    testOffTimed();
     g_copyWorn(call);
 }
 
@@ -274,9 +278,15 @@ void allowFill(uint64_t now) {
 }
 }
 
-DWORD WINAPI earlyThread(void* module) {
+void earlyWork() {
     if (GetPrivateProfileIntW(L"Vest", L"keep_worn", 1, (ws::moduleDir() + L"WardrobeStudio.ini").c_str()) != 0)
         for (int i = 0; i < 2400 && !ready() && !getGameBase(); i++) Sleep(50);
+}
+DWORD WINAPI earlyThread(void* module) {
+    {
+        perf::Scope perfScope(perf::kEarlyThread);
+        earlyWork();
+    }
     FreeLibraryAndExitThread(static_cast<HMODULE>(module), 0);
 }
 

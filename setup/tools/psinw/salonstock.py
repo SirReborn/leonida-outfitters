@@ -62,6 +62,15 @@ def signature():
     p = RO + 'signature.tsv'; return {int(r['id'], 16): (int(r['price']), [x.strip() for x in r['shops'].split(';')]) for r in tsv(p)} if os.path.isfile(p) else {}
 
 
+def own_looks():
+    "what the characters wear by nature: (piece, tree, salon names), free, in every salon that sells this kind to this character"
+    S, out = salons(), []
+    for o in tsv(RO + 'own.tsv') if os.path.isfile(RO + 'own.tsv') else ():
+        at = sorted({x for r, _, shops in wanted() if (r['who'], r['kind']) == (o['who'], o['kind']) for x in shops}); t = NAILS if o['kind'] == 'toenails' and o['who'] == 'Lucia' else JASON if o['who'] == 'Jason' else LUCIA
+        assert at, o; out.append((int(o['item'], 16), t, at))
+    return out
+
+
 def moves(): return [(JASON if r['who'] == 'Jason' else LUCIA, r['list_no'], r['to']) for r in tsv(RO + 'moves.tsv')]
 
 
@@ -127,17 +136,19 @@ def main(base, out):
             if k in COLOUR_TAB:
                 for i in set(ents(t, k)) - real[t]: extra.append((i, t, k, SG[i][1] if i in SG else X17 if par[t][k] == HAIR_COLOUR else BS, None if cash(i) else SG[i][0] if i in SG else COLOUR_USD[COLOUR_TAB[k]]))
         extra += [(i, t, SIG_COLOUR, SG[i][1] if i in SG else X17, SG[i][0] if i in SG else None) for i, k in s.pairs(*s.stock_record(t, FREE_STORE[t])[:2]) if k == SIG_COLOUR and i not in real[t]]
+    OWN = own_looks(); mynails = {i for i, t, _ in OWN if t == NAILS}
     NODE = {0x58D3C6EF: SHORT, 0x63B06865: LONG, 0x7D49E857: TOE}; have = {i: k for k in nodes[NAILS] for i in ents(NAILS, k)}; ownnails = {int(r['kit'], 16) for r, t, _ in W if t == NAILS}
-    loose = [(NODE[k], e) for k in NODE for e in raw(LUCIA, k) if u32(e, 0) not in real[NAILS] | ownnails]; extra += [(u32(e, 0), NAILS, have.get(u32(e, 0), k), [n for n in X17 if NAILS in S[n]], None) for k, e in loose]
+    loose = [(NODE[k], e) for k in NODE for e in raw(LUCIA, k) if u32(e, 0) not in real[NAILS] | ownnails | mynails]; extra += [(u32(e, 0), NAILS, have.get(u32(e, 0), k), [n for n in X17 if NAILS in S[n]], None) for k, e in loose]
     # ---- nail counter
     fresh, tabs = {}, collections.OrderedDict((k, ([], [])) for k in (SHORT, LONG, XLONG, TOE))   # tab -> group nodes, single entries
+    tabs[TOE][1].extend(e for e in raw(LUCIA, TOE) if u32(e, 0) in mynails); fresh.update({i: TOE for i in mynails})      # first in the tab
     group = collections.OrderedDict()
     for r, t, _ in W:
         if t == NAILS: i = int(r['kit'], 16); group.setdefault((nail_tab(r), at[LUCIA, i]), set()).add(i)
     for (tab, k), ids in group.items():
         b, o = nodes[LUCIA][k]; E = [e for e in raw(LUCIA, k) if u32(e, 0) in ids]; assert len(E) == len(ids)
         if u32(B[b], o + 4) == GROUP:
-            assert k not in nodes[NAILS] and len(ents(LUCIA, k)) == len(ids)
+            assert k not in nodes[NAILS] and ids <= set(ents(LUCIA, k))
             n = append(p, NB, bytes(B[b][o:o + 0x38])); set_arr(p, B[NB], n + 0x18, 0, 0, 0); set_ents(NB, n, E); tabs[tab][0].append(p.mkref(NB, n)); leaf = k
         else: tabs[tab][1].extend(E); leaf = tab
         fresh.update({i: leaf for i in ids})
@@ -153,6 +164,8 @@ def main(base, out):
     for r, t, shops in W:
         i = int(r['kit'], 16); leaf = fresh[i] if t == NAILS else at[t, i]
         for x in shops: add[t, S[x][t]].append((i, leaf)); plan.append((x, r['who'], f'{t:08X}', f'{S[x][t]:08X}', r['kit'], f'{leaf:08X}', r['price'], NM.get(i, r['name'])))
+    for i, t, shops in OWN:
+        for x in shops: leaf = fresh[i] if t == NAILS else at[t, i]; add[t, S[x][t]].append((i, leaf)); plan.append((x, 'Jason' if t == JASON else 'Lucia', f'{t:08X}', f'{S[x][t]:08X}', f'{i:08X}', f'{leaf:08X}', '0', NM.get(i, '')))
     for i, t, leaf, shops, usd in extra:
         for x in shops: add[t, S[x][t]].append((i, leaf)); plan.append((x, 'Jason' if t == JASON else 'Lucia', f'{t:08X}', f'{S[x][t]:08X}', f'{i:08X}', f'{leaf:08X}', str(usd or cash(i)[0]), NM.get(i, '')))
     for (t, st), L in add.items():

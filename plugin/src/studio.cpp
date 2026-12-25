@@ -343,6 +343,7 @@ void openShopFromPause() {
             }
             if (nativeshop::pageUp()) {
                 WAIT(600);
+                room::sweep();
                 ws::log("studio: shop page up after %llu ms in black", (unsigned long long)(ws::now() - t0));
                 fadeIn();
             } else {

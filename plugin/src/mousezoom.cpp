@@ -31,6 +31,8 @@ void slot(uint64_t cam, uint32_t off, float from, float to) {
 }
 }
 
+RoomWalls g_walls;
+void walls(const RoomWalls& w) { g_walls = w; }
 void widen(uint64_t scene, bool stands) {
     const uint64_t shot = scene ? pagecall::f64(scene + 0x78) : 0, cam = scene ? pagecall::f64(scene + 0x1A8) : 0;
     const bool fits = pagecall::typeHash(shot) == kShotHash && pagecall::typeHash(cam) == kCamHash && !(pagecall::f32(cam + 0x14C) & 512);
@@ -51,7 +53,9 @@ void widen(uint64_t scene, bool stands) {
         return;
     }
     if (!ours) {
-        const ShotRange r{std::min(num(shot + 0x40), num(shot + 0x4C)), num(shot + 0x10), num(shot + 0x50), in, out, num(shot + 0x70)};
+
+        const float tilt = std::min(num(shot + 0x40), num(shot + 0x4C)), most = std::min(g_walls.most(num(shot + 0x08), num(shot + 0x0C), num(shot + 0x44), tilt), g_walls.most(num(shot + 0x08), num(shot + 0x0C), num(shot + 0x48), tilt));
+        const ShotRange r{std::min(num(shot + 0x40), num(shot + 0x4C)), num(shot + 0x10), num(shot + 0x50), in, out, num(shot + 0x70), most};
         g_ends = {};
         if (!r.usable()) {
             if (!(g_said & 2)) g_said |= 2, ws::log("tattoo zoom: a shot without a zoom of the usual kind (distance %.2f, in %.2f, out %.2f, view %.0f): left alone", r.dist, in, out, r.fov);

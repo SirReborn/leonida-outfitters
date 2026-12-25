@@ -114,13 +114,13 @@ uint64_t onCopy(const void* ped, uint32_t set) {
         std::lock_guard<std::mutex> l(g_lock);
         g_last.thread = 0;
     }
-    const uint64_t r = g_copy(ped, set);
+    const uint64_t r = perf::game(perf::kHookCopySet, g_copy, ped, set);
     if (r & 0xFF) copied(set);
     return r;
 }
 uint64_t onKinds(uint64_t kit, void* category, void* list) {
     asked(uint32_t(kit));
-    return g_kinds(kit, category, list);
+    return perf::game(perf::kHookKinds, g_kinds, kit, category, list);
 }
 
 bool hook(bool on) {
@@ -133,7 +133,7 @@ bool hook(bool on) {
 }
 const char* prepare() {
     if (!getGameBase()) return "no game";
-    void* const ours[2] = {reinterpret_cast<void*>(&onCopy), reinterpret_cast<void*>(&onKinds)};
+    void* const ours[2] = {reinterpret_cast<void*>(perf::hooked<perf::kHookCopySet, &onCopy>), reinterpret_cast<void*>(perf::hooked<perf::kHookKinds, &onKinds>)};
     void* const back[2] = {&g_copy, &g_kinds};
     for (overhook::Slot& s : g_hooks) s.fn = reinterpret_cast<uint8_t*>(at(uint32_t(s.id)));
     const bool known = (is(kCopy, kCopyGame, sizeof kCopyGame) || overhook::jumps(g_hooks[0].fn)) && (is(kKinds, kKindsGame, sizeof kKindsGame) || overhook::jumps(g_hooks[1].fn))

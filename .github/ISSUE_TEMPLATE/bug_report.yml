@@ -18,7 +18,7 @@ body:
     id: mod-version
     attributes:
       label: Mod version
-      description: The version of the zip you downloaded, and which one you chose, for example 2.1.0 Immersive + Pause Menu.
+      description: The version of the zip you downloaded, and which one you chose, for example 2.2.0 Immersive + Pause Menu.
       placeholder: "1.0.5"
     validations:
       required: true

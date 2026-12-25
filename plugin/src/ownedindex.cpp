@@ -40,9 +40,9 @@ uint64_t hkFindChild(uint64_t, uint64_t, uint32_t, uint32_t);
 uint64_t hkFindItem(uint64_t, uint64_t, uint32_t*, uint32_t, const uint64_t*, uint32_t);
 int64_t hkRoom(const uint64_t*, const uint64_t*, uint64_t, uint8_t*);
 Hook g_hook[] = {
-    {"piece in a slot", 0x2EB6CA0, {0x56, 0x57, 0x66, 0x85, 0xD2, 0x74, 0x6D, 0x0F}, reinterpret_cast<void*>(&hkFindChild)},
-    {"piece of a parent", 0x0C16380, {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54}, reinterpret_cast<void*>(&hkFindItem)},
-    {"room in a slot", 0x08F7C00, {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54}, reinterpret_cast<void*>(&hkRoom)},
+    {"piece in a slot", 0x2EB6CA0, {0x56, 0x57, 0x66, 0x85, 0xD2, 0x74, 0x6D, 0x0F}, reinterpret_cast<void*>(perf::hooked<perf::kHookChild, &hkFindChild>)},
+    {"piece of a parent", 0x0C16380, {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54}, reinterpret_cast<void*>(perf::hooked<perf::kHookParent, &hkFindItem>)},
+    {"room in a slot", 0x08F7C00, {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54}, reinterpret_cast<void*>(perf::hooked<perf::kHookRoom, &hkRoom>)},
 };
 constexpr uint32_t kItemOfId = 0x5416470, kLimit = 0x08F7EC0, kPending = 0x1FE50C0;
 constexpr uint32_t kLimitTable = 0xABB6920, kNoItem = 0x671A1D0;
@@ -95,53 +95,56 @@ void compare(const char* name, uint32_t item, uint32_t slot, uint64_t ours, uint
 uint64_t hkFindChild(uint64_t children, uint64_t n64, uint32_t item, uint32_t slot) {
     const auto orig = reinterpret_cast<FindChildFn>(g_hook[0].orig);
     const uint32_t n = n64 & 0xFFFF;
-    if (n < kMinChildren) return orig(children, n64, item, slot);
+    if (n < kMinChildren) return perf::game(perf::kHookChild, orig, children, n64, item, slot);
+    perf::Scope perfScope(perf::kOwnedBuild);
     Guard guard;
-    if (!guard.mine) return orig(children, n64, item, slot);
+    if (!guard.mine) return perf::game(perf::kOwnedBuild, orig, children, n64, item, slot);
     Timer timer(g_now.c[0]);
-    if (!indexed(children, n)) return orig(children, n64, item, slot);
+    if (!indexed(children, n)) return perf::game(perf::kOwnedBuild, orig, children, n64, item, slot);
     g_now.c[0].fast++;
     const uint64_t found = g_index.find(item, slot);
     if (!checkThis()) return found;
-    const uint64_t game = orig(children, n64, item, slot);
+    const uint64_t game = perf::game(perf::kOwnedBuild, orig, children, n64, item, slot);
     compare(g_hook[0].name, item, slot, found, game);
     return game;
 }
 
 uint64_t hkFindItem(uint64_t list, uint64_t inv, uint32_t* id, uint32_t item, const uint64_t* parent, uint32_t slot) {
     const auto orig = reinterpret_cast<FindItemFn>(g_hook[1].orig);
-    if (!item || !parent || !parent[0] || !parent[1]) return orig(list, inv, id, item, parent, slot);
+    if (!item || !parent || !parent[0] || !parent[1]) return perf::game(perf::kHookParent, orig, list, inv, id, item, parent, slot);
     const uint64_t p = reinterpret_cast<ItemOfIdFn>(g_base + kItemOfId)(list, parent);
     const uint32_t n = p ? *reinterpret_cast<const uint16_t*>(p + 0x10) : 0;
     const uint64_t root = rd64(list + 0x70);
 
     if (n < kMinChildren || !root || (rd64(root + 0x20) == rd64(p + 0x20) && rd64(root + 0x28) == rd64(p + 0x28)))
-        return orig(list, inv, id, item, parent, slot);
+        return perf::game(perf::kHookParent, orig, list, inv, id, item, parent, slot);
+    perf::Scope perfScope(perf::kOwnedBuild);
     Guard guard;
-    if (!guard.mine) return orig(list, inv, id, item, parent, slot);
+    if (!guard.mine) return perf::game(perf::kOwnedBuild, orig, list, inv, id, item, parent, slot);
     Timer timer(g_now.c[1]);
-    if (!indexed(rd64(p + 8), n)) return orig(list, inv, id, item, parent, slot);
+    if (!indexed(rd64(p + 8), n)) return perf::game(perf::kOwnedBuild, orig, list, inv, id, item, parent, slot);
     g_now.c[1].fast++;
     const uint64_t found = g_index.find(item, slot);
     if (!checkThis()) return found;
-    const uint64_t game = orig(list, inv, id, item, parent, slot);
+    const uint64_t game = perf::game(perf::kOwnedBuild, orig, list, inv, id, item, parent, slot);
     compare(g_hook[1].name, item, slot, found, game);
     return game;
 }
 
 int64_t hkRoom(const uint64_t* self, const uint64_t* key, uint64_t view, uint8_t* flag) {
     const auto orig = reinterpret_cast<RoomFn>(g_hook[2].orig);
-    if (!key[0] || !key[1]) return orig(self, key, view, flag);
+    if (!key[0] || !key[1]) return perf::game(perf::kHookRoom, orig, self, key, view, flag);
     const uint64_t p = reinterpret_cast<ItemOfIdFn>(g_base + kItemOfId)(rd64(rd64(view + 0x48) + 0x10), key);
     const uint32_t n = p ? *reinterpret_cast<const uint16_t*>(p + 0x10) : 0;
-    if (n < kMinChildren) return orig(self, key, view, flag);
+    if (n < kMinChildren) return perf::game(perf::kHookRoom, orig, self, key, view, flag);
+    perf::Scope perfScope(perf::kOwnedBuild);
     Guard guard;
-    if (!guard.mine) return orig(self, key, view, flag);
+    if (!guard.mine) return perf::game(perf::kOwnedBuild, orig, self, key, view, flag);
     Timer timer(g_now.c[2]);
     const uint32_t item = static_cast<uint32_t>(key[2]), slot = static_cast<uint32_t>(key[2] >> 32);
     if (!indexed(rd64(p + 8), n) ||
         reinterpret_cast<LimitFn>(g_base + kLimit)(g_base + kLimitTable, g_index.itemOf(p), slot, 0) != -1)
-        return orig(self, key, view, flag);
+        return perf::game(perf::kOwnedBuild, orig, self, key, view, flag);
     g_now.c[2].fast++;
     int64_t found = -1;
     for (uint32_t at = g_index.first(item); at != kNone && found; at = g_index.after(at, item)) {
@@ -153,7 +156,7 @@ int64_t hkRoom(const uint64_t* self, const uint64_t* key, uint64_t view, uint8_t
         found = 0;
     }
     if (checkThis()) {
-        const int64_t game = orig(self, key, view, flag);
+        const int64_t game = perf::game(perf::kOwnedBuild, orig, self, key, view, flag);
         compare(g_hook[2].name, item, slot, static_cast<uint64_t>(found), static_cast<uint64_t>(game));
         return game;
     }

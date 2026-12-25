@@ -47,11 +47,14 @@ servers for your own PC and a download of a public name list. The setup uses non
   setup needs them, but not here. Without them the setup in this repository does not run.
 - **The table of tattoos that cover each other** (`plugin/src/tattoooverlap.inc`). An empty one is here in its place, so a plugin you build
   yourself does not take old tattoos off.
+- **Two more lists of pieces**, for the same reason: `plugin/src/salonslots.inc` (which brows, lashes and body hair move to their own
+  slot) and `plugin/src/wearkinds.inc` (which kind of clothes each group is, for the setting `wear_anything`). Empty ones are here in their place.
+- The data files of the setup's tools for the bags and the store sign (`.json`), and the programs in `setup/tools`. They are in the zip.
 - Most comments in `plugin/src`.
 - Game files. There are none here or in the zip.
 
 ## Check the download
-- The release page shows the SHA-256 of the zip. In PowerShell: `Get-FileHash leonida-outfitters-2.1.1.zip`
+- The release page shows the SHA-256 of the zip. In PowerShell: `Get-FileHash leonida-outfitters-2.2.0.zip`
 - `SHA256SUMS.txt` in the zip lists every file. The installer scripts there are the same files as here.
 
 ## Build it yourself

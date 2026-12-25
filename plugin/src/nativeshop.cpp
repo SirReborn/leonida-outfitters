@@ -10,10 +10,16 @@
 #include "keptanswer.h"
 #include "mousezoom.h"
 #include "pagecall.h"
+#include "pagecount.h"
+#include "scriptframes.h"
+#include "turnkeys.h"
 #include "scriptcode.h"
 #include "stallwatch.h"
 #include "zoomwatch.h"
 #include "takeoff.h"
+#include "takeoffall.h"
+#include "wearstyle.h"
+#include "wornwatch.h"
 #include "ui.h"
 
 #include <intrin.h>
@@ -229,6 +235,7 @@ uint64_t gcCount() {
 
 template <typename F>
 void scanHeaps(F&& fn) {
+    perf::Scope perfScope(perf::kScanHeaps);
     std::vector<uint64_t> buf;
     uint64_t budget = 1ull << 30;
     for (size_t g : {kOldSpaceRva, kYoungSpaceRva}) {
@@ -279,6 +286,7 @@ DWORD scriptCall(uint64_t thread, FnRef* fn, uint32_t argc, const uint64_t* args
 }
 
 void scanNatives(std::unordered_map<uint64_t, uint8_t*>& want) {
+    perf::Scope perfScope(perf::kScanNatives);
     auto* b = reinterpret_cast<uint8_t*>(g_base);
     auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(b + reinterpret_cast<IMAGE_DOS_HEADER*>(b)->e_lfanew);
     auto& pd = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
@@ -359,7 +367,7 @@ bool buildThunks() {
     g_data = g_code + 0x1000;
     const auto freeLib = reinterpret_cast<uint64_t>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "FreeLibrary"));
     if (!freeLib) return false;
-    const auto body = reinterpret_cast<uint64_t>(&carrierBody);
+    const auto body = reinterpret_cast<uint64_t>(perf::hooked<perf::kHookCarrier, &carrierBody>);
     memset(g_code, 0xCC, 0x1000);
 
     static const uint8_t unwind[] = {0x01, 0x05, 0x02, 0x00, 0x05, 0x32, 0x01, 0x30};
@@ -374,8 +382,8 @@ bool buildThunks() {
         rf[i].EndAddress = DWORD(kCode * i + kCodeLen);
         rf[i].UnwindData = DWORD(0x1000 + kUnwind);
     }
-    cash()->before = &cashsum::before;
-    cash()->after = &cashsum::after;
+    cash()->before = perf::hooked<perf::kHookCashBefore, &cashsum::before>;
+    cash()->after = perf::hooked<perf::kHookCashAfter, &cashsum::after>;
     const size_t cashLen = cashsum::emitList(g_code + kCashCode, cash());
     cashsum::emitAmount(g_code + kAmountCode, cash());
     rf[2].BeginAddress = DWORD(kCashCode);
@@ -583,6 +591,11 @@ uint64_t ctl(const char** why) {
     return c;
 }
 
+DWORD scriptCallTimed(const char* what, uint64_t th, FnRef* fn, uint32_t argc, const uint64_t* args, uint64_t* ret, uint32_t retc, uint8_t* before, uint8_t* after) {
+    const auto is = [&](const char* s) { return strstr(what, s) != nullptr; };
+    perf::Scope perfScope(is("tick func") ? perf::kPageTick : is("preload func") ? perf::kPagePreload : is("open func") || is("OPEN func") ? perf::kPageOpen : perf::kPageCall);
+    return scriptCall(th, fn, argc, args, ret, retc, before, after);
+}
 bool call(uint64_t th, uint64_t prog, uint32_t off, const char* what, const uint64_t* args, uint32_t argc, uint64_t* ret,
           uint32_t retc, bool quiet = false) {
     FnRef fn{off, 0, prog};
@@ -594,7 +607,7 @@ bool call(uint64_t th, uint64_t prog, uint32_t off, const char* what, const uint
         ws::detail("native shop: call %s = %08X+0x%X, %u cell(s) in, %u out:%s", what, q32(prog + 0x10), off, argc, retc, s.c_str());
     }
     const double t0 = msNow();
-    const DWORD x = scriptCall(th, &fn, argc, args, r, retc, &before, &after);
+    const DWORD x = scriptCallTimed(what, th, &fn, argc, args, r, retc, &before, &after);
     memcpy(ret, r, sizeof r);
     if (!quiet || x)
         (x ? ws::log : ws::detail)("native shop: call %s: %s, ret %llX, thread state %u before / %u after (restored), %.2f ms", what,
@@ -897,140 +910,416 @@ bool camStep(uint64_t th, uint64_t c) {
     return true;
 }
 
-constexpr uint32_t kFnStoreFocus = 0x90FFBA;
-constexpr uint64_t kNatKitStyles = 0x3E856A0;
-constexpr uint64_t kNatItemInfo = 0x3E8CF10;
-constexpr uint8_t kNatStart[10] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x83, 0x79, 0x10, 0x00};
-constexpr uint32_t kClothingType = 0xB9B40A57u;
-constexpr int kMostStyles = 10;
-constexpr uint8_t kPushDigit[kMostStyles][2] = {{0xDD, 0x0B}, {0x1A, 0x90}, {0x57, 0x14}, {0x94, 0x98}, {0xD1, 0x1C},
-                                                {0x0E, 0xA1}, {0x4B, 0x25}, {0x88, 0xA9}, {0xC5, 0x2D}, {0x02, 0xB2}};
-scriptcode::Patch g_styleAt[4] = {
-    {0x91039F, 3, {0xDC, 0x32, 0xD2}},
-    {0x90F462, 2, {0xDD, 0x0B}},
-    {0x9119AB, 10, {0xDC, 0x32, 0x9F, 0xB0, 0x17, 0xE0, 0x5E, 0x67, 0x67, 0x85}},
-    {0x90F554, 10, {0x3E, 0x5D, 0x61, 0xD5, 0xBD, 0x11, 0x94, 0xDC, 0x32, 0x61}},
-};
-struct Style {
-    uint32_t item = 0, kit = 0, names[kMostStyles] = {};
-    int count = 0, chosen = -1;
-} g_style;
-std::atomic<int> g_styleAsked{0};
-bool g_styleOff = false, g_styleHinted = false;
-int g_styleLost = 0;
+constexpr uint64_t kNatBodyKits = 0x3E85BC0;
+constexpr uint32_t kInventories = 0xA922BD8, kInventoryOf = 0xB44D50, kNoItemId = 0x671A1D0;
+constexpr uint8_t kNatStartKits[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x83, 0x79, 0x10, 0x00};
+scriptcode::Patch g_countCode = [] { scriptcode::Patch p{pagecount::kFrom, pagecount::kSize, {}}; memcpy(p.game, pagecount::kGame, pagecount::kSize); return p; }();
+scriptcode::Patch g_tabCode = [] { scriptcode::Patch p{pagecount::kTabFrom, pagecount::kTabSize, {}}; memcpy(p.game, pagecount::kTabGame, pagecount::kTabSize); return p; }();
+void (*g_kitsGame)(void*) = nullptr;
+std::atomic<int> g_kitsHook{0};
+double g_countFrameAt = 0;
+int g_countLines = 0;
+uint64_t storePage(uint64_t c);
+bool styleHook(uint64_t rva, const uint8_t* start, size_t n, void* ours, void (**game)(void*), const char* what);
+void onBodyKits(void* call) {
+    pagecount::g.looked.fetch_add(1, std::memory_order_relaxed);
+    perf::game(perf::kHookBodyKits, g_kitsGame, call);
+}
 
-bool styleRestore(const char* why) {
-    bool was = false, ok = true;
-    for (auto& p : g_styleAt)
-        if (p.on) was = true, ok = scriptcode::restoreOurs(g_sh, p) && ok;
-    if (was) ws::log("native shop: wear style: the game's own script is %s (%s)", ok ? "back" : "NOT back", why);
-    if (!ok) g_styleOff = true;
+uint64_t wardrobeSum(uint32_t inventory) {
+    const auto lock = reinterpret_cast<void*>(g_base + cashsum::kLock);
+    uint64_t sum = 0;
+    reinterpret_cast<void (*)(void*)>(g_base + cashsum::kTake)(lock);
+    __try {
+        const uint64_t inv = reinterpret_cast<uint64_t (*)(uint64_t, uint32_t)>(g_base + kInventoryOf)(*reinterpret_cast<uint64_t*>(g_base + kInventories), inventory);
+        const uint64_t box = inv ? *reinterpret_cast<uint64_t*>(inv + 0x70 + 4 * 8) : 0;
+        if (box) {
+            const uint32_t n = *reinterpret_cast<uint16_t*>(box + 0x10);
+            const auto* child = *reinterpret_cast<uint64_t* const*>(box + 8);
+            sum = 0xCBF29CE484222325ull ^ inventory ^ uint64_t(n) << 32;
+            const auto add = [&sum](uint64_t v) { sum = (sum ^ v) * 0x9E3779B97F4A7C15ull; sum ^= sum >> 29; };
+            for (uint32_t i = 0; i < n; ++i) {
+                const uint64_t p = child[i], def = *reinterpret_cast<uint64_t*>(p + 0x38);
+                add(*reinterpret_cast<uint64_t*>(p + 0x20) ^ *reinterpret_cast<uint64_t*>(p + 0x28) * 3);
+                add(uint64_t(def ? *reinterpret_cast<uint32_t*>(def + 8) : 0) << 32 | *reinterpret_cast<uint32_t*>(p + 0x40));
+                add(*reinterpret_cast<uint8_t*>(p + 0x44));
+            }
+            if (!sum) sum = 1;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { sum = 0; }
+    reinterpret_cast<void (*)(void*)>(g_base + cashsum::kGive)(lock);
+    return sum;
+}
+void countKitsHook() {
+    if (g_kitsHook.load() || !cfg::pageCounts) return;
+    g_kitsHook = styleHook(kNatBodyKits, kNatStartKits, sizeof kNatStartKits, reinterpret_cast<void*>(perf::hooked<perf::kHookBodyKits, &onBodyKits>), &g_kitsGame, "the kits of an outfit") ? 1 : 2;
+}
+
+void countOn(bool male) {
+    if (!cfg::pageCounts || pagecount::g.bad) return;
+    const uint64_t program = scriptcode::shared();
+    const char* why = g_kitsHook.load() != 1 ? "the kits native is not hooked" : !overhook::works(g_car[1]) || uint64_t(g_car[1].fn) != g_base + 0x3C07510 ? "DOES_ENTITY_EXIST is not hooked"
+                      : !program || program != g_sh ? "the script program is not there" : !scriptcode::put(program, g_countCode, pagecount::kOurs) ? "its code is not as expected" : nullptr;
+    if (why) { ws::log("page counts: off: %s", why); return; }
+    auto& h = pagecount::g.h;
+    h.read = &fastRead, h.now = &msNow, h.thread = &curThread, h.signature = &wardrobeSum;
+    h.page = [] { const char* w = nullptr; return storePage(ctl(&w)); };
+    h.frame = [] { return int32_t(g_frame.load(std::memory_order_relaxed)); };
+    g_countLines = 0;
+    pagecount::begin(program, q64(program + 0xE8), male ? kTypeMale : kTypeFemale);
+    pagecount::g.tabsIn = scriptcode::put(program, g_tabCode, pagecount::kTabOurs);
+    if (!pagecount::g.tabsIn) ws::log("page counts: the row of tabs is not as expected: it is worked out at every tab change as the game does");
+    static bool told = false;
+    if (!told) ws::log("page counts: on: a section is counted once, not at every tab change");
+    told = true;
+}
+void countWhy() {
+    for (int i = 1; i < pagecount::kReasons; ++i)
+        if (pagecount::g.refused[i]) ws::log("page counts: not kept: %s: %u times, first: %s", pagecount::kReasonText[i], pagecount::g.refused[i], pagecount::g.values[i]);
+}
+void countOff() {
+    pagecount::g.live = false;
+    if (g_tabCode.on && !scriptcode::restoreOurs(scriptcode::shared(), g_tabCode)) ws::log("page counts: the game's own code for the tabs was not put back (another mod changed it, or it is gone)");
+    if (!g_countCode.on) return;
+    if (!scriptcode::restoreOurs(scriptcode::shared(), g_countCode)) ws::log("page counts: the game's own code was not put back (another mod changed it, or it is gone)");
+    const pagecount::Frame& f = pagecount::g.sum;
+    if (f.asked) ws::log("page counts: this visit: %u asked, %u known (%lld pieces not walked again), %u walked (%lld pieces, %.0f ms), %u of them to compare, wrong %d | ahead %u sections, "
+                         "%lld pieces, %.0f ms | forgotten %u times, not kept %u", f.asked, f.known, f.spared, f.walked, f.pieces, f.ms, f.checked, pagecount::g.bad, f.ahead, f.piecesAhead, f.msAhead,
+                         pagecount::g.forgot, pagecount::g.notKept);
+    if (f.asked || f.tabs) ws::log("page counts: this visit: tabs asked %u, %u known, %u looked through ahead, %.0f ms, changed %u times", f.tabs, f.tabsKnown, f.tabsAhead, f.tabMs, pagecount::g.tabsChanged);
+    countWhy();
+}
+void countFrame() {
+    const double t = msNow(), gap = t - g_countFrameAt;
+    g_countFrameAt = t;
+    pagecount::Frame f;
+    static bool said = false;
+    if (pagecount::g.bad && !said) said = true, ws::log("page counts: OFF until the game is started again, an answer differed from the game's: %s", pagecount::g.wrong);
+    const bool some = pagecount::takeFrame(f);
+    static bool why = false;
+    if (!why && pagecount::g.sum.asked > 60 && !pagecount::g.sum.known) why = true, ws::log("page counts: nothing remembered after %u sections", pagecount::g.sum.asked), countWhy();
+    if (!some || !cfg::perf || f.asked == f.ahead || g_countLines >= 300) return;
+    ++g_countLines;
+    ws::log("page counts: tab or page change, frame %.0f ms | sections asked %u: %u known (%lld pieces not walked), %u walked (%lld pieces, %.1f ms), %u of them to compare | ahead %u (%.1f ms) | tabs %u: %u known, %.1f ms",
+            gap, f.asked - f.ahead, f.known, f.spared, f.walked, f.pieces, f.ms, f.checked, f.ahead, f.msAhead, f.tabs - f.tabsAhead, f.tabsKnown, f.tabMs);
+}
+bool countAhead(uint64_t th) {
+    uint64_t p0 = 0;
+    uint32_t place = 0;
+    if (const uint32_t tab = pagecount::aheadTab(&p0, &place)) {
+        alignas(16) static uint64_t mark[2] = {};
+        const uint64_t none = 0x200000000ull, b[6] = {p0, none | place, none | tab, none, none, reinterpret_cast<uint64_t>(mark)};
+        uint64_t r[4];
+        pagecount::g.aheadCall = true;
+        const bool ok = call(th, g_sh, pagecount::kTabFn, "look through a tab func_6D2EB1", b, 6, r, 1, true);
+        pagecount::g.aheadCall = false;
+        return ok;
+    }
+    const uint32_t key = pagecount::ahead(&p0);
+    if (!key) return true;
+    alignas(8) static int32_t count = 0, price = 0;
+    alignas(8) static uint8_t flag[5][8] = {};
+    const auto at = [](void* p) { return reinterpret_cast<uint64_t>(p); };
+    const uint64_t a[9] = {p0, 0x200000000ull | key, at(&count), at(flag[0]), at(flag[1]), at(flag[2]), at(flag[3]), at(flag[4]), at(&price)};
+    uint64_t r[4];
+    pagecount::g.aheadCall = true;
+    const bool ok = call(th, g_sh, pagecount::kFn, "count a section func_78BF8A", a, 9, r, 1, true);
+    pagecount::g.aheadCall = false;
     return ok;
 }
-void styleEnd(const char* why) {
-    styleRestore(why);
-    g_style = Style{};
-}
-bool styleWrite(int index, uint32_t name) {
-    if (index < 0 || index >= kMostStyles) return false;
-    uint8_t preview[3] = {0xB9, 0x3E, scriptcode::operand(uint8_t(index), 0)};
-    uint8_t wear[10] = {0xF6, 0xC2, 0, 0, 0, 0, 0x69, 0x19, scriptcode::operand(2, 0), 0};
-    for (int i = 0; i < 4; i++) wear[2 + i] = scriptcode::operand(uint8_t(name >> (8 * i)), i);
-    const uint8_t* bytes[4] = {preview, kPushDigit[index], wear, wear};
-    uint8_t last[4][10] = {};
-    for (int i = 0; i < 4; i++) {
-        memcpy(last[i], bytes[i], g_styleAt[i].size);
-        if (i >= 2) last[i][9] = g_styleAt[i].game[9];
-        if (!scriptcode::put(g_sh, g_styleAt[i], last[i])) {
-            ws::log("native shop: wear style: the script at %X is not as expected: off", g_styleAt[i].offset);
-            styleRestore("not all four places could be changed");
-            g_styleOff = true;
-            return false;
-        }
-    }
-    return true;
-}
-bool callNative(uint64_t rva, uint64_t* args, int argc, uint64_t* ret) {
-    const auto* code = reinterpret_cast<const uint8_t*>(g_base + rva);
-    if (memcmp(code, kNatStart, sizeof kNatStart) != 0) return false;
+
+constexpr uint32_t kFnStoreFocus = 0x90FFBA;
+constexpr uint32_t kFnStoreAgain = 0x9124E1;
+constexpr uint32_t kFnDropLooks = 0x5E2A81;
+constexpr uint32_t kFnUpDownText = 0x29AC12;
+constexpr uint64_t kNatKitStyles = 0x3E856A0;
+constexpr uint64_t kNatWornStyle = 0x3E86040;
+constexpr uint64_t kNatItemInfo = 0x3E8CF10;
+constexpr uint64_t kNatText = 0x37589B0;
+constexpr uint8_t kNatStart[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x83, 0x79, 0x10, 0x00};
+constexpr uint8_t kNatStart3[] = {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC};
+using NativeFn = void (*)(void*);
+NativeFn g_listGame = nullptr, g_wornGame = nullptr;
+std::atomic<uint32_t> g_ansKit{0}, g_ansItem{0}, g_ansStyle{0};
+wearstyle::Piece g_style;
+std::atomic<int> g_styleAsked{0};
+std::atomic<bool> g_styleRow{false};
+Ped g_stylePed{};
+std::atomic<bool> g_stylePedOk{false};
+std::atomic<int> g_styleHooks{0};
+bool g_styleOff = false, g_styleLabel = false;
+uint32_t g_styleView = 0;
+uint64_t g_styleLabelAt = 0, g_styleLabelKey = 0;
+
+void nativeRaw(NativeFn fn, uint64_t* args, int argc, uint64_t* ret) {
     alignas(16) uint64_t context[32] = {reinterpret_cast<uint64_t>(args), reinterpret_cast<uint64_t>(ret), uint64_t(argc)};
-    reinterpret_cast<void (*)(void*)>(const_cast<uint8_t*>(code))(context);
-    return true;
+    fn(context);
+}
+NativeFn nativeAt(uint64_t rva) { return reinterpret_cast<NativeFn>(g_base + rva); }
+std::atomic<bool> g_styleLive{false};
+bool g_styleDrop = false;
+uint32_t g_styleWorn = 0;
+uint32_t wornStyle(uint32_t kit) {
+    return g_stylePedOk.load(std::memory_order_acquire) ? takeoff::wornStyle(g_stylePed, kit) : 0;
+}
+void onKitStyles(void* call) {
+    auto** c = static_cast<uint64_t**>(call);
+    const uint32_t kit = g_ansKit.load(std::memory_order_acquire);
+    const uint32_t asked = !(c[0][0] & 0xFF) ? uint32_t(c[0][1]) : 0;
+    perf::game(perf::kHookKitStyles, g_listGame, call);
+    if (!asked || !g_styleLive.load(std::memory_order_acquire)) return;
+    const uint32_t chosen = kit == asked ? g_ansStyle.load() : 0, worn = chosen ? 0 : wornStyle(asked);
+    if (!chosen && !worn) return;
+    __try {
+        const uint64_t list = c[1][0];
+        if (!list) return;
+        const int n = *reinterpret_cast<const int32_t*>(list + 8);
+        if (n < 2 || n > wearstyle::kMost || *reinterpret_cast<const uint32_t*>(list + 0x10) != 4) return;
+        wearstyle::answer(reinterpret_cast<uint32_t*>(list + 0x28), n, chosen, worn);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+void onWornStyle(void* call) {
+    auto** c = static_cast<uint64_t**>(call);
+    const uint32_t kit = g_ansKit.load(std::memory_order_acquire);
+    const bool ours = kit && uint32_t(c[0][2]) == kit;
+    perf::game(perf::kHookWornStyle, g_wornGame, call);
+    if (ours && uint32_t(c[1][0])) c[1][0] = g_ansStyle.load();
+}
+bool styleHook(uint64_t rva, const uint8_t* start, size_t n, void* ours, NativeFn* game, const char* what) {
+    auto* fn = reinterpret_cast<uint8_t*>(g_base + rva);
+    const char* why = !overhook::jumps(fn) && memcmp(fn, start, n) != 0 ? "its code is not as expected" : nullptr;
+    if (!why) {
+        MH_STATUS st = MH_Initialize();
+        if (st == MH_OK || st == MH_ERROR_ALREADY_INITIALIZED) st = MH_CreateHook(fn, ours, reinterpret_cast<void**>(game));
+        if (st == MH_OK) st = MH_EnableHook(fn);
+        if (st != MH_OK) why = MH_StatusToString(st);
+    }
+    if (why) ws::log("wear style: %s: NOT on: %s", what, why);
+    return !why;
+}
+void styleAnswer(const wearstyle::Piece* p) {
+    g_ansKit.store(0, std::memory_order_release);
+    g_ansItem = p ? p->item : 0;
+    g_ansStyle = p ? p->names[p->shown] : 0;
+    if (p) g_ansKit.store(p->kit, std::memory_order_release);
 }
 
+uint64_t storePage(uint64_t c);
+uint64_t storePreview(uint64_t* scene = nullptr, uint64_t* body = nullptr) {
+    const char* why = nullptr;
+    const uint64_t page = storePage(ctl(&why)), s = page ? f64(page + 0xB0) : 0, b = s ? f64(s + 0xF0) : 0;
+    const uint64_t preview = pagecall::typeHash(b) == 0x79607531A2CA289Cull ? f64(b + 0x48) : 0;
+    if (scene) *scene = s, *body = b;
+    return pagecall::typeHash(preview) == 0xFCEB10D8DA21AB24ull ? preview : 0;
+}
+bool styleDropLooks(uint64_t th, bool keepFocus) {
+    uint64_t scene = 0, body = 0;
+    const uint64_t preview = storePreview(&scene, &body);
+    if (!preview) {
+        static bool told = false;
+        if (!told) told = true, ws::log("wear style: the page's ready looks were not found (scene %llX body %llX): the preview may not change", ull(scene), ull(body));
+        return true;
+    }
+    const uint64_t a[3] = {preview, keepFocus, 0xFFFFFFFFull};
+    uint64_t r[4];
+    return call(th, g_sh, kFnDropLooks, "ready looks func_5E2A81", a, 3, r, 0, true);
+}
+void styleEnd(const char* why) {
+    if (g_style.count && g_styleLive.load()) ws::log("wear style: %08X left (%s): on the body in %08X", g_style.item, why, wornStyle(g_style.kit));
+    g_styleLive = g_styleDrop = false;
+    g_styleWorn = 0;
+    if (g_style.ours) ws::log("wear style: %08X: the choice ends (%s)", g_style.item, why);
+    styleAnswer(nullptr);
+    g_style = wearstyle::Piece{};
+    g_styleLabel = false;
+    g_styleLabelKey = 0;
+    g_styleView = 0;
+    g_styleRow = false;
+}
+void styleHooksOn() {
+    if (g_styleHooks.load()) return;
+    const auto* text = reinterpret_cast<const uint8_t*>(g_base + kNatText);
+    const bool ok = (overhook::jumps(text) || memcmp(text, kNatStart3, sizeof kNatStart3) == 0) &&
+                    styleHook(kNatKitStyles, kNatStart, sizeof kNatStart, reinterpret_cast<void*>(perf::hooked<perf::kHookKitStyles, &onKitStyles>), &g_listGame, "the style list") &&
+                    styleHook(kNatWornStyle, kNatStart3, sizeof kNatStart3, reinterpret_cast<void*>(perf::hooked<perf::kHookWornStyle, &onWornStyle>), &g_wornGame, "the style on the body") &&
+                    takeoff::hookMarks();
+    ws::log("wear style: up / down on the shop page: %s", ok ? "on" : "NOT on, the game is not as expected");
+    g_styleHooks = ok ? 1 : 2;
+}
 void styleRead(uint32_t item) {
-    g_style = Style{};
+    g_style = wearstyle::Piece{};
     g_style.item = item;
     if (!item) return;
     alignas(16) uint32_t info[16] = {};
     uint64_t a[4] = {item, reinterpret_cast<uint64_t>(info), 0}, r[4] = {};
-    if (!callNative(kNatItemInfo, a, 3, r)) {
-        ws::log("native shop: wear style: a native is not as expected: off");
-        g_styleOff = true;
-        return;
-    }
-    if (!(r[0] & 0xFF) || (info[2] != kClothingType && info[2] != ws::joaat("clothing")) || !info[6]) return;
-    g_style.kit = info[6];
+    nativeRaw(nativeAt(kNatItemInfo), a, 3, r);
+    if (!(r[0] & 0xFF) || info[2] != ws::joaat("clothing") || !info[6]) return;
     uint64_t b[4] = {0, info[6]}, s[4] = {};
-    if (!callNative(kNatKitStyles, b, 2, s) || !s[0]) return;
-    const int count = int(f32(s[0] + 8));
-    if (count < 1 || count > 64 || f32(s[0] + 0x10) != 4) return;
-    g_style.count = std::min(count, kMostStyles);
-    for (int i = 0; i < g_style.count; i++) g_style.names[i] = f32(s[0] + 0x28 + 4ull * uint32_t(i));
+    nativeRaw(g_listGame, b, 2, s);
+    if (!s[0]) return;
+    const int n = int(f32(s[0] + 8));
+    if (n < 2 || n > wearstyle::kMost || f32(s[0] + 0x10) != 4) return;
+    uint32_t names[wearstyle::kMost] = {};
+    if (!fastRead(s[0] + 0x28, names, size_t(n) * 4) || !wearstyle::choice(names, n)) return;
+    memcpy(g_style.names, names, sizeof names);
+    g_style.kit = info[6];
+    g_style.count = n;
 }
 uint64_t storePage(uint64_t c) {
     const uint64_t menu = c ? f64(c + 0x78) : 0;
     return menu ? f64(menu + 0x48) : 0;
 }
+uint64_t styleText(uint32_t label, int one, int two) {
 
-bool styleStep(uint64_t th, uint64_t c) {
-    if (!cfg::wearStyle || g_styleOff) return true;
-    const int asked = g_styleAsked.exchange(0);
+    alignas(16) static uint8_t record[0x90] = {};
+    const uint32_t kInt = 0x8000000Bu;
+    memcpy(record + 0x1C, &kInt, 4);
+    struct Int { const void* type; int64_t value; };
+    alignas(16) Int n[2] = {{record, one}, {record, two}};
+    alignas(16) uint64_t list[8] = {};
+    list[1] = 2;
+    list[2] = 8;
+    list[5] = reinterpret_cast<uint64_t>(&n[0]);
+    list[6] = reinterpret_cast<uint64_t>(&n[1]);
+    uint64_t a[4] = {0, label, reinterpret_cast<uint64_t>(list)}, r[4] = {};
+    nativeRaw(nativeAt(kNatText), a, 3, r);
+    return r[0];
+}
+bool styleShowText(uint64_t th, uint64_t text, bool quiet) {
+    const char* why = nullptr;
+    const uint64_t page = storePage(ctl(&why)), ds = page ? f64(page + 0xC8) : 0;
+    if (!ds) return true;
+    const uint64_t a[2] = {ds, text};
+    uint64_t r[4];
+    return call(th, g_sh, kFnUpDownText, "up / down prompt func_29AC12", a, 2, r, 0, quiet);
+}
+
+wornwatch::Watch g_wornWatch;
+bool g_wornDrop = false;
+bool showAgain(uint64_t th) {
+    const char* why = nullptr;
+    const uint64_t now = storePage(ctl(&why));
+    if (!now) return true;
+    const uint64_t a[4] = {now, 0, 0x200000001ull, 0};
+    uint64_t r[4];
+    return call(th, g_sh, kFnStoreAgain, "show the piece again func_9124E1", a, 4, r, 0, true);
+}
+bool wornReadAgain() {
+    const uint64_t preview = storePreview();
+    if (!preview) return false;
+    __try {
+        *reinterpret_cast<uint32_t*>(preview + 0x64) &= ~8u;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool wornStep(uint64_t th, uint64_t c) {
     const uint64_t model = f64(c + 0x70), page = storePage(c), scene = page ? f64(page + 0xB0) : 0;
-    const uint64_t ds = page ? f64(page + 0xC8) : 0, grid = ds ? f64(ds + 0xF8) : 0;
-    if (!scene || !grid || !model || f64(page + 0xB8) != model) {
-        if (++g_styleLost == 1) ws::log("native shop: wear style: page not reachable (page %llX grid %llX scene %llX)", ull(page), ull(grid), ull(scene));
-        if (g_style.item) styleEnd("page not reachable");
+    if (!model || !scene || f64(page + 0xB8) != model || f64(page + 0x40)) {
+        g_wornWatch.reset();
+        g_wornDrop = false;
         return true;
     }
-    g_styleLost = 0;
+    if (!g_stylePedOk.load(std::memory_order_acquire)) return true;
     const uint32_t item = f32(scene + 0x8C);
-    const int tile = int(f32(grid + 0xF0)) - 1, tiles = int(f32(grid + 0xF4));
-    bool again = false;
-    if (item != g_style.item) {
-        again = g_style.chosen > 0;
-        styleRestore("focus moved");
-        styleRead(item);
-        if (g_styleOff) return true;
-        again = again && g_style.count > 1;
-        if (g_style.count > 1) {
-            ws::log("native shop: wear style: %08X (kit %08X) has %d styles, tile %d of %d", item, g_style.kit, g_style.count, tile + 1, tiles);
-            if (!g_styleHinted) ui::toast("This piece can be worn in different ways: press V or L3");
-            g_styleHinted = true;
-        }
-    } else if (asked && g_style.count > 1) {
-        const int next = g_style.chosen < 0 ? 1 : (g_style.chosen + 1) % g_style.count;
-        if (!styleWrite(next, g_style.names[next])) return true;
-        g_style.chosen = next;
-        again = true;
-        ws::log("native shop: wear style: %08X style %d of %d (%08X)", item, next + 1, g_style.count, g_style.names[next]);
-        ui::toast(ws::fmt("Wear Style %d of %d", next + 1, g_style.count));
-    } else if (asked && item) {
-        ws::log("native shop: wear style: asked on %08X, which has %d style(s)", item, g_style.count);
+    const wornwatch::What what = g_wornWatch.step(takeoff::wornSum(g_stylePed), item, (f32(page + 0x48) & 3) != 0, GetTickCount64());
+    if (what != wornwatch::kNothing) {
+        const bool ok = wornReadAgain();
+        static bool told = false;
+        if (!ok && !told) told = true, ws::log("worn list: the page's preview was not found: a jacket put on now may be missing on shirts");
+        if (!ok || what != wornwatch::kSettled) return true;
+        const bool same = item == g_wornWatch.item;
+        ws::log("worn list: the clothes changed at %08X: the page reads them again%s", g_wornWatch.item, same ? "" : ", another piece is shown by now");
+        g_wornDrop = same;
+        if (!styleDropLooks(th, same)) return false;
+        return same || showAgain(th);
     }
-    if (!again || tile < 0 || tile >= tiles) return true;
+    if (g_wornDrop && item != g_wornWatch.item) {
+        g_wornDrop = false;
+        return styleDropLooks(th, true);
+    }
+    return true;
+}
+
+bool styleStep(uint64_t th, uint64_t c) {
+    if (!cfg::wearStyle || g_styleOff || g_styleHooks.load() != 1) return true;
+    const int asked = g_styleAsked.exchange(0);
+    const uint64_t model = f64(c + 0x70), menu = f64(c + 0x78), page = storePage(c), scene = page ? f64(page + 0xB0) : 0, ds = page ? f64(page + 0xC8) : 0;
+    if (!model || !scene || !ds || f64(page + 0xB8) != model || f64(page + 0x40)) {
+        static bool told = false;
+        if (!told) told = true, ws::log("wear style: this page is left alone (page %llX scene %llX menu object %llX partner %llX)", ull(page), ull(scene), ull(ds), ull(page ? f64(page + 0x40) : 0));
+        if (g_style.item) styleEnd("not the store page");
+        return true;
+    }
+    const uint32_t view = f32(menu + 0x50);
+    if (view != g_styleView) {
+        ws::log("wear style: page layout %08X (%s)", view, wearstyle::hasPrompt(view) ? "a row: has the up / down prompt" : view == 0xE7B8062Fu ? "GRID: no up / down prompt" :
+                view == 0x8407A6ECu ? "a list" : view == 0x07B46012u ? "points" : "not known");
+        g_styleView = view;
+    }
+    g_styleRow = wearstyle::hasPrompt(view);
+    if (f32(page + 0x48) & 3) return true;
+    const uint32_t item = f32(scene + 0x8C);
+    const bool first = !g_styleLive.exchange(true);
+    bool again = false;
+    if (g_styleDrop) {
+        g_styleDrop = false;
+        if (!styleDropLooks(th, true)) return false;
+    }
+    if (item != g_style.item) {
+        if (g_style.count) ws::detail("wear style: %08X left: on the body in %08X%s", g_style.item, wornStyle(g_style.kit), g_style.ours ? ", the choice was not put on" : "");
+        g_styleDrop = g_style.ours;
+        styleAnswer(nullptr);
+        styleRead(item);
+        if (g_style.count) {
+            const uint32_t worn = wornStyle(g_style.kit);
+            g_style.shown = g_style.natural(worn);
+            g_styleWorn = worn;
+            again = first && g_style.shown;
+            ws::detail("wear style: %08X (kit %08X) has %d styles, shown %d%s", item, g_style.kit, g_style.count, g_style.shown + 1, worn ? ", on the body" : "");
+        }
+    }
+    if (g_style.count) {
+        const uint32_t worn = wornStyle(g_style.kit);
+        const bool was = g_style.ours;
+        g_style.settle(worn);
+        if (worn != g_styleWorn) {
+            ws::log("wear style: %08X on the body: %08X, was %08X", item, worn, g_styleWorn);
+            g_styleWorn = worn;
+            again = true;
+        }
+        if (was && !g_style.ours) {
+            styleAnswer(nullptr);
+            ws::log("wear style: %08X is on in style %d of %d (%08X)", item, g_style.shown + 1, g_style.count, worn);
+        }
+        if (asked) {
+            g_style.press(asked, worn);
+            styleAnswer(g_style.ours ? &g_style : nullptr);
+            ws::log("wear style: %08X style %d of %d (%08X)%s", item, g_style.shown + 1, g_style.count, g_style.names[g_style.shown], g_style.ours ? "" : ", the game's own");
+            if (!g_styleRow) ui::toast(ws::fmt("Wear Style %d of %d", g_style.shown + 1, g_style.count));
+            again = true;
+        }
+    }
+    if (again) {
+        if (!styleDropLooks(th, false) || !showAgain(th)) return false;
+    }
     const char* why = nullptr;
-    const uint64_t fresh = storePage(ctl(&why));
-    if (!fresh) return true;
-    const uint64_t a[2] = {fresh, 0x200000000ull | uint32_t(tile)};
-    uint64_t r[4];
-    if (!call(th, g_sh, kFnStoreFocus, "show the tile again func_90FFBA", a, 2, r, 0, true)) return false;
-    const uint64_t after = storePage(ctl(&why));
-    const uint32_t shown = after ? f32(f64(after + 0xB0) + 0x8C) : 0;
-    if (shown != item) {
-        ws::log("native shop: wear style: showed %08X instead of %08X: off", shown, item);
-        styleEnd("wrong tile");
-        g_styleOff = true;
+    const uint64_t page2 = storePage(ctl(&why)), ds2 = page2 ? f64(page2 + 0xC8) : 0;
+    if (!ds2) return true;
+    if (g_style.count && g_styleRow) {
+        const uint64_t key = uint64_t(g_style.item) << 32 | uint32_t(g_style.shown) << 8 | uint32_t(g_style.count), now = GetTickCount64();
+        const bool gone = !f64(ds2 + 0x58) && now - g_styleLabelAt > 500;
+        if (key != g_styleLabelKey || gone) {
+            const uint64_t text = styleText(wearstyle::label(g_style.names, g_style.count), g_style.shown + 1, g_style.count);
+            if (!text) { ws::log("wear style: the game made no text: prompt off"); g_styleOff = true; styleEnd("no text"); return true; }
+            if (!styleShowText(th, text, g_styleLabelKey != 0)) return false;
+            const uint64_t p3 = storePage(ctl(&why)), d3 = p3 ? f64(p3 + 0xC8) : 0;
+            if (!g_styleLabelKey) ws::log("wear style: prompt set: text %s, shown %u, page state %u / %u", f64(d3 + 0x58) ? "yes" : "NO", f8(d3 + 0x60), f8(d3 + 8), f32(d3 + 0x3C));
+            g_styleLabelKey = key, g_styleLabelAt = now, g_styleLabel = true;
+        }
+    } else if (g_styleLabel) {
+        g_styleLabel = false;
+        g_styleLabelKey = 1;
+        if (!styleShowText(th, 0, true)) return false;
     }
     return true;
 }
@@ -1066,13 +1355,33 @@ bool waitStep(uint64_t th, uint64_t c) {
     uint64_t r[4];
     return call(th, g_sh, kFnStoreFocus, "show the tile again func_90FFBA", a, 2, r, 0, true);
 }
+
 void styleKeys() {
     if (!cfg::wearStyle) return;
-    static bool was = false;
+    styleHooksOn();
+    if (!g_stylePedOk.load()) {
+        const Ped p = ws::me();
+        if (ws::exists(p)) g_stylePed = p, g_stylePedOk.store(true, std::memory_order_release);
+    }
+    static bool upWas = true, downWas = true;
     VhPadState pad{};
-    const bool down = getPadState(&pad) && (pad.buttons & 0x0040  );
-    if (down && !was) g_styleAsked++;
-    was = down;
+    const bool havePad = getPadState(&pad);
+    const auto action = [](uint32_t a) {
+        for (int p : {0, 2}) if (std::fabs(vh::invoke<float>(0xACD84A9C13C36472ull, p, a)) > 0.5f) return true;
+        return false;
+    };
+    const UiKeyDownFn key = uikitKeyDown();
+    const bool upAct = action(0x911CB09Eu) || action(0x1C0E57FCu), downAct = action(0x4403F97Fu) || action(0x77E76DE8u);
+    const bool upRaw = (key && key(VK_UP)) || (havePad && (pad.buttons & 1)), downRaw = (key && key(VK_DOWN)) || (havePad && (pad.buttons & 2));
+    const bool up = upAct || upRaw, down = downAct || downRaw;
+    if (g_styleRow.load()) {
+        if (up && !upWas) g_styleAsked++;
+        if (down && !downWas) g_styleAsked--;
+        static int said = 0;
+        if (((up && !upWas) || (down && !downWas)) && said < 12) said++, ws::log("wear style: %s pressed (action %s, key or D-pad %s)", up ? "up" : "down",
+                (up ? upAct : downAct) ? "yes" : "no", (up ? upRaw : downRaw) ? "yes" : "no");
+    }
+    upWas = up, downWas = down;
 }
 void camFiber() {
     const Vector3 rot = vh::invoke<Vector3>(0x7A22D9359FD97A42ull, 2);
@@ -1097,11 +1406,41 @@ void zoomFiber() {
         ws::log("wardrobe zoom: left mouse button held for a second and the page did NOT zoom (the game reads %.2f / %.2f)",
                 vh::invoke<float>(0xACD84A9C13C36472ull, 0, 0x8CC9CD42u), vh::invoke<float>(0xACD84A9C13C36472ull, 2, 0x8CC9CD42u));
 }
+
+turnkeys::Keys g_turnKeys;
+bool truekeysInstalled();
+std::string smallFile(const std::wstring& path);
+void readTurnKeys() {
+    static bool told = false;
+    static const bool truekeys = cfg::truekeysArrows == 2 || truekeysInstalled();
+    turnkeys::Keys k;
+    std::wstring from;
+    if (!truekeys) {
+        wchar_t exe[MAX_PATH] = {};
+        GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        const std::wstring full = exe, dir = full.substr(0, full.find_last_of(L"\\/") + 1);
+        for (const std::wstring& file : {dir + L"bindings.ini", dir + L"..\\controls.ini", dir + L"controls.ini", ws::moduleDir() + L"..\\controls.ini"}) {
+            const std::string text = smallFile(file);
+            if (text.empty()) continue;
+            from = file;
+            turnkeys::read(text, &k);
+            break;
+        }
+    }
+    if (told && k == g_turnKeys) return;
+    told = true;
+    g_turnKeys = k;
+    ws::log("native shop: turning: %s / %s (%s)", turnkeys::text(k.left).c_str(), turnkeys::text(k.right).c_str(),
+            truekeys ? "TrueKeys has the keys" : from.empty() ? "no key settings found" : from.find(L"bindings.ini") != std::wstring::npos ? "bindings.ini" : "controls.ini");
+}
 void askTurnKeyBlock() {
+    static uint64_t last = 0;
+    const uint64_t now = GetTickCount64();
+    if (!last || now - last > 1000) readTurnKeys();
+    last = now;
     if (!cfg::turnKeysBlock) return;
-    blockGameKey('A');
-    blockGameKey('D');
-    if (cfg::wearStyle) blockGameKey('V');
+    for (const int k : g_turnKeys.left) if (k) blockGameKey(k);
+    for (const int k : g_turnKeys.right) if (k) blockGameKey(k);
 }
 
 struct NavAction { uint32_t hash; const char* name; };
@@ -1128,7 +1467,7 @@ std::atomic<bool> g_arrowL{false}, g_arrowR{false};
 
 SHORT WINAPI onKeyState(int vk) {
     ++g_hookBusy;
-    SHORT r = g_keyState(vk);
+    SHORT r = perf::game(perf::kHookKeyState, g_keyState, vk);
     if ((vk == 'A' || vk == 'D') && !t_ownRead && g_arrowOn.load(std::memory_order_relaxed) &&
         GetTickCount64() - g_arrowAt.load() < 500) {
 
@@ -1200,7 +1539,7 @@ bool hookKeyState() {
     if (g_keyState) return true;
     void* fn = reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetAsyncKeyState"));
     void* tramp = nullptr;
-    MH_STATUS st = fn ? MH_CreateHook(fn, reinterpret_cast<void*>(&onKeyState), &tramp) : MH_ERROR_FUNCTION_NOT_FOUND;
+    MH_STATUS st = fn ? MH_CreateHook(fn, reinterpret_cast<void*>(perf::hooked<perf::kHookKeyState, &onKeyState>), &tramp) : MH_ERROR_FUNCTION_NOT_FOUND;
     if (st == MH_OK) {
         g_keyState = reinterpret_cast<KeyStateFn>(tramp);
         st = MH_EnableHook(fn);
@@ -1274,19 +1613,16 @@ void arrowHookOff() {
 void readKeys() {
     const UiKeyDownFn down = uikitKeyDown();
     if (!down) return;
-    static uint64_t last = 0;
-    static bool vWas = false;
     t_ownRead = true;
-    g_keyA = down('A') != 0;
-    g_keyD = down('D') != 0;
+    const auto any = [&](const int (&set)[turnkeys::kMost]) {
+        for (const int k : set) if (k && down(k)) return true;
+        return false;
+    };
+    g_keyA = any(g_turnKeys.left);
+    g_keyD = any(g_turnKeys.right);
     g_arrowL = down(VK_LEFT) != 0;
     g_arrowR = down(VK_RIGHT) != 0;
-    const bool v = down('V') != 0;
     t_ownRead = false;
-    const uint64_t now = GetTickCount64();
-    if (v && !vWas && now - last < 1000 && cfg::wearStyle) g_styleAsked++;
-    vWas = v;
-    last = now;
 }
 
 void turnFiber() {
@@ -1503,6 +1839,7 @@ void step(uint64_t th) {
         ws::log("native shop: open at %.3f %.3f %.3f (floor; ped centre z %.3f), heading %.4f, %s", double(pos[0]), double(pos[1]),
                 double(z), double(pos[2]), double(head), male ? "Jason" : "Lucia");
         uint64_t r[4];
+        countOn(male);
         if (!call(th, g_sh, kFnOpen, "OPEN func_16C08E", a, 11, r, 1)) return finish(kResFailBeforePage, "open call failed");
         const Snap s = snap(c, 0);
         logSnap("after the open", 0, s);
@@ -1604,12 +1941,21 @@ void step(uint64_t th) {
             const char* w3 = nullptr;
             if (const uint64_t c3 = ctl(&w3))
                 if (!camStep(th, c3)) return finish(kResOk, "camera push call failed: ticking stopped");
+            if (const uint64_t c6 = ctl(&w3))
+                if (!wornStep(th, c6)) return finish(kResOk, "worn list call failed: ticking stopped");
             if (const uint64_t c4 = ctl(&w3))
                 if (!styleStep(th, c4)) return finish(kResOk, "wear style call failed: ticking stopped");
+            if (ctl(&w3) && !takeoffall::step(th, [] { const char* w = nullptr; return storePage(ctl(&w)); }))
+                return finish(kResOk, "take off all call failed: ticking stopped");
             if (const uint64_t c5 = ctl(&w3))
                 if (!waitStep(th, c5)) return finish(kResOk, "page wait call failed: ticking stopped");
-        } else if (g_style.item) {
-            styleEnd("page closing");
+            if (!countAhead(th)) return finish(kResOk, "section count call failed: ticking stopped");
+        } else {
+            if (!takeoffall::leave(th, [] { const char* w = nullptr; return storePage(ctl(&w)); }))
+                return finish(g_pageSeen ? kResOk : kResFailBeforePage, "take off all call failed: ticking stopped");
+            g_wornWatch.reset();
+            g_wornDrop = false;
+            if (g_style.item) styleEnd("page closing");
         }
         g_idleRun = (s.ret == -1 && s.fsm == 0) ? g_idleRun + 1 : 0;
         if (cfg::nativeShopTeleport && g_pageSeen && g_idleRun == 1) ui::blackNow();
@@ -1667,6 +2013,7 @@ StackKind stackKind() {
 pagecall::Step g_guest = nullptr;
 uint64_t g_guestTh = 0;
 bool g_guestDead = false;
+pagecall::Look g_look = nullptr;
 uint64_t gate() {
     const int32_t fr = g_frame.load(std::memory_order_relaxed);
     const double t = msNow();
@@ -1699,6 +2046,18 @@ uint64_t gateGuarded() {
     __try { return gate(); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 
+bool lookGuarded();
+bool lookTimed() {
+    perf::Scope perfScope(perf::kPageLook);
+    return lookGuarded();
+}
+bool lookGuarded() {
+    __try {
+        const uint64_t th = curThread();
+        return th && g_look && g_look(th);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
 void guestStep(uint64_t th) {
     __try {
         if (g_guest && !g_guestDead) g_guest(th);
@@ -1708,17 +2067,34 @@ void guestStep(uint64_t th) {
     }
 }
 
+bool answerCount(void* call) {
+    __try {
+        return pagecount::answer(call);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        pagecount::g.bad = true, pagecount::g.live = false;
+        pagecount::g_busy.clear();
+        snprintf(pagecount::g.wrong, sizeof pagecount::g.wrong, "a fault in our code");
+        return true;
+    }
+}
+
 HMODULE carrierBody(void* call) {
+    if (answerCount(call)) return nullptr;
     const int st = g_state.load(std::memory_order_relaxed);
     if ((st == kIdle && !g_guest) || st == kFinished) return nullptr;
     const void* f = GetCurrentFiber();
     if (f == g_fiber[0] || f == g_fiber[1]) return nullptr;
     bool expected = false;
     if (!g_inStep.compare_exchange_strong(expected, true)) return nullptr;
+    if (st == kIdle && g_look && !lookTimed()) {
+        g_inStep = false;
+        return nullptr;
+    }
     HMODULE held = nullptr;
     keptanswer::Kept answer;
     if (const uint64_t th = keptanswer::keep(call, &answer) ? gateGuarded() : 0) {
         GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&carrierBody), &held);
+        perf::Scope perfScope(st == kIdle ? perf::kGuestStep : perf::kPageStep);
         if (st == kIdle) guestStep(th);
         else stepGuarded(th);
         if (keptanswer::giveBack(answer)) {
@@ -1804,7 +2180,7 @@ bool open() {
     g_zoomReadAt = 0;
     g_zoomWatch = {};
     g_preloaded = false;
-    g_styleOff = g_styleHinted = false;
+    g_styleOff = false;
     g_styleAsked = 0;
     g_makeTries = 0;
     g_stepFrame = -2;
@@ -1832,17 +2208,16 @@ bool takeFallback() { return g_fallback.exchange(false); }
 
 void onTurnKey(DWORD vk, bool down) {
     if (uikitKeyDown()) return;
-    if (vk == 'A') g_keyA = down;
-    else if (vk == 'D') g_keyD = down;
+    if (turnkeys::holds(g_turnKeys.left, int(vk))) g_keyA = down;
+    else if (turnkeys::holds(g_turnKeys.right, int(vk))) g_keyD = down;
     else if (vk == VK_LEFT) g_arrowL = down;
     else if (vk == VK_RIGHT) g_arrowR = down;
-    else if (vk == 'V') {
-        static bool was = false;
-        if (down && !was && cfg::wearStyle && g_upFlag.load() && !g_closingFlag.load()) g_styleAsked++;
-        was = down;
-    }
 }
 bool pageUp() { return g_upFlag.load(); }
+bool readsUnworn(uint32_t item) {
+    const uint32_t kit = g_ansKit.load(std::memory_order_acquire);
+    return kit && item && item == g_ansItem.load() && wornStyle(kit) != g_ansStyle.load();
+}
 bool closing() { return g_closingFlag.load(); }
 
 void tick() {
@@ -1878,16 +2253,19 @@ void tick() {
     if (g_state.load() == kTick && g_upFlag.load() && !g_closingFlag.load()) {
         askTurnKeyBlock();
         camFiber();
+        takeoffall::tick(true, ws::me());
         styleKeys();
+        countFrame();
         readKeys();
         arrowFiber();
         turnFiber();
         zoomFiber();
     } else {
+        takeoffall::tick(false, ws::me());
         if (cfg::mouseZoom) mousezoom::tick(false);
         g_arrowOn = false;
     }
-    if (g_state.load() < kTick) readPlayer();
+    if (g_state.load() < kTick) readPlayer(), countKitsHook();
     watchStall();
     int expect = kArmed;
     if (GetTickCount64() - g_openAt > kStartTimeoutMs && g_state.compare_exchange_strong(expect, kFinished)) {
@@ -1895,7 +2273,9 @@ void tick() {
         ws::log("native shop: END (no page): no story000 host thread call within 15 s (game paused?)");
     }
     if (g_state.load() != kFinished) return;
+    countOff();
     armHooks(false);
+    g_stylePedOk = false;
     styleEnd("page ended");
     goalOff();
     if (g_result.load() == kResFailBeforePage) g_fallback = true;
@@ -1912,6 +2292,7 @@ uint64_t scriptThread() {
 }
 
 uint64_t programOf(uint32_t name) {
+    perf::Scope perfScope(perf::kScanScripts);
     const uint64_t thread = scriptThread();
     const uint64_t root = thread ? q64(thread + 0x20) : 0;
     if (!root) return 0;
@@ -1920,7 +2301,8 @@ uint64_t programOf(uint32_t name) {
 
 void onUnload(bool processExit) {
     if (processExit || !g_mhInit) return;
-    styleRestore("unload");
+    styleAnswer(nullptr);
+    countOff();
     const int st = g_state.load();
     if (st == kTick && g_pageSeen)
         ws::log("native shop: unloaded with the page up: nothing ticks it now (the page and its preview character stay "
@@ -1932,6 +2314,10 @@ void onUnload(bool processExit) {
     cashPageDown();
     arrowHookOff();
     overhook::g_keep = overhook::g_keep   || overhook::covered(g_car[0]) || overhook::covered(g_car[1]) || overhook::covered(g_cash) || overhook::covered(g_amount);
+    if (overhook::g_keep) {
+        for (uint64_t at : {kNatKitStyles, kNatWornStyle}) if (g_styleHooks.load()) MH_DisableHook(reinterpret_cast<uint8_t*>(g_base + at));
+        if (g_kitsHook.load() == 1) MH_DisableHook(reinterpret_cast<uint8_t*>(g_base + kNatBodyKits));
+    }
     if (overhook::g_keep) {
         armHooks(false);
         g_mhInit = false;
@@ -1957,7 +2343,7 @@ const char* refused() {
     if (getGameVersion() != ws::kGameBuild || nt->OptionalHeader.SizeOfImage != kImageSize) return "not game build 1.0.2.1";
     return nullptr;
 }
-bool arm(Step step, uint64_t onlyThread) {
+bool arm(Step step, uint64_t onlyThread, Look look) {
     if (const char* why = refused()) return ws::log("page call: not now: %s", why), false;
     if (!createHooks()) return false;
     g_frame = vh::invoke<int>(kGetFrameCount);
@@ -1965,6 +2351,7 @@ bool arm(Step step, uint64_t onlyThread) {
     g_stepAt = 0;
     g_guestTh = onlyThread;
     g_guestDead = false;
+    g_look = look;
     g_guest = step;
     if (armHooks(true, false) > 0) return true;
     disarm();
@@ -1973,8 +2360,13 @@ bool arm(Step step, uint64_t onlyThread) {
 void disarm() {
     if (!g_guest) return;
     g_guest = nullptr;
+    g_look = nullptr;
     g_guestTh = 0;
     armHooks(false);
+}
+int frame() { return g_frame.load(); }
+int frames(uint64_t th, Frame* out, int most) {
+    return stackKind() != kStackGame ? -1 : scriptframes::walk(th, out, most, [](uint64_t p, void* to, size_t n) { return fastRead(p, to, n); });
 }
 bool inStep() { return g_inStep.load(); }
 
@@ -2027,7 +2419,9 @@ const char* find(const TypeId& type, Found* out) {
     if (others || out->running) return "a wardrobe, shop or salon page is already open";
     return nullptr;
 }
+bool moved(const Found& f) { return f.direct && gcCount() != f.gc; }
 uint64_t object(const Found& f) {
+    if (f.direct) return !moved(f) && nativeshop::f64((nativeshop::f64(f.direct) & kHeaderMask) + 0x10) == f.record ? f.direct : 0;
     if (f.index < 0 || (nativeshop::f64(f.holder) & kHeaderMask) != g_rRun) return 0;
     const uint64_t list = nativeshop::f64(f.holder + 8);
     if ((nativeshop::f64(list) & kHeaderMask) != g_rList) return 0;

@@ -18,6 +18,7 @@ int truekeysArrows = 1;
 int autoAddPerSecond = 20;
 bool autoAddEnabled = false;
 bool manyCash = true;
+bool pageCounts = true;
 bool keepVest = true;
 bool takeOffAny = true;
 bool mannequinHeads = true;
@@ -25,11 +26,14 @@ bool helmetsStay = true;
 bool ownWorn = true;
 bool hideBody = true;
 bool noFiller = true;
+bool wearAnything = false;
 bool ringCamera = true;
 bool tattooReplace = true;
 bool keepSaved = true;
-bool wearStyle = false;
+bool wearStyle = true;
+bool takeOffAll = true;
 bool details = false;
+int perf = 0;
 
 namespace {
 int setting(const wchar_t* section, const wchar_t* key, int preset, const char* about) {
@@ -43,6 +47,7 @@ void load() {
     choiceBox = setting(L"Shop", L"choice_box", 1, "1 = the pause menu row asks for wardrobe, salon or tattoo parlor, 0 = it opens the wardrobe at once") != 0;
     ownRoom = setting(L"Shop", L"own_room", 1, "1 = the pages open in the white room, 0 = in the garage") != 0;
     roomBrightness = std::clamp(setting(L"Shop", L"room_brightness", 15, "how bright the white room is, 0 to 20"), 0, 20);
+    pageCounts = setting(L"Shop", L"page_counts", 1, "1 = the wardrobe page counts a section once and remembers it, 0 = it counts every piece again at each tab change") != 0;
     manyCash = setting(L"Shop", L"many_cash_parts", 1, "1 = a save with its money in hundreds of parts shows the right balance on the pages, 0 = it shows $0 there") != 0;
     mouseZoom = setting(L"Shop", L"mouse_zoom", 1, "1 = hold the left mouse button to zoom in on the wardrobe page, 0 = the mouse does not zoom there") != 0;
     turnKeysBlock = setting(L"Shop", L"turn_keys_block", 1, "1 = A and D only turn the character on the page, 0 = they move in the grid as well") != 0;
@@ -54,16 +59,19 @@ void load() {
     autoAddEnabled = setting(L"AutoAdd", L"enabled", 0, "0 = you take the pieces yourself for $0, 1 = every piece is put into your wardrobe at once") == 1;
     keepVest = setting(L"Vest", L"keep_worn", 1, "1 = an empty bulletproof vest stays on, 0 = the game takes it off") != 0;
     takeOffAny = setting(L"Wardrobe", L"take_off_any", 1, "1 = every worn piece can be taken off, 0 = only what the game allows") != 0;
+    takeOffAll = setting(L"Wardrobe", L"take_off_all", 1, "1 = hold a button on the wardrobe page to take off everything but underwear, 0 = no such button") != 0;
     mannequinHeads = setting(L"Wardrobe", L"mannequin_heads", 1, "1 = a mannequin head goes on when you choose it, 0 = it does not") != 0;
     helmetsStay = setting(L"Wardrobe", L"helmets_stay", 1, "1 = a helmet stays on when you walk indoors, 0 = the game takes it off") != 0;
     ownWorn = setting(L"Wardrobe", L"own_worn", 1, "1 = pieces you wear count as yours, so the look can be saved as an outfit, 0 = they do not") != 0;
     hideBody = setting(L"Wardrobe", L"hide_body", 1, "1 = your own body does not show through mannequin, ghost and tail pieces, 0 = it does") != 0;
     noFiller = setting(L"Wardrobe", L"no_filler", 1, "1 = the game adds no pants, top or shoes by itself, 0 = it does") != 0;
+    wearAnything = setting(L"Wardrobe", L"wear_anything", 0, "1 = wear anything with anything, a dress over jeans too (expect clothes to poke through each other), 0 = the game's rule") == 1;
     ringCamera = setting(L"Wardrobe", L"ring_camera", 1, "1 = rings on the left hand are shown by the left-hand camera, 0 = the game's own view") != 0;
-    wearStyle = setting(L"Shop", L"wear_style", 0, "not finished, leave it at 0") != 0;
+    wearStyle = setting(L"Shop", L"wear_styles", 1, "1 = up and down change the wear style of a piece on the page, 0 = they do not") != 0;
     tattooReplace = setting(L"Tattoos", L"tattoo_replace", 1, "1 = a new tattoo takes off the ones it covers, 0 = all of them stay") != 0;
     keepSaved = setting(L"Outfits", L"keep_saved", 1, "1 = the game does not empty a saved outfit that holds a piece you do not own, 0 = it does") != 0;
     details = setting(L"Log", L"details", 0, "1 = much more is written to ViceHook.log, only useful when looking for a fault") != 0;
+    perf = std::clamp(setting(L"Log", L"perf", 0, "1 = measures what the mod costs and writes WardrobeStudio_perf.txt, 2 = also compares with and without it once, 0 = off"), 0, 2);
     ws::log("the pages %s", !pages ? "are switched off in WardrobeStudio.ini" : nativeShopTeleport ? "open at the studio spot" : "open where you stand");
 }
 }

@@ -1,4 +1,5 @@
 // Wardrobe Studio: the game's own barber page, opened at our spot. All rights reserved.
+
 #include "salon.h"
 
 #include <algorithm>
@@ -13,6 +14,7 @@
 #include "mousezoom.h"
 #include "handview.h"
 #include "pagecall.h"
+#include "room.h"
 #include "salonway.h"
 #include "studio.h"
 #include "ui.h"
@@ -55,6 +57,7 @@ bool g_male = true;
 float g_pos[3] = {}, g_head = 0.f;
 float g_at[3] = {};
 Object g_chair{};
+room::Seat g_seat;
 pagecall::Found g_found;
 uint64_t g_thread = 0;
 bool g_ours = false;
@@ -65,7 +68,7 @@ bool g_pageSeen = false, g_wasBusy = false, g_sceneGone = false, g_closed = fals
 int g_polls = 0, g_closeTries = 0, g_modelsOpen = 0, g_idleFrames = 0, g_missing = 0;
 uint64_t g_upAt = 0, g_seatedAt = 0;
 Ped g_clone{};
-uint32_t g_item = 0;
+uint32_t g_item = 0, g_itemClass = 0;
 viewlogic::Kind g_itemKind = viewlogic::kNone;
 salonway::Look g_lastLook{};
 salonway::Trail g_trail{};
@@ -74,7 +77,7 @@ uint64_t g_mirrorSince = 0;
 bool g_again = false;
 bool g_marked = false;
 
-const char* const kChairVar = "WARDROBESTUDIO_SALON_CHAIR";
+using room::kChairVar;
 const char* const kOpenVar = "WARDROBESTUDIO_SALON_OPEN";
 
 bool yes(uint64_t v) { return (v & 0xFF) != 0; }
@@ -226,9 +229,17 @@ void step(uint64_t th) {
 void rememberChair() {
     SetEnvironmentVariableA(kChairVar, g_chair.valid() ? ws::fmt("%llx %llx", (unsigned long long)g_chair.a, (unsigned long long)g_chair.b).c_str() : nullptr);
 }
-bool isChair(const Object& e) { return ws::exists(e) && vh::invoke<uint64_t>(kGetEntityModel, e) == kChairModel; }
+bool isChair(const Object& e) {
+    const uint64_t m = ws::exists(e) ? vh::invoke<uint64_t>(kGetEntityModel, e) : 0;
+    return m == kChairModel || m == 0x1F7526F65BF39EC9ull;
+}
 
 void removeChair() {
+    if (g_seat.on) {
+        room::giveBack(&g_seat);
+        g_chair = Object{};
+        return rememberChair();
+    }
     if (!g_chair.valid()) return;
     for (int n = 0; n < 120 && ws::exists(g_chair); ++n) {
         ENTITY::SET_ENTITY_AS_MISSION_ENTITY(g_chair, TRUE, TRUE);
@@ -258,6 +269,13 @@ void readPlace(const Ped& p) {
     g_pos[2] = c.z;
     g_at[2] = c.z - kFloorBelowCentre;
     g_head = ENTITY::GET_ENTITY_HEADING(p);
+}
+void takeSeat() {
+    for (int i = 0; i < 3; ++i) g_pos[i] = g_at[i] = g_seat.at[i];
+    g_pos[2] += kFloorBelowCentre;
+    g_head = g_seat.heading;
+    g_chair = g_seat.chair;
+    rememberChair();
 }
 bool makeChair() {
     ++g_modelsOpen;
@@ -297,13 +315,14 @@ bool start() {
     g_found = {};
     g_leaving = 0;
     g_mirrorSince = 0;
+    const bool second = g_again;
     g_again = false;
     g_ours = g_rescue = g_pageSeen = g_wasBusy = g_sceneGone = g_closed = g_freed = false;
     g_seatedAt = 0;
     g_closeTries = g_idleFrames = g_missing = 0;
     g_upAt = 0;
     g_clone = Ped{};
-    g_item = 0;
+    g_item = g_itemClass = 0;
     g_itemKind = viewlogic::kNone;
     g_thread = 0;
     g_trail = {};
@@ -311,16 +330,21 @@ bool start() {
     Ped p = ws::me();
     g_opener = p;
     if (!ws::exists(p)) return g_state = kIdle, false;
-    readPlace(p);
-    const bool chair = makeChair();
+    const bool lent = !second && room::lend(room::Place::Barber, p, &g_seat);
+    if (lent) takeSeat();
+    else room::middle(p), readPlace(p);
+    const bool ofSet = !lent && room::chairInSet(room::Place::Barber);
+    const bool chair = lent || ofSet || makeChair();
     p = ws::me();
     if (!chair || studio::lost() || !ws::exists(p) || ENTITY::IS_ENTITY_DEAD(p)) {
         removeChair();
         return g_state = kIdle, false;
     }
-    readPlace(p);
-    putChair();
-    if (INTERIOR::IS_VALID_INTERIOR(INTERIOR::GET_INTERIOR_FROM_ENTITY(p)))
+    if (!lent) {
+        readPlace(p);
+        if (!ofSet) putChair();
+    }
+    if (!g_seat.fromSet && !ofSet && INTERIOR::IS_VALID_INTERIOR(INTERIOR::GET_INTERIOR_FROM_ENTITY(p)))
         ws::log("salon: inside a building of the game: its page waits 10 s for that building's own chair, then goes on");
     to(kArmed);
     if (pagecall::arm(&step)) return true;
@@ -356,6 +380,7 @@ void ask() {
     const char* technical = why ? nullptr : pagecall::refused();
     if (technical) ws::log("salon: refused: %s", technical);
     if (why || technical) return ws::notify("%s", why ? why : kPage.sorry);
+    g_again = false;
     studio::visit(kPage);
 }
 
@@ -436,6 +461,7 @@ void watch() {
         if (item != g_item) {
             g_item = item;
             const uint32_t cls = classOf(item);
+            g_itemClass = cls;
             const viewlogic::Kind kind = viewlogic::kindOf(cls);
             static const char* const name[] = {"not a nail style", "a nail style", "a toenail style"};
             if (kind != g_itemKind) ws::detail("salon: tile %08X, class %08X: %s", item, cls, name[kind]);
@@ -559,6 +585,7 @@ void tick() {
     if (t > (st == kPoll ? 60000 : kStartTimeoutMs) && g_state.compare_exchange_strong(expect, kFinished)) ws::log("salon: no call of the story's script in time (state %d)", st);
 }
 
+Tile tile() { return g_state != kIdle && g_pageSeen && !g_leaving && !g_closed ? Tile{g_item, g_itemClass} : Tile{}; }
 void onUnload(bool processExit) {
     if (processExit) return;
     g_state = kIdle;

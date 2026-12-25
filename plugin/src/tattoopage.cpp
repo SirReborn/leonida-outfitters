@@ -1,4 +1,5 @@
 // Wardrobe Studio: the game's own tattoo studio page, opened at our spot. All rights reserved.
+
 #include "tattoopage.h"
 #include "ui.h"
 
@@ -11,11 +12,13 @@
 
 #include "config.h"
 #include "pagecall.h"
+#include "room.h"
 #include "studio.h"
 #include "mousezoom.h"
 #include "tattoofree.h"
 #include "tattooreplace.h"
 #include "tattoohide.h"
+#include "tattooclear.h"
 #include "shotfix.h"
 #include "third_party/kerosene/spawn.h"
 
@@ -62,8 +65,9 @@ std::atomic<uint32_t> g_steps{0};
 bool g_male = true;
 float g_pos[3] = {}, g_head = 0.f;
 float g_at[3] = {};
-struct Prop { const char* name; const char* var; uint64_t model; Object e; int pin; };
-Prop g_props[2] = {{"chair", "WARDROBESTUDIO_TATTOO_CHAIR", kChairModel, {}, 0}, {"stool", "WARDROBESTUDIO_TATTOO_STOOL", kStoolModel, {}, 0}};
+struct Prop { const char* name; const char* var; uint64_t model; Object e; int pin; bool lent = false;   };
+room::Seat g_seat;
+Prop g_props[2] = {{"chair", room::kTattooChairVar, kChairModel, {}, 0}, {"stool", room::kTattooStoolVar, kStoolModel, {}, 0}};
 const char* const kOpenVar = "WARDROBESTUDIO_TATTOO_OPEN";
 pagecall::Found g_found;
 uint32_t g_foundFor = 0;
@@ -218,7 +222,7 @@ bool openPage(uint64_t th, uint64_t c) {
 }
 
 void givePins(const Look& l) {
-    if (g_pinsIn || !l.scene) return;
+    if (g_pinsIn || !l.scene || g_seat.fromSet) return;
     g_pinsIn = true;
     if (l.chair || l.stool) return ws::log("tattoo: the scene has a chair or a stool of its own (%u %u): ours are not given", l.chair, l.stool);
     if (l.bits & 8) return ws::log("tattoo: the scene has started already: too late for our chair");
@@ -245,6 +249,9 @@ void run(uint64_t th, uint64_t c) {
         if (!c) return;
     }
     tattooreplace::step(th, g_found);
+    c = pagecall::object(g_found);
+    if (!c) return;
+    tattooclear::step(th, g_found, stands(look(c)));
     c = pagecall::object(g_found);
     if (!c) return;
     uint64_t r = 0;
@@ -317,13 +324,17 @@ void step(uint64_t th) {
 void remember(const Prop& o) {
     SetEnvironmentVariableA(o.var, o.e.valid() ? ws::fmt("%llx %llx %d", (unsigned long long)o.e.a, (unsigned long long)o.e.b, o.pin).c_str() : nullptr);
 }
-bool isOurs(const Prop& o) { return ws::exists(o.e) && vh::invoke<uint64_t>(kGetEntityModel, o.e) == o.model; }
+bool isOurs(const Prop& o) {
+    const uint64_t m = ws::exists(o.e) ? vh::invoke<uint64_t>(kGetEntityModel, o.e) : 0;
+    return m && (m == o.model || (o.model == kChairModel && m == 0x0D1924E4F4E2B221ull));
+}
 void removeProp(Prop& o) {
     if (o.pin && ENTITY::IS_MAP_ENTITY_PINNED(o.pin)) {
         const Entity e = ENTITY::_GET_PINNED_MAP_ENTITY(o.pin);
         if (e == o.e) ENTITY::_UNPIN_MAP_ENTITY(o.pin);
     }
     o.pin = 0;
+    if (o.lent) o.lent = false, o.e = Object{}, remember(o);
     if (!o.e.valid()) return;
     for (int n = 0; n < 120 && ws::exists(o.e); ++n) {
         ENTITY::SET_ENTITY_AS_MISSION_ENTITY(o.e, TRUE, TRUE);
@@ -344,11 +355,13 @@ void removeProp(Prop& o) {
 }
 void removeProps() {
     for (Prop& o : g_props) removeProp(o);
+    if (g_seat.on) room::giveBack(&g_seat);
+    mousezoom::walls({});
 }
 void putProps() {
-    const float h = g_head * 0.01745329252f;
     for (int i = 0; i < 2; ++i) {
-        const float side = i ? 0.8f : 0.f;
+        if (g_props[i].lent) continue;
+        const float side = !i ? 0.f : g_seat.on ? -0.97f   : 0.8f, h = g_head;
         ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g_props[i].e, vec(g_at[0] + side * std::cos(h), g_at[1] + side * std::sin(h), g_at[2]), TRUE, TRUE, FALSE, -1.0f);
         ENTITY::SET_ENTITY_HEADING(g_props[i].e, g_head);
     }
@@ -406,7 +419,25 @@ bool pinProps() {
     return ok;
 }
 
+bool takeSeat(const Ped& p) {
+    if (!room::lend(room::Place::Tattoo, p, &g_seat)) return false;
+    for (int i = 0; i < 3; ++i) g_pos[i] = g_at[i] = g_seat.at[i];
+    g_pos[2] += kFloorBelowCentre;
+    g_head = g_seat.heading;
+    mousezoom::walls({true, g_seat.x, g_seat.y, g_head});
+    if (g_seat.fromSet) return true;
+    const Object e[2] = {g_seat.chair, g_seat.stool};
+    for (int i = 0; i < 2; ++i)
+        if ((g_props[i].lent = e[i].valid())) g_props[i].e = e[i], remember(g_props[i]);
+    if (!g_props[1].lent && makeProp(g_props[1])) putProps();
+    if (g_props[1].e.valid() && pinProps()) return true;
+    ws::log("tattoo: the studio room's chair can't be used: the page brings its own");
+    removeProps();
+    room::middle(p);
+    return false;
+}
 bool usable(const Ped& p) { return !studio::lost() && ws::exists(p) && !ENTITY::IS_ENTITY_DEAD(p); }
+
 void reset() {
     g_leaving = 0;
     g_seatedAt = 0;
@@ -422,10 +453,13 @@ bool start() {
     reset();
     Ped p = ws::me();
     if (!usable(p)) return g_state = kIdle, false;
-    readPlace(p);
-    bool ok = makeProp(g_props[0]) && makeProp(g_props[1]);
+    const bool lent = takeSeat(p);
+    if (!lent) readPlace(p);
+    bool ok = lent || (usable(p) && makeProp(g_props[0]) && makeProp(g_props[1]));
     p = ws::me();
-    if (ok && usable(p)) {
+    if (lent) {
+        ok = usable(p);
+    } else if (ok && usable(p)) {
         readPlace(p);
         putProps();
         ok = pinProps() && usable(ws::me());
@@ -521,6 +555,7 @@ void watch() {
     if (!g_pageSeen && !g_rescue && l.run == -2 && l.menu) {
         g_pageSeen = true;
         tattooreplace::begin();
+        tattooclear::begin();
         ws::log("tattoo: page up after %llu ms, camera %s", (unsigned long long)t, (l.bits & 64) ? "set" : "not set yet");
     }
     g_sceneGone = g_pageSeen && !l.scene;
@@ -535,6 +570,7 @@ void watch() {
     if (!g_rescue && g_pageSeen) {
         const uint32_t focus = inFocus(l.scene);
         tattooreplace::tick(focus, stands(l));
+        tattooclear::tick(stands(l));
         tattoohide::tick(focus, stands(l), g_clone);
     }
     if (stands(l)) {
@@ -584,6 +620,7 @@ void tidy() {
 void done(const char* when) {
     tattoofree::off();
     tattoohide::off();
+    tattooclear::end();
     tattooreplace::end(when);
     SetEnvironmentVariableA(kOpenVar, nullptr);
     std::string s;
@@ -669,6 +706,7 @@ void onUnload(bool processExit) {
     if (processExit) return;
     tattoofree::off();
     tattoohide::unload();
+    tattooclear::unload();
     g_state = kIdle;
 }
 }

@@ -46,6 +46,7 @@ def corner(L, colour, weight):
             how = 'slot 3, the faintest mask left out'
             for k in range(i, 3): T[k], t[k] = T[k + 1], t[k + 1]
         T[3], t[3] = CORNER, PINK; how = how or 'slot 3'
+        if f & 0x20: f &= ~0x20; how += ', fabric not turned'      # 0x20 = the fabric lies a quarter turn round (its angle 3C72FD1C); it would take the corner with it
     elif not T[0]: T[0], t[0] = CORNER, PINK; how = how or 'print on a colour'
     elif T[0] in (HALVES, THIRDS) and not f & 0xE:
         if t[2] >> 24: return None, 'stripes in three colours'

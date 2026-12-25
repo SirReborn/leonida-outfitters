@@ -47,7 +47,7 @@ void onInfo(void* call) {
         const auto* const* c = static_cast<const uint64_t* const*>(call);
         if (static_cast<const int32_t*>(call)[4] == 3) item = uint32_t(c[0][0]), info = reinterpret_cast<uint8_t*>(c[0][1]);
     } __except (EXCEPTION_EXECUTE_HANDLER) { info = nullptr; }
-    g_game(call);
+    perf::game(perf::kHookRingInfo, g_game, call);
     if (info && std::binary_search(std::begin(kLeft), std::end(kLeft), item)) {
         __try {
             if (static_cast<uint64_t**>(call)[1][0] & 0xFF) {
@@ -72,7 +72,7 @@ bool ready() {
     const bool build = getGameVersion() == ws::kGameBuild && nt->OptionalHeader.SizeOfImage == kImageSize;
     if (build) {
         g_game = reinterpret_cast<Native>(base + kItemInfo);
-        g_entry = nearpage::make(base, kImageSize, reinterpret_cast<void*>(&onInfo));
+        g_entry = nearpage::make(base, kImageSize, reinterpret_cast<void*>(perf::hooked<perf::kHookRingInfo, &onInfo>));
     }
     if (!g_entry) {
         g_off = true;

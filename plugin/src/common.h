@@ -7,6 +7,7 @@
 #include <string>
 
 #include "natives.h"
+#include "perf.h"
 
 namespace ws {
 constexpr uint32_t kGameBuild = 1794606036u;

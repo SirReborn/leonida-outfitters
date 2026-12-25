@@ -699,6 +699,14 @@ def mark_of(arch, d):
     return next((m for m in MARKS.get(arch, ()) if k == m or n in (f'{h(m):016x}', f'{h(m.removesuffix(".rpf")):016x}')), None)
 
 
+def marks_there(c, arch, base):
+    """True when their file has our marks already (our own file of an earlier install, changed later by another mod or without a record):
+    an entry of MARKS there that the game does not have, or has with other contents."""
+    exe = c.g['exe']
+    if arch == 'data.rpf': return any(mark_of(arch, d) for d in digest(exe, base, os.path.join(c.work, 'digest')))
+    h = tool('scenewrite').name64; return any(t and t != cat(exe, f"{c.g[ARCHIVE_INPUT[arch]]}/{h(m):016x}") for m in MARKS[arch] for t in [cat(exe, f'{base}/{h(m):016x}')])
+
+
 def only_added(old, new):
     """Every line of old is still in new, in the same order."""
     it = iter(new.splitlines()); return all(l in it for l in old.splitlines())
@@ -718,7 +726,7 @@ def verify(c, pl, arch, path, marks=0):
     extra = [d for d in diff if d not in meant and not (arch == 'common.rpf' and d.split('.')[0] == DLCLIST_HASH)]
     if marks:                                    # ours, and in a list of the game only lines are added
         found = {d: mark_of(arch, d) for d in extra}; extra = [d for d in extra if not found[d]]; ours = sorted(m for m in found.values() if m)
-        S.log(f'  {arch}: store sign, backpacks and street bags: {", ".join(os.path.basename(m) for m in ours) or "NONE FOUND"}'); bad += [] if ours else [arch + ' marks']
+        S.log(f'  {arch}: store sign, backpacks and street bags: {", ".join(os.path.basename(m) for m in ours) or "NONE FOUND"}'); bad += [] if ours or marks_there(c, arch, base) else [arch + ' marks']
         for m in ours if arch == 'common.rpf' else ():
             e = f'{tool("scenewrite").name64(m):016x}'; a0, a1 = (cat(exe, f'{x}/{e}') for x in (base, path))
             if not a0 or not a1 or not only_added(a0, a1): S.log(f'  {m}: lines of {whose}\'s are gone'); bad += [m]
