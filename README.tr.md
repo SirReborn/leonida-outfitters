@@ -3,7 +3,7 @@
 </p>
 
 > [!NOTE]
-> Bu çeviri, İngilizce README'nin **2.1.1** sürümünden yapılmıştır. İki metin arasında fark olursa güncel olan [İngilizce README](README.md) dosyasıdır.
+> Bu bir çeviridir. İki metin arasında fark olursa güncel olan [İngilizce README](README.md) dosyasıdır.
 
 <p align="center">
   <img src="docs/images/readme/banner.jpg" width="100%" alt="Leonida Outfitters. Adın arkasında yan yana beş görünüm: bir ilçe şerifi, süpürgeli bir hayvanat bahçesi görevlisi, plajda Lucia, bir rodeo kovboyu ve bir çete üyesi.">
@@ -55,7 +55,7 @@ Ana yayın, üç sürümün tamamını içerir. Kurulum sırasında istediğiniz
 </tr>
 <tr>
 <td><img src="docs/images/readme/disc-store_clothes.png" width="44" align="left" hspace="10" vspace="8" alt="Kıyafet amblemi"> <b>Tüm parçalar ve kıyafetler</b><br>Yalnızca seçtikleriniz sizin olur</td>
-<td><img src="docs/images/readme/disc-store_clothes_thrift.png" width="44" align="left" hspace="10" vspace="8" alt="Giyim mağazası amblemi"> <b>Oyunun mağazalarında</b><br>Gezdiğiniz yerlere uyacak şekilde elle seçildi</td>
+<td><img src="docs/images/readme/disc-store_clothes_thrift.png" width="44" align="left" hspace="10" vspace="8" alt="Giyim mağazası amblemi"> <b>Oyunun mağazalarında</b><br>Her şubenin bölgesine göre seçilmiş kendi stoku var</td>
 </tr>
 <tr>
 <td><img src="docs/images/readme/disc-store_barber.png" width="44" align="left" hspace="10" vspace="8" alt="Berber amblemi"> <b>Tüm salon stilleri ve dövmeler</b><br>Saç, makyaj, tırnak, piercing, grillz</td>
@@ -93,7 +93,7 @@ Ana yayın, üç sürümün tamamını içerir. Kurulum sırasında istediğiniz
 <p><img src="docs/images/readme/head-install.png" width="100%" alt="02 Kurulum"></p>
 
 **Gerekenler:** PC'de Xbox Series için GTA VI, **1.0.2.1** sürümü ve bir mod yükleyici:
-[ViceHook](https://github.com/0x000NULL/vicehook) veya [VISE 0.9.8](https://github.com/letilav0/VISE/releases/tag/v0.9.8).
+[ViceHook](https://github.com/0x000NULL/vicehook) veya [VISE 0.9.10](https://github.com/letilav0/VISE/releases/tag/v0.9.10).
 
 1. Oyunu kapatın.
 2. Zip dosyasını [Releases](../../releases/latest) sayfasından indirin ve tamamını herhangi bir klasöre çıkarın: dosyaya sağ tıklayıp **Tümünü ayıkla**'yı seçin.
@@ -114,7 +114,7 @@ Dosyaları elle kopyalamayın: derleme adımı olmadan oyunda hiçbir şey gör�
 - **Önceden kurulmuş bir mod yükleyici:** [ViceHook](https://github.com/0x000NULL/vicehook) veya
   Kerosene ile gelen kopyası. İkisi de `mods` klasörünüzdeki `ViceHook.dll` adlı bir dosyadır ve orada yalnızca biri bulunabilir.
   Yükleyici indirmeye dahil değildir. Eksikse Install.bat, dosyayı koyabilmeniz için doğru klasörü açar.
-- **Ya da [VISE 0.9.8](https://github.com/letilav0/VISE/releases/tag/v0.9.8).** VISE 0.9.1 ve 0.8.0 da çalışır. Lütfen 0.9.0 kullanmayın:
+- **Ya da [VISE 0.9.10](https://github.com/letilav0/VISE/releases/tag/v0.9.10).** VISE 0.9.8, 0.9.1 ve 0.8.0 da çalışır. Lütfen 0.9.0 kullanmayın:
   bu sürümde duraklatma menüsündeki Wardrobe Studio satırına tıklamak hiçbir şey yapmayabilir. Daha yeni sürümler henüz denenmedi.
   Çalışan en eski sürüm 0.6.2'dir.
 - Yükleyici olarak VISE kullanıldığında eklenti dosyalarımız VISE'ın `plugins` klasörüne gider. `mods` klasöründe gerçek bir `ViceHook.dll`
@@ -290,6 +290,31 @@ Uninstall.bat hangisini istediğinizi sorar:
   <img src="docs/images/readme/in-the-game.jpg" width="100%" alt="Wardrobe Studio: duraklatma menüsünde tek yeni satır (Wardrobe Studio satırı vurgulanmış duraklatma menüsü). Kıyafet, Salon veya Dövme Stüdyosu (oyunun üzerinde üç seçenekli küçük bir kutu). Seçtiğiniz sizde kalır (güvenli evdeki gardıropta Outfits, Uniforms; polis üniformalı Lucia). Immersive: oyunun mağazalarında (Lucia, Bargain World'de 14 dolarlık spor eldivenleri deniyor). Bulunacak kıyafetler (itfaiye istasyonunun dolaplarında Take Outfit, yani kıyafeti al istemiyle Jason). Kendi mağazamız haritada (adı, Leonida Outfitters - Ocean Beach, ve kısa bir açıklama). Ocean Beach'teki Leonida Outfitters (Lucia içeride 32 dolarlık pembe parmaksız eldivenleri deniyor).">
 </p>
 
+<details>
+<summary><b>Düğmeler ve ayarlar</b></summary>
+
+Duraklatma menüsü sayfalarında:
+- **Kıyafet:** birden fazla seçeneği olan parçalarda yukarı ve aşağı, içine sokulmuş veya açık gibi **Wear Style** (giyim stili)
+  seçeneğini değiştirir. İç çamaşırına kadar soyunmak için **Take Off All** düğmesini basılı tutun. Daha yakından bakmak için sol fare tuşunu basılı tutun.
+- **Dövme Stüdyosu:** tüm dövmeleri tek seferde çıkarmak için **Remove All Tattoos** düğmesini basılı tutun. Bu düğme oyunun kendi dövme
+  stüdyolarında da vardır; orada her dövme için oyunun fiyatı alınır.
+- **Salon ve Dövme Stüdyosu:** uzaklaşmak için sağ, yakınlaşmak için sol fare tuşunu basılı tutun. Tırnaklarda diğer eli görmek için
+  **H** tuşuna basın.
+
+Eklentinin yanındaki `WardrobeStudio.ini` dosyasında (önce oyunu kapatın):
+
+| Ayar | Bölüm | Ne yapar |
+|---|---|---|
+| `room_brightness=15` | `[Shop]` | Beyaz odanın parlaklığı, 0 ile 20 arası |
+| `own_room=1` | `[Shop]` | 0 olursa sayfalar bir garajda açılır |
+| `wear_styles=1` | `[Shop]` | 0: yukarı ve aşağı, Wear Style'ı değiştirmez |
+| `page_counts=1` | `[Shop]` | Sekme değiştirmeyi hızlı tutar. Bir bölümdeki parça sayısı yanlış görünüyorsa 0 yapın |
+| `take_off_all=1` | `[Wardrobe]` | 0: Take Off All düğmesi olmaz |
+| `tattoo_replace=1` | `[Tattoos]` | 0: yeni dövme, üstünü kapattığı dövmeleri asla çıkarmaz ve Remove All Tattoos düğmesi olmaz |
+| `perf=0` | `[Log]` | 1 olursa `WardrobeStudio_perf.txt` yazılır; oyun takıldığında bize gönderin |
+
+</details>
+
 <p><img src="docs/images/photos/21-strip-2.jpg" width="100%" alt="Deri yelekli ve bandanalı motorcu Jason, yol kenarındaki bir barda motosikletin yanında duruyor"></p>
 
 <br><br>
@@ -299,8 +324,8 @@ Uninstall.bat hangisini istediğinizi sorar:
 
 - **Tek oyun sürümü, yalnızca hikâye modu.** 1.0.2.1 için yapıldı. Oyun güncellenirse yeni bir yayın çıkana kadar modu kaldırın.
 - **Bazı NPC kıyafetleri başka vücutlar için yapıldığından iç içe geçer veya havada durur.** Bir parçayı almadan önce önizleyin. Duraklatma menüsü
-  sayfalarında henüz düzgün oturmayanlar **Experimental** (deneysel) bölümündedir; onları yine de giyebilirsiniz. Immersive mağazaları bunları,
-  çanta askılarını, manken parçalarını ve daha iri vücutlar için yapılmış kıyafetleri satmaz.
+  sayfalarında henüz düzgün oturmayanlar **Experimental** (deneysel) bölümündedir; onları yine de giyebilirsiniz. Immersive mağazaları bunların
+  çoğunu satmaz. Daha iri vücutlar için yapılmış kıyafetler yalnızca oradaki kendi mağazamızda, Big Fit reyonunda bulunur.
 - **İki Immersive sürümünde dövmeler:** oyunun dövme stüdyolarında yeni dövme, altındaki eski dövmenin yerini henüz almıyor.
 - **Dünyadaki kıyafetler erken bir sürümdür.** Yeni noktalar eklenecek, bazıları taşınacak.
 - **Oyun başladıktan sonraki ilk açılış** testlerde bir kez başarısız oldu (duraklatma menüsü sayfaları); yeniden açtığınızda gelir.
@@ -322,6 +347,8 @@ oraya kopyaladıysanız oyunu kapatın ve `mods` klasöründeki kopyayı silin. 
 - **`data.rpf`, `common.rpf` veya `script.rpf` dosyalarını değiştiren modlar:** oyun bunların her birinden yalnızca bir sürüm yükler. Install.bat,
   diğer modun sürümünü mods klasörünüzde veya oyun klasörünüzde bulur ve birleştirmek isteyip istemediğinizi sorar. Oyun klasöründeki kendi
   `data.rpf` dosyanız asla değiştirilmez. Diğer modu güncelledikten veya kaldırdıktan sonra Install.bat dosyasını yeniden çalıştırın.
+- **`packs.rpf`, `story000.rpf` veya `shared_minigame000.rpf` özgün değil mi?** Install.bat dosyanın adını söyler ve yine de
+  kurmak isteyip istemediğinizi sorar. Bu dosyaları yalnızca okur.
 - Oyunun kıyafet veya mağaza listelerini değiştiren bir modla yine de çakışabilir.
 - Install.bat, değiştireceği diğer mod dosyalarını önceden **ANOTHER MOD** (başka mod) başlığı altında listeler. Onaylarsanız yedeklenirler
   ve o mod, Uninstall.bat dosyasını çalıştırana kadar çalışmayabilir.
