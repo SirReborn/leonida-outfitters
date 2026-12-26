@@ -29,6 +29,8 @@ extern bool autoAddEnabled;
 extern bool keepVest;
 extern bool takeOffAny;
 extern bool hideBody;
+extern bool ownLashes;
+extern bool salonWords;
 extern bool noFiller;
 extern bool takeOffAll;
 extern bool mannequinHeads;

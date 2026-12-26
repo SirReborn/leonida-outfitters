@@ -16,6 +16,7 @@
 #include "scriptframes.h"
 #include "turnkeys.h"
 #include "scriptcode.h"
+#include "stackbase.h"
 #include "stallwatch.h"
 #include "scenefile.h"
 #include "viewagain.h"
@@ -95,6 +96,14 @@ uint64_t g_openAt = 0;
 stallwatch::Watch g_stall;
 std::atomic<uint64_t> g_otherTh{0};
 std::atomic<uint32_t> g_otherN{0};
+stallwatch::Watch g_quiet;
+bool g_quietTold = false;
+stallwatch::Watch g_odd;
+bool g_oddTold = false;
+std::atomic<uint32_t> g_oddFor{0};
+std::atomic<uint32_t> g_callN{0}, g_keepN{0}, g_lentN{0};
+std::atomic<uint32_t> g_fiberN{0}, g_unknownN{0};
+std::atomic<uint64_t> g_baseGame{0}, g_baseHere{0};
 std::mutex g_posLock;
 float g_pos[3] = {}, g_head = 0.f;
 bool g_posOk = false, g_male = true;
@@ -1641,10 +1650,22 @@ bool truekeysInstalled();
 std::string smallFile(const std::wstring& path);
 void readTurnKeys() {
     static bool told = false;
-    static const bool truekeys = cfg::truekeysArrows == 2 || truekeysInstalled();
+    static const bool truekeysThere = cfg::truekeysArrows == 2 || truekeysInstalled();
+    bool truekeys = truekeysThere;
     turnkeys::Keys k;
     std::wstring from;
-    if (!truekeys) {
+    bool native = false;
+    if (const HMODULE m = GetModuleHandleW(L"native_input.dll")) {
+        wchar_t dll[MAX_PATH] = {};
+        GetModuleFileNameW(m, dll, MAX_PATH - 1);
+        std::wstring dir = dll;
+        dir = dir.substr(0, dir.find_last_of(L"\\/") + 1) + L"native-input\\";
+        if (!turnkeys::phoneOnly(smallFile(dir + L"native-input.ini"))) {
+            truekeys = false;
+            native = turnkeys::read(smallFile(dir + L"native-bindings.ini"), &k);
+        }
+    }
+    if (!truekeys && !native) {
         wchar_t exe[MAX_PATH] = {};
         GetModuleFileNameW(nullptr, exe, MAX_PATH);
         const std::wstring full = exe, dir = full.substr(0, full.find_last_of(L"\\/") + 1);
@@ -1663,7 +1684,7 @@ void readTurnKeys() {
     told = true;
     g_turnKeys = k;
     ws::log("native shop: turning: %s / %s (%s)", turnkeys::text(k.left).c_str(), turnkeys::text(k.right).c_str(),
-            truekeys ? "TrueKeys has the keys" : from.empty() ? "no key settings found" : from.find(L"bindings.ini") != std::wstring::npos ? "bindings.ini" : "controls.ini");
+            truekeys ? "TrueKeys has the keys" : native ? "native-bindings.ini" : from.empty() ? "no key settings found" : from.find(L"bindings.ini") != std::wstring::npos ? "bindings.ini" : "controls.ini");
 }
 void askTurnKeyBlock() {
     static uint64_t last = 0;
@@ -2176,6 +2197,7 @@ void step(uint64_t th) {
                 g_holdSeen = now;
             }
         }
+        g_oddFor = g_pageSeen && !(s.ret == -2 && s.fsm == 3) ? g_oddFor + 1 : 0;
         if (g_pageSeen && s.ret == -2 && s.fsm == 3) {
             const char* w3 = nullptr;
             if (const uint64_t c3 = ctl(&w3))
@@ -2236,17 +2258,45 @@ bool ownThreadStack() {
     }
     return false;
 }
-enum StackKind { kStackGame, kStackFiber, kStackUnknown };
-StackKind stackKind() {
+using stackbase::Kind;
+uint64_t* storedBase() {
     uint8_t* blk = g_slot >= 0 ? blockAt(g_slot, false) : nullptr;
+    return blk ? reinterpret_cast<uint64_t*>(blk + 0xF68) : nullptr;
+}
+Kind stackKind() {
+    static stackbase::NotOwn notOwn;
     uint64_t base = 0;
-    if (!blk || !fastRead(reinterpret_cast<uint64_t>(blk) + 0xF68, &base, 8)) return kStackUnknown;
-    if (base) return base == __readgsqword(0x08) ? kStackGame : kStackFiber;
-    const bool own = ownThreadStack();
-    static bool told[2] = {};
-    if (!told[own]) ws::log("native shop: the game has no stack base for this thread yet: %s", own ? "its own stack, going on" : "a fiber, no step there");
-    told[own] = true;
-    return own ? kStackGame : kStackFiber;
+    if (!fastRead(reinterpret_cast<uint64_t>(storedBase()), &base, 8)) return stackbase::kUnknown;
+    const uint64_t top = __readgsqword(0x08);
+    const Kind k = stackbase::kindOf(base, top, [&] {
+        const uint64_t now = GetTickCount64();
+        if (notOwn.known(top, now)) return false;
+        const bool own = ownThreadStack();
+        if (!own) notOwn.add(top, now);
+        return own;
+    });
+    if (!base) {
+        const bool own = k == stackbase::kGame;
+        static bool told[2] = {};
+        if (!told[own]) ws::log("native shop: the game has no stack base for this thread yet: %s", own ? "its own stack, going on" : "a fiber, no step there");
+        told[own] = true;
+    }
+    return k;
+}
+bool ownStack(Kind k) { return k == stackbase::kGame || k == stackbase::kLend; }
+
+void lendBase(stackbase::Lend& lend) {
+    if (stackKind() != stackbase::kLend) return;
+    ULONG_PTR low = 0, high = 0;
+    GetCurrentThreadStackLimits(&low, &high);
+    uint64_t* cells = storedBase();
+    if (!g_lentN++) {
+        g_baseGame = cells[0], g_baseHere = high;
+        static bool told = false;
+        if (!told) ws::log("native shop: the game stored another stack's base for this thread (%llX, real %llX): the right one is lent to it for each step", ull(cells[0]), ull(high));
+        told = true;
+    }
+    lend.begin(cells, {high, low});
 }
 
 pagecall::Step g_guest = nullptr;
@@ -2270,11 +2320,12 @@ uint64_t gate() {
         g_otherN++;
         return 0;
     }
-    if (const StackKind k = stackKind(); k != kStackGame) {
+    if (const Kind k = stackKind(); !ownStack(k)) {
         static bool told[3] = {};
-        if (!told[k]) ws::log(k == kStackFiber ? "native shop: a carrier call came from a mod's fiber: no step there (the next one on the game's stack does it)"
+        if (!told[k]) ws::log(k == stackbase::kFiber ? "native shop: a carrier call came from a mod's fiber: no step there (the next one on the game's stack does it)"
                                                : "native shop: the game's thread block is not readable: no step there");
         told[k] = true;
+        ++(k == stackbase::kFiber ? g_fiberN : g_unknownN);
         return 0;
     }
     g_stepFrame = fr;
@@ -2331,7 +2382,12 @@ HMODULE carrierBody(void* call) {
     }
     HMODULE held = nullptr;
     keptanswer::Kept answer;
-    if (const uint64_t th = keptanswer::keep(call, &answer) ? gateGuarded() : 0) {
+    g_callN++;
+    const bool kept = keptanswer::keep(call, &answer);
+    if (!kept) g_keepN++;
+    if (const uint64_t th = kept ? gateGuarded() : 0) {
+        stackbase::Lend lend;
+        lendBase(lend);
         GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&carrierBody), &held);
         perf::Scope perfScope(st == kIdle ? perf::kGuestStep : perf::kPageStep);
         if (st == kIdle) guestStep(th);
@@ -2362,6 +2418,21 @@ void readPlayer() {
 
 void watchStall() {
     const int st = g_state.load();
+
+    if (const bool up = st == kTick && g_upFlag.load() && !g_closingFlag.load(); g_quiet.tick(GetTickCount64(), up, g_stepAt) && !g_quietTold) {
+        g_quietTold = true;
+        ws::log("native shop: PAGE UP BUT NO STEP for %llu ms after %u tick(s): refused on a mod's fiber %u, thread block not readable %u, host calls on another thread %u (ours %llX, last %llX)",
+                ull(g_quiet.waited), g_ticks, g_fiberN.load(), g_unknownN.load(), g_otherN.load(), ull(g_th), ull(g_otherTh.load()));
+        ws::log("native shop:   carrier calls %u (hooks work: PLAYER_PED_ID %s, DOES_ENTITY_EXIST %s), answer not to be kept %u, steps with a lent stack base %u (the game has %llX, real %llX)",
+                g_callN.load(), overhook::works(g_car[0]) ? "yes" : "no", overhook::works(g_car[1]) ? "yes" : "no", g_keepN.load(), g_lentN.load(), ull(g_baseGame.load()), ull(g_baseHere.load()));
+    }
+
+    if (const bool up = st == kTick && g_upFlag.load() && !g_closingFlag.load(); g_odd.tick(GetTickCount64(), up && g_oddFor.load() != 0, 0) && !g_oddTold) {
+        g_oddTold = true;
+        const Snap s = g_seen;
+        ws::log("native shop: PAGE UP BUT NOT ANSWERING for %llu ms: %u step(s) in a row with ret %d, FSM state %d, +0x20 %X, +0x40 %d, parts %02X",
+                ull(g_odd.waited), g_oddFor.load(), s.ret, s.fsm, s.f20, s.f40, s.set);
+    }
     const bool watched = st >= kFind && st <= kTick && !(st == kTick && g_upFlag.load() && !g_closingFlag.load());
     if (!g_stall.tick(GetTickCount64(), watched, g_stepAt)) return;
     bool expected = false;
@@ -2411,6 +2482,13 @@ bool open() {
     g_cancel = false;
     g_fallback = false;
     g_stall = {};
+    g_quiet = {};
+    g_quietTold = false;
+    g_odd = {};
+    g_oddTold = false;
+    g_oddFor = 0;
+    g_fiberN = g_unknownN = g_callN = g_keepN = g_lentN = 0;
+    g_baseGame = g_baseHere = 0;
     g_otherTh = 0;
     g_otherN = 0;
     g_upFlag = false;
@@ -2606,7 +2684,7 @@ void disarm() {
 }
 int frame() { return g_frame.load(); }
 int frames(uint64_t th, Frame* out, int most) {
-    return stackKind() != kStackGame ? -1 : scriptframes::walk(th, out, most, [](uint64_t p, void* to, size_t n) { return fastRead(p, to, n); });
+    return !ownStack(stackKind()) ? -1 : scriptframes::walk(th, out, most, [](uint64_t p, void* to, size_t n) { return fastRead(p, to, n); });
 }
 bool inStep() { return g_inStep.load(); }
 

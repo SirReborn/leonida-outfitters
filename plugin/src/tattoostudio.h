@@ -7,7 +7,5 @@ namespace tattoostudio {
 void tick();
 bool menuUp();
 bool free();
-
-bool salonSeen(pagecall::Found* page);
 void onUnload(bool processExit);
 }

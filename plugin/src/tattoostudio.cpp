@@ -66,7 +66,6 @@ bool menuUp() {
     return false;
 }
 namespace {
-pagecall::Found g_salon;
 
 struct Parts {
     uint64_t of[9] = {};
@@ -83,13 +82,14 @@ bool look(uint64_t th) {
     if (g_seenFrame == now && g_stepFrame == now) return false;
     pagecall::Frame f[kFrames];
     const int n = pagecall::frames(th, f, kFrames);
-    if (n < 0) return false;
+    salonpage::g_seen.looks++;
+    if (n < 0) return salonpage::g_seen.unread++, false;
     for (int i = 0; i < n; ++i) {
         if (f[i].offset < kTick || f[i].offset >= kTickEnd || f32(f[i].program + 0x10) != scriptcode::kShared) continue;
         const uint64_t type = typeHash(f[i].arg0);
         if (type != kPage) {
             if (type) g_otherAt = ws::now();
-            salonpage::note(f[i], &g_salon);
+            salonpage::note(f[i]);
             return false;
         }
         if (!scriptcode::isGame(f[i].program, kTickCode)) return g_fail = true, false;
@@ -184,7 +184,7 @@ void seek() {
     g_stands = g_fail = g_run = g_same = g_notMine = false;
     g_focus = 0;
     g_bodyA = g_bodyB = 0;
-    g_page = g_salon = {};
+    g_page = {};
     g_thread = 0;
     g_seenFrame = g_stepFrame = -9;
     g_prepared = g_told = false;
@@ -194,7 +194,6 @@ void seek() {
 }
 
 bool free() { return g_state == kIdle || g_state == kWait; }
-bool salonSeen(pagecall::Found* page) { return g_state == kSeek && salonpage::take(g_salon, page); }
 
 void tick() {
     if (pagecall::inStep()) return;

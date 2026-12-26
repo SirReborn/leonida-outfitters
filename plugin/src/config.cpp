@@ -29,6 +29,8 @@ bool mannequinHeads = true;
 bool helmetsStay = true;
 bool ownWorn = true;
 bool hideBody = true;
+bool ownLashes = true;
+bool salonWords = true;
 bool noFiller = true;
 bool wearAnything = false;
 bool ringCamera = true;
@@ -72,6 +74,8 @@ void load() {
     helmetsStay = setting(L"Wardrobe", L"helmets_stay", 1, "1 = a helmet stays on when you walk indoors, 0 = the game takes it off") != 0;
     ownWorn = setting(L"Wardrobe", L"own_worn", 1, "1 = pieces you wear count as yours, so the look can be saved as an outfit, 0 = they do not") != 0;
     hideBody = setting(L"Wardrobe", L"hide_body", 1, "1 = your own body does not show through mannequin, ghost and tail pieces, 0 = it does") != 0;
+    ownLashes = setting(L"Wardrobe", L"own_lashes", 1, "1 = full face makeup leaves Jason's own brows and lashes on while you look through it, 0 = Lucia's show on him for a moment") != 0;
+    salonWords = setting(L"Wardrobe", L"salon_prompt", 1, "1 = salons that sell Jason makeup say Hair & Makeup for him too, 0 = they always say Hair") != 0;
     noFiller = setting(L"Wardrobe", L"no_filler", 1, "1 = the game adds no pants, top or shoes by itself, 0 = it does") != 0;
     wearAnything = setting(L"Wardrobe", L"wear_anything", 0, "1 = wear anything with anything, a dress over jeans too (expect clothes to poke through each other), 0 = the game's rule") == 1;
     ringCamera = setting(L"Wardrobe", L"ring_camera", 1, "1 = rings on the left hand are shown by the left-hand camera, 0 = the game's own view") != 0;

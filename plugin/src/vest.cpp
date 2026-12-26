@@ -10,10 +10,17 @@
 
 #include "third_party/minhook/include/MinHook.h"
 #include "overhook.h"
+#include "pagecall.h"
+#include "scriptcode.h"
 
+#include "autoadd.h"
 #include "common.h"
 #include "config.h"
 #include "nativeshop.h"
+#include "takeoff.h"
+#include "tattoostudio.h"
+#include "vestfill.h"
+#include "vestpress.h"
 
 namespace vest {
 namespace {
@@ -48,7 +55,7 @@ constexpr uint8_t kTestOff[5] = {0xDD, 0x0B, 0x69, 0x19, 0xE0};
 constexpr uint64_t kVestOff = 0x2B84920, kAfterHit = 0x4BBD515, kAfterLook = 0xFE0865;
 constexpr uint8_t kVestOffGame[10] = {0xBA, 0xBE, 0x65, 0xBB, 0xF8, 0xE9, 0x96, 0x74, 0x3F, 0x00};
 
-constexpr uint64_t kLookEvery = 100, kSettle = 2000, kFillWindow = 20000, kRelease = 3000;
+constexpr uint64_t kLookEvery = 100, kSettle = 2000, kFillWindow = 20000, kRelease = 3000, kPageAfter = 5000;
 
 struct alignas(16) Guid { uint64_t a = 0, b = 0; };
 struct Seen {
@@ -71,6 +78,8 @@ int g_homeId = 0;
 bool g_homeRefused = false;
 int g_homeTries = 0;
 uint64_t g_lastWorn = 0;
+vestfill::PutOn g_putOn;
+uint64_t g_pageAt = 0;
 
 bool kitHasTag(uint32_t item) {
     __try {
@@ -336,6 +345,48 @@ void fill(const Ped& p) {
     }
 }
 
+int marked(const Ped& p, uint32_t vest) {
+    if (!vest) return -1;
+    unsigned slot = 0;
+    takeoff::trueMarks(true);
+    const int is = autoadd::markedWorn(vh::invoke<int32_t>(INV_ID_FROM_PED, p), vest, &slot);
+    takeoff::trueMarks(false);
+    return is;
+}
+
+std::atomic<uint64_t> g_pressed{0};
+vestpress::Watch g_press;
+void onVestRecord(unsigned vest, bool worn) {
+    if (g_pressed.load(std::memory_order_relaxed)) return;
+    static thread_local pagecall::Frame f[96];
+    const uint64_t thread = nativeshop::scriptThread();
+    const int n = thread ? pagecall::frames(thread, f, 96) : 0;
+    for (int i = n - 1; i >= 0; --i)
+        if (f[i].offset >= vestpress::kFrom && f[i].offset < vestpress::kTo && pagecall::f32(f[i].program + 0x10) == scriptcode::kShared) {
+            uint64_t none = 0;
+            g_pressed.compare_exchange_strong(none, vest | uint64_t(worn) << 32 | 1ull << 33);
+            return;
+        }
+}
+void endPress(const Ped& p, uint32_t body, float now) {
+    if (!g_press.item) return;
+    const int mark = marked(p, g_press.item);
+    ws::log("vest: press on %08X: %s; armour %.0f (before %.0f), on the body %08X", g_press.item, vestpress::outcome(g_press, body, mark, now), now, g_press.armour, body);
+    g_press.item = 0;
+}
+void tellPress(const Ped& p, uint64_t now, const Seen& s, float a, float before) {
+    const uint64_t press = g_pressed.exchange(0);
+    const uint32_t vest = uint32_t(press);
+    if (press && !g_press.same(now, vest)) {
+        endPress(p, s.vest, a);
+        g_press.begin(now, vest, press >> 32 & 1, before);
+        ws::log("vest: press on %08X: owned, %s; armour %.0f, stored %.0f, on the body %08X, %d owned, %s", vest, g_press.worn ? "worn" : "not worn", before, PED::_0xF377EDDFD1720842(p, 1), s.vest, s.owned,
+                nativeshop::busy() ? "our page" : "a store");
+    } else if (g_press.over(now)) {
+        endPress(p, s.vest, a);
+    }
+}
+
 void allowFill(uint64_t now) {
     g_fillFrom = now + kSettle;
     g_fillUntil = now + kFillWindow;
@@ -363,6 +414,7 @@ void early() {
 
 void tick() {
     if (!cfg::keepVest || !ready()) { keepFor(nullptr); return; }
+    takeoff::onVestRecord(&onVestRecord);
     static uint64_t nextTest = 0;
     if (g_copyWorn && ws::now() >= nextTest) {
         if (const uint64_t program = nativeshop::programOf(kGamemodes)) {
@@ -387,10 +439,13 @@ void tick() {
         g_havePed = true;
         g_seen = {};
         g_armour = 0;
+        g_putOn.begin();
+        g_press.item = 0;
         homeRuleOn("new character");
         allowFill(now);
     } else if (g_wasDead && !dead) {
         ws::log("vest: alive again");
+        g_putOn.begin();
         allowFill(now);
     }
     if (dead && !g_wasDead) ws::log("vest: died with vest %08X, armour %.0f", g_seen.vest, armour(p));
@@ -401,6 +456,7 @@ void tick() {
     const Seen s = look(p);
     const float a = armour(p);
     tellStopped(a);
+    tellPress(p, now, s, a, g_armour);
     if (s.vest) {
         g_lastWorn = now;
         homeRuleOff();
@@ -419,6 +475,16 @@ void tick() {
         g_seen = s;
     }
     g_armour = a;
+    if (tattoostudio::menuUp()) g_pageAt = now;
+    const bool page = g_pageAt && now - g_pageAt < kPageAfter;
+    const int bodyMark = marked(p, s.vest);
+    const bool put = g_putOn.step(now, s.vest, bodyMark, g_putOn.worn == s.vest ? bodyMark : marked(p, g_putOn.worn), page);
+    if (put) {
+        fill(p);
+        ws::log("vest: put on %08X: filled, armour %.0f (before %.0f)", s.vest, armour(p), a);
+    }
+    if (page && s.vest && g_fillUntil) g_fillUntil = bodyMark == 1 ? 0 : now + kFillWindow;
+    if (page) return;
     if (s.vest && a <= 0 && now >= g_fillFrom && now < g_fillUntil) {
         fill(p);
         g_fillUntil = 0;
@@ -430,6 +496,7 @@ void tick() {
 
 void onUnload(bool processExit) {
     if (processExit) return;
+    takeoff::onVestRecord(nullptr);
     g_keepPed = 0;
     if (g_offHook.enabled) {
         if (overhook::covered(g_offHook)) {

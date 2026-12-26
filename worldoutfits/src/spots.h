@@ -113,6 +113,9 @@ struct Game {
     virtual void promptRing(int, float) = 0;
     virtual void promptRemove(int) = 0;
     virtual int owned(const std::vector<uint32_t>&) = 0;
+    // One more than `owned`: is this nails or grillz? A new set takes the old one out of the inventory (the game's purchase, and
+    // the wardrobe plugin for toenails), so a missing one does not mean the outfit was never taken.
+    virtual bool nails(uint32_t) { return false; }
     virtual void give(const std::vector<uint32_t>&) = 0;
     virtual void log(const std::string&) = 0;
     virtual void say(const std::string&) = 0;
@@ -274,6 +277,7 @@ private:
     void objects(Item&);
     void letGo(Item&, const char* why);
     void askOwned(uint64_t now);
+    int ownedOf(const Item&, std::string* missing);
     void choosePrompt();
     void loadAhead(bool allowed);
     void dropPrompt(const char* why);

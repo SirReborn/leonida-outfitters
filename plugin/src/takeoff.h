@@ -10,6 +10,8 @@ unsigned wornStyle(const Ped& p, unsigned kit);
 int wornKits(const Ped& p, unsigned* out, int most);
 unsigned long long wornSum(const Ped& p);
 void trueMarks(bool on);
+using VestRecord = void (*)(unsigned vest, bool worn);
+void onVestRecord(VestRecord to);
 bool hookMarks();
 void onUnload(bool processExit);
 }

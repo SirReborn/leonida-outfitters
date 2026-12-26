@@ -7,6 +7,31 @@ How versions after 1.0.0 work: 1.0.0 has every reviewed piece. Pieces that do no
 **Experimental** section. Each later version moves a batch of fixed pieces to their proper place and names
 them here, under "Fixed" ("these pieces can now be worn properly"), with each piece's new menu path.
 
+## [2.3.3] - 2026-12-26
+
+### Added
+- **You can own several bulletproof vests.** Every vest you buy stays in your wardrobe. Before, buying a new one took the old one away.
+- Putting a vest on fills your armor, at a gun store and in the wardrobe.
+- Bulletproof vests can be taken off in the wardrobe, like any other piece. You keep them.
+- **PC Native Controls:** the character on the wardrobe page turns with the walking keys you set in that mod.
+- The installer knows VODKA Continued and the NVIDIA edition of VIctory Bogdy. For the NVIDIA edition it tells you which two files to switch on in the launcher. Neither has been tried on the real launcher yet, so please tell us how it goes.
+
+### Changed
+- Immersive: salons that sell makeup for Jason now say "Hair & Makeup" for him too.
+
+### Fixed
+- Immersive: an outfit with a skirt or dress can be saved again. It stopped with a message that some of the clothes don't belong to you.
+- Lucia: the thong or bikini bottoms you chose stay on under skirts and dresses, instead of turning into the default black thong.
+- Immersive: in the game's own salons, the camera goes to the chest, armpit, body or leg while you look at Jason's body hair.
+- Lucia's lashes no longer show on Jason for a moment while you scroll through makeup Looks.
+- Immersive: an outfit you found around Leonida is no longer offered again after you change your nails, toenails or grillz.
+- Immersive: Lucia's outfit in the laundry basket at Jack of Hearts Bar (Crosstown) can be picked up completely.
+- The wardrobe page could open but not react: no turning, no Exit, no Take Off All. This should be fixed. Please tell us if it still happens.
+- Uninstall.bat no longer says everything was put back when its list of installed files is missing. It names the files that are left and says how to remove them.
+
+### Known issues
+- Lucia: the Fishnet Tights in Base Layers still swap your underwear for the black one.
+
 ## [2.3.1] - 2026-12-26
 
 ### Fixed

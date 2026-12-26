@@ -62,6 +62,22 @@ inline bool read(const std::string& text, Keys* out) {
     return true;
 }
 
+inline bool phoneOnly(const std::string& options) {
+    bool on = false;
+    for (size_t at = 0; at < options.size();) {
+        size_t end = options.find('\n', at);
+        if (end == std::string::npos) end = options.size();
+        std::string line = options.substr(at, end - at);
+        at = end + 1;
+        line = line.substr(0, line.find_first_of("#;"));
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos || plain(line.substr(0, eq)) != "PHONEONLY") continue;
+        const std::string v = plain(line.substr(eq + 1));
+        on = v == "1" || v == "ON" || v == "TRUE" || v == "YES";
+    }
+    return on;
+}
+
 inline void byPlace(Keys* k, int left, int right) {
     const auto letter = [](int v) { return v >= 'A' && v <= 'Z'; };
     if (!k->usual() || !letter(left) || !letter(right) || left == right) return;

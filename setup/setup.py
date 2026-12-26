@@ -1662,7 +1662,7 @@ def targets(game, mods, src):
 
 # the game runs under one of these layers; their launchers are included (they may be installing / starting the game), and so are
 # the builds for one processor, such as vodka-znver5.exe and larp-znver5.exe
-RUNNERS = re.compile(r'(?:larp|vodka|victory|darner|tequila)[\w.-]*\.exe|' + re.escape(EXE), re.I)
+RUNNERS = re.compile(r'(?:larp|vodka|victory|darner|tequila)[\w.-]*\.exe|bogdy(?:-desktop|-cli|-engine)?\.exe|' + re.escape(EXE), re.I)
 chosen_program = None       # file name of the program the player pointed at (easy.py): also counts as the game running
 
 
@@ -1738,9 +1738,24 @@ def americas_vodkas():
     return root and os.path.join(root, 'target', 'release'), [d for d in (a.get('VodkaInstallDir'), la and os.path.join(la, 'VODKA')) if d]
 
 
+# VODKA Continued, a fork: its programs have a new name, the mods folder beside them and the settings file are the ones of VODKA
+VODKA_FORK = ('vodka-continued.exe', 'vodka-continued-znver5.exe')
+VODKA_EXES = ('vodka.exe', 'vodka-znver5.exe') + VODKA_FORK
+
+
+def has_vodka(d, names=VODKA_EXES):
+    return any(os.path.isfile(os.path.join(d, n)) for n in names)
+
+
+def fork_in_use():
+    """The folder of VODKA Continued when VODKA's settings file, which both share, says that it is the one started; else None."""
+    p = vodka_config().get('larpExe')
+    return os.path.dirname(p) if isinstance(p, str) and os.path.basename(p).lower() in VODKA_FORK and os.path.isfile(p) else None
+
+
 def vodka_exe_time(d):
     """When the vodka.exe in this folder was made; None without one."""
-    t = [os.path.getmtime(p) for n in ('vodka.exe', 'vodka-znver5.exe') for p in [os.path.join(d, n)] if os.path.isfile(p)]
+    t = [os.path.getmtime(p) for n in VODKA_EXES for p in [os.path.join(d, n)] if os.path.isfile(p)]
     return max(t) if t else None
 
 
@@ -1771,7 +1786,7 @@ def vodka_in_use():
 
 def vodka_last_used(d):
     """When something last happened in this VODKA folder: it was put there, or a mod loader wrote its log."""
-    t = [os.path.getctime(os.path.join(d, n)) for n in ('vodka.exe', 'vodka-znver5.exe') if os.path.isfile(os.path.join(d, n))]
+    t = [os.path.getctime(os.path.join(d, n)) for n in VODKA_EXES if os.path.isfile(os.path.join(d, n))]
     for x in (d, os.path.join(d, 'mods')):
         try: t += [e.stat().st_mtime for e in os.scandir(x) if e.name.lower().endswith('.log')]
         except OSError: pass
@@ -1844,8 +1859,10 @@ def tequila_mods(d):
 
 def layer_of(mods):
     """The layer a mods folder belongs to, also when the folder is empty or not made yet; None when it is not one."""
+    if nvidia(mods): return 'VIctory Bogdy (NVIDIA edition)'
     up = os.path.dirname(os.path.abspath(mods))
-    if any(os.path.isfile(os.path.join(up, n)) for n in ('vodka.exe', 'vodka-znver5.exe')): return 'VODKA'
+    if has_vodka(up, VODKA_FORK): return 'VODKA Continued'
+    if has_vodka(up): return 'VODKA'
     if os.path.isfile(os.path.join(layer_root(mods), 'larp-launcher.exe')) and (mods_in_bin(up) or os.path.isfile(os.path.join(up, 'bin', 'larp.exe'))): return 'LMB (LARP More Better)'
     if mods_in_bin(up): return 'LarpCity (mods folder inside bin)'
     if os.path.isfile(os.path.join(up, 'bin', 'larp.exe')) and not mods_in_bin(os.path.join(up, 'bin')): return 'LarpCity'
@@ -2012,12 +2029,65 @@ def victory_versions():
     return sorted(sorted(out, key=num, reverse=True), key=lambda d: os.path.basename(d) != cfg.get('selected'))
 
 
+# The NVIDIA edition of the VIctory launcher (since its 2.7.0). Its programs are in VIctoryBogdy-NVIDIA\versions\<folder>, with config.json beside
+# `versions`; ALL versions use the one mods folder %LOCALAPPDATA%\Bogdy\mods. ViceHook loads an .asi from there as anywhere else, but a .dll is
+# loaded only after the player switched it on in the launcher. Where the launcher keeps those switches is not known, so nothing here reads them.
+# From its source, launcher/src-tauri/src/nvidia.rs. Not tried on a real one.
+NVIDIA_EXES = ('bogdy.exe', 'bogdy-desktop.exe', 'bogdy-cli.exe', 'bogdy-engine.exe')
+
+
+def nvidia_root():
+    la = os.environ.get('LOCALAPPDATA')
+    return os.path.join(la, 'VIctoryBogdy-NVIDIA') if la else None
+
+
+def nvidia_mods():
+    """The mods folder of the NVIDIA edition, also when it is not there."""
+    la = os.environ.get('LOCALAPPDATA')
+    return os.path.join(la, 'Bogdy', 'mods') if la else None
+
+
+def nvidia(mods):
+    """True when this is the mods folder of the NVIDIA edition."""
+    return bool(nvidia_mods()) and same(mods, nvidia_mods())
+
+
+def nvidia_config():
+    try:
+        with open(os.path.join(nvidia_root() or '', 'config.json'), encoding='utf-8-sig') as f: d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def nvidia_there():
+    """True when the launcher has a version of the NVIDIA edition, or its mods folder holds a mod loader or files of ours."""
+    if not nvidia_root(): return False
+    top = os.path.join(nvidia_root(), 'versions')
+    try: names = os.listdir(top)
+    except OSError: names = []
+    if any(os.path.isfile(os.path.join(top, n, 'Bogdy.exe')) or os.path.isfile(os.path.join(top, n, 'native', 'bogdy-engine.exe')) for n in names): return True
+    try: return any(n.lower() == 'vicehook.dll' or n.startswith('WardrobeStudio') for n in os.listdir(nvidia_mods()))
+    except OSError: return False
+
+
+def nvidia_path(path):
+    """True for a file or folder the player points at that belongs to the NVIDIA edition: anything of its program folder, one of its programs
+    elsewhere, or the folder its mods folder is in."""
+    if not path or not nvidia_root() or not os.path.exists(path): return False
+    p = os.path.abspath(path); d = p if os.path.isdir(p) else os.path.dirname(p)
+    if nvidia(d) or same(d, os.path.dirname(nvidia_mods())): return True
+    if (d.lower() + os.sep).startswith(os.path.abspath(nvidia_root()).lower() + os.sep): return True
+    return p != d and os.path.basename(p).lower() in NVIDIA_EXES and not os.path.isfile(os.path.join(d, VICTORY_EXE)) and not os.path.isdir(os.path.join(d, 'mods'))
+
+
 def victory_marked(mods): return any(os.path.isfile(os.path.join(mods, m)) for m in VICTORY_MARKS.values())
 
 
 def victory_hook(mods):
     """True: the launcher puts a real ViceHook.dll into this mods folder at the next start. False: it does not, and takes its own out. None: not
     a folder of this launcher, or not known. A copy started without the launcher, or a relative of it, is known by the mark only."""
+    if nvidia(mods): return None        # one folder for all versions, and no record of the menu that we know of: go by what is in it
     if any(same(d, os.path.dirname(os.path.abspath(mods))) for d in victory_versions()):
         pick = victory_json('mods', 'menus.json').get('choice', 'off')
         return pick in VICTORY_MARKS and os.path.isfile(os.path.join(os.environ['LOCALAPPDATA'], 'VIctoryBogdy', 'mods', f'menu-{pick}', 'ViceHook.dll'))
@@ -2058,7 +2128,8 @@ def mods_look(path):
             if layer_of(m) or vise_dir(m) in (d,): return m, beside
         return None, beside
     if not name.endswith('.exe'): return None, []
-    if os.path.isfile(os.path.join(d, 'vodka.exe')): return beside[0], beside[:1]
+    if nvidia_path(path): return nvidia_mods(), [nvidia_mods()]
+    if has_vodka(d): return beside[0], beside[:1]
     if tequila_native(d): return beside[0], beside[:1]
     if tequila_mods(d):                             # the version with a mod loader; with one in both, or in none, the one the launcher starts
         look = tequila_mods(d)
@@ -2142,7 +2213,7 @@ def search_pc(seconds=None):
     global _seen
     if _seen is not None: return _seen
     import ctypes, time
-    want = {'vodka.exe', 'larp.exe', TEQUILA, EXE.lower()}
+    want = {'vodka.exe', VODKA_FORK[0], 'larp.exe', TEQUILA, EXE.lower()}
     _seen = {w: [] for w in want}
     linux = wine()
     end, home, done = time.time() + (seconds or (30 if linux else 15)), os.path.expanduser('~'), set()
@@ -2177,7 +2248,7 @@ def mods_candidates(search=False):
     c = []
     for d in (HERE, os.path.dirname(HERE), os.path.dirname(os.path.dirname(HERE))):       # the setup was unzipped into the mods folder (or a folder in it)
         c.append(('setup folder', d))
-    running = running_paths(['larp.exe', 'larp-znver5.exe', 'vodka.exe', 'vodka-znver5.exe', 'vodka-launcher.exe', TEQUILA, 'tequila-launcher.exe'])      # one question for all: each takes seconds
+    running = running_paths(['larp.exe', 'larp-znver5.exe', 'vodka.exe', 'vodka-znver5.exe', 'vodka-launcher.exe', *VODKA_FORK, 'vodka-continued-launcher.exe', TEQUILA, 'tequila-launcher.exe'])      # one question for all: each takes seconds
     of_tequila = lambda p: os.path.basename(p).lower().startswith('tequila')
     for p in running:
         if of_tequila(p): continue
@@ -2188,6 +2259,7 @@ def mods_candidates(search=False):
             c.append(('running vodka.exe', os.path.join(d, 'mods')))
     for p in [p for p in running if of_tequila(p)] + [tequila_config().get('larpExe')]:
         if p and isinstance(p, str): c += [('Tequila', m) for m in tequila_mods(os.path.dirname(p))]
+    if fork_in_use(): c.append(('VODKA launcher-config paths.larpExe', os.path.join(fork_in_use(), 'mods')))
     for d in vodka_dirs(): c.append(('VODKA InstallDir (registry)', os.path.join(d, 'mods')))
     cfg = vodka_config()
     if cfg.get('modsDir'): c.append(('VODKA launcher-config paths.modsDir', cfg['modsDir']))
@@ -2198,14 +2270,15 @@ def mods_candidates(search=False):
         for k in ('CnfFolder', 'CnfCommunityFolder', 'CnfAmdFolder'):
             if americas_config().get(k): c.append((f'AmericasLauncher {k}', os.path.join(americas_config()[k], 'mods')))
     for d in victory_versions(): c.append(('VIctory launcher', os.path.join(d, 'mods')))
+    if nvidia_there(): c.append(('VIctory launcher, NVIDIA edition', nvidia_mods()))
     if os.environ.get('LARP_MODS_DIR'): c.append(('LARP_MODS_DIR', os.environ['LARP_MODS_DIR']))
     la = os.environ.get('LOCALAPPDATA')
     if la:
         c.append(('VODKA default', os.path.join(la, 'VODKA', 'mods')))
         for layer in ('CNF-Larp-Community', 'larp', 'victory', 'darner'): c.append((f'{layer} default', os.path.join(la, layer, 'mods')))
     if search:
-        for n in ('vodka.exe', 'larp.exe'):
-            for p in search_pc()[n]:
+        for n in (VODKA_FORK[0], 'vodka.exe', 'larp.exe'):
+            for p in search_pc().get(n, []):
                 m = mods_of_file(p)
                 if m: c.append((f'found {n}', m))
         for p in search_pc()[TEQUILA]: c += [('found ' + TEQUILA, m) for m in tequila_mods(os.path.dirname(p))]
@@ -2219,6 +2292,7 @@ def find_mods():
     seen = []; vise = None
     for where, d in mods_candidates():
         d = os.path.abspath(d)
+        if where != 'running vodka.exe' and fork_in_use() and layer_of(d) == 'VODKA' and not same(os.path.dirname(d), fork_in_use()): continue      # the original VODKA, left beside the fork that is played
         if d in seen or newer_vodka(d): continue       # never the old VODKA by itself: the launcher does not start it any more
         seen.append(d)
         by = loader_of(d)
@@ -2241,6 +2315,8 @@ def find_game(mods):
     own = victory_json('launcher', 'config.json').get('game_dir')
     if own and isinstance(own, str):
         ours = mods and any(same(d, os.path.dirname(os.path.abspath(mods))) for d in victory_versions()); tries.insert(0 if ours else len(tries), ('VIctory launcher game_dir', own))
+    own = nvidia_config().get('game_dir')
+    if own and isinstance(own, str): tries.insert(0 if mods and nvidia(mods) else len(tries), ('VIctory launcher game_dir, NVIDIA edition', own))
     for where, d in tries:
         if os.path.isfile(os.path.join(d, EXE)): return where, os.path.abspath(d)
     return None

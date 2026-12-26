@@ -2,6 +2,8 @@
 // Copyright (C) 2026 the Wardrobe Studio authors. All rights reserved (see LICENSE).
 #include "autoadd.h"
 #include "bodyhide.h"
+#include "lashsource.h"
+#include "salonwords.h"
 #include "nofill.h"
 #include "wearany.h"
 #include "common.h"
@@ -62,7 +64,7 @@ void scriptMain() {
         choicebox::tattoo = &tattoopage::open;
         autoadd::load();
     }
-    ws::log("Wardrobe Studio 2.3.1 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
+    ws::log("Wardrobe Studio 2.3.3 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
     for (;;) {
         PERF_TICK(kOwnedTick, ownedindex::tick());
         PERF_TICK(kPayout, payoutfix::tick());
@@ -84,6 +86,8 @@ void scriptMain() {
         PERF_TICK(kViewFix, viewfix::tick(salon::busy(), cfg::realSalonViews));
         if (perf::optional()) PERF_TICK(kRingView, ringview::tick());
         if (perf::optional()) PERF_TICK(kBodyHide, bodyhide::tick());
+        PERF_TICK(kLashes, lashsource::tick());
+        PERF_TICK(kSalonWords, salonwords::tick());
         PERF_TICK(kWearAny, wearany::tick());
         if (perf::optional()) PERF_TICK(kNoFill, nofill::tick());
         if (!nativeshop::busy() && !salon::busy() && !tattoopage::busy()) {
@@ -121,6 +125,8 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         ownedindex::onUnload(reserved != nullptr);
         wearany::onUnload(reserved != nullptr);
         wornkits::onUnload(reserved != nullptr);
+        lashsource::onUnload(reserved != nullptr);
+        salonwords::onUnload(reserved != nullptr);
         salon::onUnload(reserved != nullptr);
         realsalon::onUnload(reserved != nullptr);
         tattoostudio::onUnload(reserved != nullptr);

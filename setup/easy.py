@@ -74,9 +74,10 @@ def pick_program(title):
                "$r=$d.ShowDialog($o); if($r -eq 'OK'){'CHOSEN:'+$d.FileName}elseif($r){'CHOSEN:'}")
     if S.pengvin(f): raise S.Fail('this is PengVIn, which is a native Linux program and does not load mods made for Windows. Wardrobe Studio is one, '
                                   'so it cannot work there. It needs vodka.exe or larp.exe, started with Proton or Wine. Nothing was changed')
+    if os.path.isdir(f) and S.nvidia_path(f): return S.nvidia_mods()
     if os.path.isdir(f):                                          # a typed folder: the known program in it, or beside it for mods
         if os.path.basename(f).lower() == 'mods': f = os.path.dirname(f)
-        f = next((p for n in ('vodka.exe', 'vodka-znver5.exe', 'tequila.exe', 'larp.exe', 'larp-znver5.exe', 'bin/larp.exe', 'bin/larp-znver5.exe')
+        f = next((p for n in S.VODKA_FORK + ('vodka.exe', 'vodka-znver5.exe', 'tequila.exe', 'larp.exe', 'larp-znver5.exe', 'bin/larp.exe', 'bin/larp-znver5.exe')
                   for p in [os.path.join(f, *n.split('/'))] if os.path.isfile(p)), f)
     d, looked = S.mods_look(f)
     if f.lower().endswith('.exe') and d: S.chosen_program = os.path.basename(f)
@@ -110,6 +111,15 @@ def add_loader(d):
         while not has_loader(d):
             if not look.wait('Press Enter when it is done, or type n to stop. ', 'Turn on Bogdy Menu or install VISE, then come back here.', no=True): return False
             if not has_loader(d): say('  No mod loader yet.')
+        say('  Mod loader found.')
+        return True
+    if S.nvidia(d):
+        say(f'\nThere is no mod loader in the mods folder of {S.layer_of(d)} yet:\n  {d}')
+        para(f'The launcher puts its own {LOADER} there, together with Bogdy Menu. Start the game once with it, close the game, then come back here.',
+             f'If the file is still missing after that, add a {LOADER} on the Mods page of the launcher.')
+        while not has_loader(d):
+            if not look.wait('Press Enter when it is done, or type n to stop. ', 'Start the game once, close it, then come back here.', no=True): return False
+            if not has_loader(d): say(f'  {LOADER} is not there yet.')
         say('  Mod loader found.')
         return True
     say(f'\nThere is no mod loader in this folder yet:\n  {d}')
@@ -256,7 +266,7 @@ def mods_folder():
     else: say('It was not found by itself.')
     while not d:
         if S.wine(): say('Name the Windows program (.exe) that runs the game, for example /home/me/Games/VODKA/vodka.exe.')
-        else: say('In the window that opens, choose the program (.exe) that runs the game, for example vodka.exe or larp.exe.')
+        else: say('In the window that opens, choose the program (.exe) that runs the game, for example vodka.exe, vodka-continued.exe or larp.exe.')
         say('It is fine to choose ViceHook.dll instead, if you know where it is.')
         d = pick_program('Choose the program that runs the game')
         if not d:
@@ -285,7 +295,12 @@ def mods_folder():
              'Wardrobe does nothing: remove ViceHook (the file ViceHook.dll in mods and its loader), run Install.bat again,',
              'and it is installed for VISE alone.')
         accept('Go on with the install?')
-    if not S.layer_of(d) or S.layer_of(d).startswith('Tequila'):
+    if S.nvidia(d):
+        say()
+        para('Wardrobe Studio was not tested with the NVIDIA edition of VIctory Bogdy yet. The launcher keeps .dll mods switched off until you',
+             'switch them on, and two files of this mod are .dll files. The last step here says which ones and where.')
+        accept('Install for it anyway?')
+    elif not S.layer_of(d) or S.layer_of(d).startswith('Tequila'):
         say('\nWardrobe Studio was not tested with this program. It has a mod loader, so it should work.')
         accept('Install for it anyway?')
     if S.vise_copy(d):
@@ -830,6 +845,22 @@ def install():
         if look.styled: say('\nIMPORTANT', 'warn')
         para(('' if look.styled else '\nIMPORTANT: ') + 'Native mods is switched off in VODKA, so ' + ('the wardrobe page would be empty' if has_page(edition) else 'the stores would not have our pieces') + '. Open the VODKA launcher, go to',
              'the Mods page and turn Native mods on before you start the game.')
+    if S.nvidia(mods): switch_on(mods, edition)
+
+
+def switch_on(mods, edition):
+    """The last words of an install for the NVIDIA edition of VIctory Bogdy: it loads a .dll only after the player switched it on. The setup cannot
+    see the switches, so it says this every time, and it never starts the launcher's own program for it."""
+    names = sorted({os.path.basename(b) for _, _, b in shipped(mods, edition) if b.lower().endswith('.dll')}, key=str.lower)
+    say('\nIMPORTANT: ONE MORE STEP', 'warn')
+    para('VIctory Bogdy (NVIDIA edition) keeps .dll mods switched off until you switch them on. This setup cannot see if they are on.',
+         'Before you start the game, open the VIctory launcher, go to the Mods page and switch on:')
+    for n in names: say(f'  {n}', 'warn')
+    para(f'{LOADER} has to be on as well. If one of them is off, the mod does not work in the game.',
+         'Look at the switches again after every update of the mod or of the launcher.')
+    S.log.echo = lambda t: None
+    S.log('NVIDIA edition: the player was told to switch on ' + ', '.join(names) + ' in the launcher (not checked)')
+    S.log.echo = say
 
 
 def tag(mods, p): return '<mods>/' + os.path.relpath(p, mods).replace(os.sep, '/')
@@ -844,12 +875,34 @@ def removal(mods, st, game, all_):
     for rel in rec.get('plugin', {}):                 # installed by another version than this zip
         b = at(mods, rel)
         if os.path.isfile(b) and S.sha256(b) in plugin_hashes(rec, rel) and b not in mine: mine.append(b)
+        if S.nvidia(mods) and os.path.isfile(b + '.off') and S.sha256(b + '.off') in plugin_hashes(rec, rel): mine.append(b + '.off')      # switched off in the launcher
     path = lambda lab: os.path.normpath(S.lab_path(game, mods, lab))
     labs = rec.get('installed', {}); there = {os.path.normcase(p) for p in mine + [path(l) for l in labs]}
     strange = [p for p in loaded_files(mods) if os.path.normcase(p) not in there]
     known = [(d, o) for d, o in all_ if o]
     fates = {path(l): S.fate(game, mods, l, S.backup_dir(mods, rec), rec['backed_up'], S.known_hashes(rec, known, l)) for l in labs}
     return dict(mods=mods, st=st, mine=mine, strange=strange, fates=fates, labs={path(l): l for l in labs}, rename=False)
+
+
+ADDED = 'WardrobeStudio_added.txt'                                  # setup.py step_pack: always beside our archives
+
+
+def unlisted(game, mods, others=()):
+    """Files of an install whose list is gone (another program folder, deleted by hand). (ours for certain, archives that can also hold another
+    mod's changes). They are only named, never deleted: without the list nothing says what was there before."""
+    path = lambda *x: os.path.join(*x); pack = path(game, 'pack', 'wardrobe000'); sure = []
+    try:
+        with open(path(pack, 'setup2.xml'), 'rb') as f: b = f.read()
+    except OSError: b = b''
+    if all(x in b for x in (b'<deviceName>wardrobe000<', b'>wardrobe000_catalog<', b'>wardrobe000_metaped<')) \
+            and not any(l.startswith('<game>/pack/wardrobe000/') for _, o in others for l in o['installed']): sure.append(pack)
+    if not os.path.isfile(path(mods, ADDED)): return sure, []
+    return sure + [path(mods, ADDED)], [p for n in ('common.rpf', 'data.rpf', 'script.rpf') for p in [path(mods, 'rpf', n)] if os.path.isfile(p)]
+
+
+NO_LIST = ('Run Install.bat of the version you had, with the same choices, and then Uninstall.bat: the install writes a new list, and the uninstall works from it. '
+           'If archives in mods\\rpf are still there after that and no other mod of yours uses them, move them out of that folder yourself.')
+KEPT = f'\nThe files your other mods had before the install are in {S.BACKUPS} in your mods folder, without their names. Keep that folder.'
 
 
 def uninstall():
@@ -862,7 +915,7 @@ def uninstall():
     accept('Have you done that?')
     closed()
     look.page('Folders', 'Your folders')
-    here = lambda d: os.path.isfile(os.path.join(d, S.STATE)) or bool(loaded_files(d))
+    here = lambda d: os.path.isfile(os.path.join(d, S.STATE)) or bool(loaded_files(d)) or os.path.isfile(os.path.join(d, ADDED))
     found = [(w, d) for w, d in S.mods_candidates(search=True) if not (retired(d) and here(S.newer_vodka(d)))]      # the old VODKA folder goes with the new one
     mods = choose('Mods folder', found, 'Choose the program that runs the game', here,
                   'Wardrobe Studio was not installed here by this setup.', pick_program)
@@ -884,6 +937,14 @@ def uninstall():
     S.log(f'{S.SETUP_VERSION}: easy uninstall' + (f' from {len(go)} programs' if len(go) > 1 else ''))
     jobs = [removal(d, o, game, go + others) for d, o in go]
     look.page('Remove', 'Remove these files')
+    sure, maybe = unlisted(game, mods, go[1:] + others) if st is None else ([], [])
+    no_list = NO_LIST + (KEPT if os.path.isdir(os.path.join(mods, S.BACKUPS)) else '')
+    if sure or maybe:
+        show('Clothing files of an install whose list is gone. They stay, and the game can still load them', sure, 'warn')
+        show('These can be ours, or hold changes of another mod too. They stay', maybe, 'warn')
+        S.log('  no list of the install; left in place: ' + ', '.join(S.log.redact(p) for p in sure + maybe))
+        if not jobs[0]['mine'] and not jobs[0]['strange'] and len(jobs) == 1:
+            e = S.Fail('the list of what was installed is gone, so the clothing files cannot be taken out safely'); e.advice = no_list; raise e
     for j in jobs:
         if not j['strange']: continue
         show('NOT the plugin this setup put there (another version, or changed)', j['strange'], 'warn')
@@ -938,8 +999,10 @@ def uninstall():
             notes += S.uninstall(game, mods)
     S.log.echo = say
     left = any(os.path.exists(os.path.join(j['mods'], S.STATE)) for j in jobs)
-    done('Leonida Outfitters is removed and the files it replaced are back.' if not left else
+    done('The plugin is removed. The clothing files named above are still there: the list of what was installed is gone.' if sure or maybe else
+         'Leonida Outfitters is removed and the files it replaced are back.' if not left else
          'But some files were changed by something else after the install and were left alone. They are named in Install.log.')
+    if sure or maybe: say('\n' + no_list, 'warn')
     for n in notes: say(f'\nNote: {n}', 'warn')
     stays = [b for j in jobs if not j['rename'] for b in j['strange']]
     for b in stays: say(f'\n{os.path.basename(b)} is from another version and still loads. Delete it before you play:\n  {b}', 'warn')

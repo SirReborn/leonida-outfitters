@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include "broughtalong.h"
 #include "common.h"
 #include "config.h"
 #include "packcheck.h"
@@ -379,7 +380,12 @@ void wearing(const unsigned* items, int n, const char* why, bool (*priced)(unsig
         for (Piece& p : g_pieces) {
             if (p.id != item) continue;
 
-            if (p.game && priced && !priced(item)) break;
+            if (!broughtalong::give(item, p.game, priced)) {
+                static std::unordered_set<uint32_t> told;
+                if (told.size() < 100 && told.insert(item).second)
+                    ws::log("own worn: %08X is worn (%s) but not owned, and NOT given: put on in here, not worn on the way in. An outfit with it can't be saved", item, why);
+                break;
+            }
             if ((p.who == w || p.who == '?') && p.sent < 2 && p.fails < kMaxFails && t - p.tried > 10000) {
                 addOne(inv, p);
                 g_addedInRun = 0;

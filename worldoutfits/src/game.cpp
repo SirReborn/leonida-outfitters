@@ -447,6 +447,13 @@ struct Natives final : spots::Game {
         for (uint32_t item : pieces) n += count(inv, item) > 0;
         return n;
     }
+    bool nails(uint32_t item) override {
+        alignas(16) uint8_t info[0x40] = {};
+        if (!vh::invoke<bool>(ITEM_INFO, uint64_t(item), ptr(info), uint64_t(0))) return false;
+        uint32_t cls;
+        memcpy(&cls, info + 4, 4);
+        return cls == 0x2610E645u || cls == 0x33F2E126u || cls == 0xAE8A68C5u;  // fingernails, toenails, grillz
+    }
     void give(const std::vector<uint32_t>& pieces) override {
         const int32_t inv = inventory();
         const Guid parent = inv ? wardrobe(inv) : Guid{};

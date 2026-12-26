@@ -291,6 +291,22 @@ void Runner::objects(Item& i) {
     }
 }
 
+// How many pieces are owned; all of them when only nails or grillz are gone. `missing` names the ones that are not there.
+int Runner::ownedOf(const Item& i, std::string* missing) {
+    const auto& pieces = i.s.pieces[p.who];
+    const int n = g.owned(pieces);
+    missing->clear();
+    if (n <= 0 || n >= int(pieces.size())) return n;
+    bool clothes = false;
+    for (uint32_t x : pieces) {
+        if (g.owned({x}) > 0) continue;
+        const bool nails = g.nails(x);
+        clothes |= !nails;
+        *missing += f(nails ? " %08X (nails or grillz)" : " %08X", x);
+    }
+    return clothes ? n : int(pieces.size());
+}
+
 void Runner::askOwned(uint64_t now) {
     if (st.ignoreOwned) return;
     int asked = 0;
@@ -303,12 +319,15 @@ void Runner::askOwned(uint64_t now) {
         }
         if (asked == st.most) break;
         ++asked;
-        i.own = g.owned(i.s.pieces[p.who]), i.ownAt = now;
-        g.log(f("spot %s: %s owns %d of %d", i.s.id.c_str(), name(p.who), i.own, total(i)));
+        std::string missing;
+        i.own = ownedOf(i, &missing), i.ownAt = now;
+        g.log(f("spot %s: %s owns %d of %d%s%s", i.s.id.c_str(), name(p.who), i.own, total(i), missing.empty() ? "" : ", not owned:", missing.c_str()));
     }
     if (asked || !oldest) return;
-    const int n = g.owned(oldest->s.pieces[p.who]);
-    if (n != oldest->own) g.log(f("spot %s: %s now owns %d of %d", oldest->s.id.c_str(), name(p.who), n, total(*oldest)));
+    std::string missing;
+    const int n = ownedOf(*oldest, &missing);
+    if (n != oldest->own)
+        g.log(f("spot %s: %s now owns %d of %d (before: %d)%s%s", oldest->s.id.c_str(), name(p.who), n, total(*oldest), oldest->own, missing.empty() ? "" : ", not owned:", missing.c_str()));
     oldest->own = n, oldest->ownAt = now;
 }
 

@@ -38,6 +38,8 @@ enum Kind : uint8_t {
     X(ViewFix,        kTick,  0, "thigh and body hair view") \
     X(RingView,       kTick,  0, "ring camera") \
     X(BodyHide,       kTick,  0, "body parts under mannequin pieces") \
+    X(Lashes,         kTick,  0, "Jason's own brows and lashes: who is played") \
+    X(SalonWords,     kTick,  0, "the words of a salon's prompt: who is played") \
     X(WearAny,        kTick,  0, "wear anything: switch") \
     X(NoFill,         kTick,  0, "no filler clothes") \
     X(AutoAdd,        kTick,  0, "list of our pieces: owned or not") \
@@ -82,6 +84,8 @@ enum Kind : uint8_t {
     X(HookVestOff,    kHook,  0, "hook: vest off at 0 armour") \
     X(HookEyeLooks,   kHook,  0, "hook: eye look table, once at the start") \
     X(HookWornPieces, kHook,  3, "hook: worn pieces for the page") \
+    X(HookLashes,     kHook,  0, "hook: Lucia's lashes on Jason") \
+    X(HookSalonWords, kHook,  0, "hook: the words of a salon's prompt") \
     X(HookRingInfo,   kHook,  3, "hook: item info for the ring camera") \
     X(HookBone,       kHook,  6, "hook: bone check") \
     X(HookChild,      kHook,  6, "hook: piece in a slot, short list") \
