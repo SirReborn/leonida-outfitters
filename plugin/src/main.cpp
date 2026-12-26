@@ -62,7 +62,7 @@ void scriptMain() {
         choicebox::tattoo = &tattoopage::open;
         autoadd::load();
     }
-    ws::log("Wardrobe Studio 2.3.0 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
+    ws::log("Wardrobe Studio 2.3.1 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
     for (;;) {
         PERF_TICK(kOwnedTick, ownedindex::tick());
         PERF_TICK(kPayout, payoutfix::tick());

@@ -7,6 +7,11 @@ How versions after 1.0.0 work: 1.0.0 has every reviewed piece. Pieces that do no
 **Experimental** section. Each later version moves a batch of fixed pieces to their proper place and names
 them here, under "Fixed" ("these pieces can now be worn properly"), with each piece's new menu path.
 
+## [2.3.1] - 2026-12-26
+
+### Fixed
+- **Crash when opening Clothes, Salon or Tattoo Parlor from the pause menu.** In 2.3.0 the game could close the moment the furnished studio opened (#44).
+
 ## [2.3.0] - 2026-12-26
 
 ### 💅 New nails

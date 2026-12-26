@@ -708,6 +708,8 @@ void load() {
     loadStudio();
     g_chairs = setting(L"studio_chairs", 1, "1 = salon and tattoo page run at the chairs that stand in the studio room, 0 = in the middle of the room") != 0;
     g_real.on = setting(L"studio_real", 1, "1 = the studio room that is installed as a real place of the game is used when it is there, 0 = always the room made of props") != 0;
+    // The game asks the things in that room for bones too, and crashes on one without a skeleton (2.3.0, GitHub issue 44): never without the guard.
+    if (g_real.on && !boneguard::on()) g_real.on = false, ws::log("real room: the bone guard is not on, the room could crash the game: not used");
     g_real.bright = std::clamp(setting(L"studio_real_brightness", 0, "how much brighter that real room is shown, 0 (as it is) to 40"), 0, 40);
     g_sweep.wanted = setting(L"studio_opening", 0, "1 = the camera shows the whole real studio room for 3.5 seconds when the wardrobe opens (any key ends it), 0 = off") != 0;
     g_sweep.cam.load();
