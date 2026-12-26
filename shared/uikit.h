@@ -148,7 +148,7 @@ UIKIT_API int uiScreenOwner(char* name, int size);
 UIKIT_API int uiMenuNotice(int id, char* buf, int size);
 
 // ---- keys per layer (1.1.0) ------------------------------------------------------------------------------------
-// One table for the four mods, so no default key is given twice and none is one the layer itself uses. Each mod's
+// One table for our mods, so no default key is given twice and none is one the layer itself uses. Each mod's
 // own settings file still wins over these defaults.
 #define UI_LAYER_VICTORY 0  // VIctory and its forks, and anything not recognised
 #define UI_LAYER_DARNER 1
@@ -158,11 +158,11 @@ UIKIT_API int uiLayer();               // by the game program's name
 UIKIT_API const char* uiLayerName();   // "VIctory", "darner", "larp (CNF)", "Vodka"
 #define UI_KEY_WORLDBUILDER 0
 #define UI_KEY_ANIMMENU 1
-#define UI_KEY_REBORN 2
-#define UI_KEY_REBORN_CLEAN 3
-#define UI_KEY_REBORN_GHOST 4
-#define UI_KEY_REBORN_NOCLIP 5
-#define UI_KEY_REBORN_FIRSTPERSON 6
+#define UI_KEY_RESERVED_1 2
+#define UI_KEY_RESERVED_2 3
+#define UI_KEY_RESERVED_3 4
+#define UI_KEY_RESERVED_4 5
+#define UI_KEY_RESERVED_5 6
 #define UI_KEY_WARDROBE 7
 #define UI_KEY_WARDROBE_REAPPLY 8
 #define UI_KEY_COUNT 9

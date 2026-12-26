@@ -66,7 +66,7 @@ uint64_t gameBase() {
     if (!at) return 0;
     checked = true;
     const auto* nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(at + reinterpret_cast<IMAGE_DOS_HEADER*>(at)->e_lfanew);
-    if (getGameVersion() == ws::kGameBuild && nt->OptionalHeader.SizeOfImage == kImageSize) base = at;
+    if (getGameVersion() == ws::kGameBuild && nt->OptionalHeader.SizeOfImage >= kImageSize) base = at;
     else ws::log("payouts: not checked, this is not game build 1.0.2.1");
     return base;
 }

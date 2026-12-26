@@ -3,7 +3,7 @@
 namespace autoadd {
 void load();
 
-void wearing(const unsigned* items, int n, const char* why);
+void wearing(const unsigned* items, int n, const char* why, bool (*priced)(unsigned) = nullptr);
 
 int markedWorn(int inventory, unsigned item, unsigned* slot);
 void tick();

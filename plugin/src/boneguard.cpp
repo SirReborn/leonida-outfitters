@@ -45,7 +45,7 @@ bool on() {
     const auto base = reinterpret_cast<uint8_t*>(getGameBase());
     if (!base) return false;
     const auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
-    state = getGameVersion() == ws::kGameBuild && nt->OptionalHeader.SizeOfImage == kImageSize && put(base + kCheck);
+    state = getGameVersion() == ws::kGameBuild && nt->OptionalHeader.SizeOfImage >= kImageSize && put(base + kCheck);
     return state == 1;
 }
 }

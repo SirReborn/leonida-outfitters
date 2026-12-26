@@ -32,6 +32,8 @@ struct Lead {
     uint32_t ids[128]{};
     int n = 0;
 
+    void opens() { afterPiece.store(false, std::memory_order_relaxed); }
+
     uint32_t call(bool inUse, bool marked, uint32_t key, bool piece, uint32_t left, uint64_t time) {
         constexpr auto relaxed = std::memory_order_relaxed;
         if (marked) {

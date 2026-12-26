@@ -6,7 +6,7 @@ the caller then leaves the sign out and keeps the store.
 A recipe's part: drop = runs [first, last] of the old triangles that go ("all" = every one);
 points = [x, y, z] in units of 0.01 mm or the number of an old point (its place is taken as it is); normals = 32-bit
 words; streams = {slot: one value for all or a list}, hex bytes; triangles = three numbers into points.
-Layout of the file: vi-native-db/FUNCTIONS.md and vicerpf docs/FORMAT.md "Models"; the way of writing follows VISE's
+Layout of the file: vicerpf docs/FORMAT.md "Models"; the way of writing follows VISE's
 drawable_write.py (MIT)."""
 import hashlib, json, math, struct, sys
 

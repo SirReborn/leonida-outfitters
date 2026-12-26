@@ -1,4 +1,4 @@
-"""catwrite_v3: catwrite_v2 + extra item TAGS per added record (camera tags, job camera-tag-1, 2026-12-14).
+"""catwrite_v3: catwrite_v2 + extra item TAGS per added record (camera tags).
 
     python -I catwrite_v3.py [--no-cap] [--tags <tags.tsv>] <game catalog_sp.zmt> <out.zmt> <records.json>...
 

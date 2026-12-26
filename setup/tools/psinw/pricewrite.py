@@ -212,7 +212,7 @@ class Price:
     # The old path (apply_sequential) inserts each new pair with psinedit.insert, which walks EVERY ref of the file
     # per pair: 7,940 rows ~30 min. apply() keeps the same order of appends (hash, item entry, cost per row) and
     # only defers the pair inserts of rows whose bundle AND cost pair are new: they are merged into their map once
-    # per map (one ref pass). Same bytes as the old path (proof: pack-round-4 report, the setup's 10-step chain).
+    # per map (one ref pass). Same bytes as the old path.
     def flush(s, pend):
         for m in (M_BUNDLES, M_BAC):
             if not pend[m]:

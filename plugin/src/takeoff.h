@@ -9,6 +9,7 @@ void pageOpens();
 unsigned wornStyle(const Ped& p, unsigned kit);
 int wornKits(const Ped& p, unsigned* out, int most);
 unsigned long long wornSum(const Ped& p);
+void trueMarks(bool on);
 bool hookMarks();
 void onUnload(bool processExit);
 }

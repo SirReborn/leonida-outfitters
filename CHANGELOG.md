@@ -7,6 +7,64 @@ How versions after 1.0.0 work: 1.0.0 has every reviewed piece. Pieces that do no
 **Experimental** section. Each later version moves a batch of fixed pieces to their proper place and names
 them here, under "Fixed" ("these pieces can now be worn properly"), with each piece's new menu path.
 
+## [2.3.0] - 2026-12-26
+
+### 💅 New nails
+- **59 new nail designs,** 57 for Lucia and 2 for Jason: cat eye, chrome, glitter, French tips, butterflies, flowers, fruit, seashells and more. 14 of them come in a second length, and 9 have matching toenails.
+- The new nails shine like the gel nails of the game, and the pearls on Pearl Cuticle, Pink Scallop Shells and Pink Satin Bows stand out from the nail.
+- 144 plain color nails for Lucia have the glossy gel finish of the game's salon nails too. If you already wear one, choose another nail and then pick it again to get the shine.
+- Immersive: added the new nails to the salons.
+- **Salon > Nails for Lucia is a list of nail types now:** Short Round, Medium Almond, Medium Coffin, Long Coffin, Extra Long Coffin and Toenails. Each one starts with a Unique tab, followed by color tabs. Every nail has its own tile, so there is no more Style to go through. The real salons in Immersive keep their own tabs.
+- 93 patterned nails show their pattern on the tile, and plain nails show their real color.
+- 45 nails have better names. Patterned nails that were listed under a plain color are now named after their pattern, for example Zebra French & Crystals.
+- Salon > Nails: the camera goes to the hands and the toenails much quicker. It starts with the right hand and stays on it between tabs and nail types.
+
+### Added
+- **A furnished studio for the pause menu pages:** Clothes, Salon and Tattoo Parlor open in a real room with white brick, a wood floor, clothes, plants and working mirrors, instead of the plain white room. The installer builds it from your own copy of the game. If it cannot, Install.log says why and you get the plain white room as before.
+- **Contact lenses** in Salon > Contacts, for Jason and Lucia: 145 looks in tabs by color, plus Unique, and Sets, where the two eyes differ. The first tile puts your own eyes back.
+- **Lipstick, eyeliner, eyeshadow and blush are separate now,** each with a tab of its own in Salon > Makeup: wear one of each, and take each off on its own.
+- **Makeup for Jason** in Salon > Makeup: Looks, Face Paint, Lips, Eyeliner, Eyeshadow and Blush.
+- Added 30 lipsticks, 20 eyeshadows, 8 blushes and 7 eyeliners for Lucia.
+- Added freckles for Lucia and Jason in Salon > Makeup > Freckles: Light, Golden, Scattered, Auburn and Full. They can be worn with other makeup.
+- Added a Brow Color section to the Salon for Jason and Lucia, with 288 colors.
+- **Glasses on top of the head:** most glasses and sunglasses have a second Wear Style in the wardrobe at home, pushed up on the head. Put on a hat or helmet and they go down on the nose by themselves. Seven pairs of goggles can be worn up or down.
+- Immersive: added our body armor to seven more places: Tequesta Guns & Ammo, Jackson Firearms, Black Eagle, Tactical Outlet Guns, Barrage Gun Supply, Rusty Willis Jr. Hunting Supplies and Rodgers Ranch & Shooting Range.
+- Immersive: added more vests for Lucia. Every place that sells our body armor has at least six for her.
+- Immersive: added the brow colors, and Lucia's new makeup and freckles to the salons.
+- Immersive: added contact lenses to eleven salons for Jason and Lucia, from $45. Your own eyes are free.
+- Immersive: added makeup and freckles for Jason to ten salons.
+
+### Changed
+- Makeup tiles show their real color, sorted from light to dark.
+- Jason's brows and lashes moved to Salon > Makeup, where Lucia has them. Experimental is the last section.
+- The Studded Corset moved to Accessories > Experimental. Immersive: our own store no longer sells it.
+- Installer: when a step fails unexpectedly, it tries once more, checks its own files for damage and tells you what you can do.
+
+### Fixed
+- Body armor you already own can be put on at a gun store again, so you can change its color. The refill is only sold for the vest you are wearing.
+- A bulletproof vest stays on when its armor runs out. It came off at the hit that used up the last armor.
+- Immersive: clothes and armor you only try on in a store no longer count as owned.
+- The wardrobe camera no longer stays on the whole figure when you open the wardrobe inside a home.
+- Holding the left mouse button now also zooms in on gloves and other pieces that are shown with the whole figure.
+- In both Immersive versions, a new tattoo from the game's tattoo studios takes off the old ones it covers, as on the Tattoo Parlor page.
+- The right mouse button no longer leaves the wardrobe. Hold it to zoom out.
+- Rings on Lucia's left hand are in the middle of the picture now. Her hand used to be at the top edge, or out of view.
+- A saved outfit with a piece left off no longer gets a random shirt when you open Saved Outfits first.
+- Neckties stay still under a closed jacket: 28 of Jason's, and Lucia's four under suits and blazers.
+- Brows, lashes, makeup and body hair you had before can always be chosen again. Only the one you wear counts as owned, as in the game, so in the Immersive versions going back to an old one costs money again.
+- Salon page in the pause menu, Body Hair (Jason): chest, body, armpit and leg hair can be bought. He is shown in underwear, with the camera on the right place.
+- Immersive: Jason's body hair can be bought in the salons that sell it: Salon Pérez, Captain Starlings, Kurt's, L. S. Hair & Beauty, Barnacle Beauties and Pearl House.
+- Brows and lashes you chose stay visible while you look through the full face makeup.
+- Salon > Nails: H only switches between the two hands, or the two feet, and no longer gets stuck on the face.
+- On a French (AZERTY) keyboard, A changes the tab in the wardrobe again. Q and D turn the character.
+- Updating no longer stops with "clothing_sb_27_sg5532 is in two stores" when the new zip is extracted over the old folder.
+- The installer can build on an item catalog that another mod changed, where that is safe. Where it is not, it says so in plain words.
+- The installer finds Tequila and its native version, and VISE 1.0 in either. The wardrobe page and the outfits around Leonida no longer refuse the larger game file of native versions such as Tequila's. Not yet tried on a real Tequila.
+
+### Known issues
+- Bags are still an early version. Some clip, depending on what you wear under them.
+- Take Off All is only on the wardrobe page in the pause menu, not in the wardrobe at home or in stores.
+
 ## [2.2.0] - 2026-12-25
 
 ### Added

@@ -1,4 +1,4 @@
-"""kitbundle_append.py (outfits-native-1, 2026-12-14): tools/psinw/kitbundlewrite.py for a kit file that ALREADY has
+"""kitbundle_append.py: tools/psinw/kitbundlewrite.py for a kit file that ALREADY has
 costume bundles in section 0 (ours since the Fox Fursuit: 3D11B50F), and for thousands of bundles.
 
     python -I kitbundle_append.py <our kit.zmt> <game character_kits_streamed.zmt> <out.zmt> <bundles.tsv>

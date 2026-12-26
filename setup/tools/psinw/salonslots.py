@@ -3,11 +3,12 @@
     python -I salonslots.py write [--hair] <slots.tsv> <in.zmt> <out.zmt>
     python -I salonslots.py check [--hair] <slots.tsv> <in.zmt> <out.zmt>     reads both files back; exit 1 = something else changed
 
-Why: work/jobs/job-salon-brow-slot.md. Item ids, kits, prices and names stay. The new class fits the new slot AND the slot it had
+Item ids, kits, prices and names stay. The new class fits the new slot AND the slot it had
 before, and its default pathset names the new path first and the old one second: a new piece goes into the new slot, a piece
 owned from before is still found in the old one. The new slot's number must be the lower one (scripts take the first that fits).
 Without --hair body, armpit and leg hair stay in the chest hair class (its preview takes the clothes off: shared func_82275E);
-then only the limit of one piece in that slot goes. With --hair the plugin has to ask for that preview itself."""
+then only the limit of one piece in that slot goes. With --hair the plugin has to ask for that preview itself (viewfix.cpp);
+the limit goes there too: pieces owned from before lie in the old slot, more than one, until the plugin has moved them."""
 import os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from catwrite_v2 import ITEM_MAP, WriterV2
@@ -27,7 +28,11 @@ def joaat(s):
 
 # kind: old class, old slot, old path (None = the game has none: made), new slot, new path (None = made)
 KIND = {'brows': (0x33F2E126, 0x6D815602, None, joaat('ws_slotid_eyebrows'), None),
-        'lashes': (0x4BDD4939, 0xD1845892, 0xD1D76CD2, joaat('slotid_wardrobe_eyelashes'), 0x1C979967)}      # the game's own unused slot
+        'lashes': (0x4BDD4939, 0xD1845892, 0xD1D76CD2, joaat('slotid_wardrobe_eyelashes'), 0x1C979967),      # the game's own unused slot
+        **{k: (0x4BDD4939, 0xD1845892, 0xD1D76CD2, joaat('ws_slot_' + k), None) for k in ('lips', 'eyeliner', 'eyeshadow', 'blush')},
+        **{k: (0x4BDD4939, 0xD1845892, 0xD1D76CD2, joaat('ws_slot_' + k), None) for k in ('brow_colour', 'contact_lenses')}}
+KIND['freckles'] = (0x4BDD4939, 0xD1845892, 0xD1D76CD2, joaat('ws_slot_freckles'), None)
+FRESH = {'freckles', 'brow_colour', 'contact_lenses'}      # never sold in another slot: these fit their own slot only, as the game's own classes do
 HAIR = {k: (0x2282608F, HAIR_SLOT, 0x09EFDBBA, joaat(f'ws_slot_{k}_hair'), None) for k in ('body', 'armpit', 'leg')}
 name = lambda what, k: joaat(f'ws_{what}_{k}')
 X = lambda v: '%08X' % v
@@ -73,25 +78,25 @@ def write(src, dst, piece, hair):
     offers = {u32(r, 0): r[4:] for r in w.rows(W, 24, 12)}
     like_ps = w.cls[MAKEUP_CLASS]; row_ps = w.rows(like_ps, ps_off, 8); assert len(row_ps) == 1 and u32(row_ps[0], 0) == 0xE4DF46D5 and u32(row_ps[0], 4) == MAKEUP_PATHSET, 'make-up class: other pathset'
     for k, (oc, os_, op, ns, np) in K.items():
-        assert ns < os_ and os_ in offers and [u32(r, 0) for r in w.rows(w.cls[oc], 40, 4)] == [os_], k
+        assert (ns < os_ or k in FRESH) and os_ in offers and [u32(r, 0) for r in w.rows(w.cls[oc], 40, 4)] == [os_], k
         assert ns not in offers or (k == 'lashes' and not any(ns in [u32(r, 0) for r in w.rows(c, 40, 4)] for c in w.cls.values())), f'{k}: the slot is in use'
         offers[ns] = NO_LIMIT_ROW(offers, 0x6D815602)
         if np is None: np = name('path', k); w.record((None, PATHS), MAKEUP_PATH, np, F_PATH, path(ns))
         if op is None: op = name('path_before', k); w.record((None, PATHS), MAKEUP_PATH, op, F_PATH, path(os_))
-        ps = name('pathset', k); w.record((None, PATHSETS), MAKEUP_PATHSET, ps, F_PATHS, [struct.pack('<I', np), struct.pack('<I', op)])
+        ps = name('pathset', k); w.record((None, PATHSETS), MAKEUP_PATHSET, ps, F_PATHS, [struct.pack('<I', np)] + ([] if k in FRESH else [struct.pack('<I', op)]))
         c = bytearray(w.cls[oc]); nc = name('class', k); assert nc not in w.cls; struct.pack_into('<I', c, 0, nc)
-        w.put(c, ps_off, [struct.pack('<II', 0xE4DF46D5, ps)], (like_ps, ps_off)); w.put(c, 40, [struct.pack('<I', ns), struct.pack('<I', os_)], (c, 40)); w.cls[nc] = c
-    if not hair: offers[HAIR_SLOT] = NO_LIMIT_ROW(offers, 0x6D815602)
+        w.put(c, ps_off, [struct.pack('<II', 0xE4DF46D5, ps)], (like_ps, ps_off)); w.put(c, 40, [struct.pack('<I', ns)] + ([] if k in FRESH else [struct.pack('<I', os_)]), (c, 40)); w.cls[nc] = c
+    offers[HAIR_SLOT] = NO_LIMIT_ROW(offers, 0x6D815602)
     w.put(W, 24, [struct.pack('<I', s) + offers[s] for s in sorted(offers)], (W, 24)); w.save_classes()
     I = w.pairs(ITEM_MAP); fc, fn = w.field(ITEM_MAP, F_CLASS), w.field(ITEM_MAP, F_COUNTS)
     for i, k in piece.items():
         if k not in K: continue
         oc, os_, _, ns, _ = K[k]; b = bytearray(I[i]); assert u32(b, fc) == oc, f'{X(i)}: class {X(u32(b, fc))}'
         r = w.rows(b, fn, 16); assert len(r) == 1 and u32(r[0], 8) == os_, X(i); struct.pack_into('<I', b, fc, name('class', k))
-        w.put(b, fn, [r[0][:8] + struct.pack('<I', ns) + r[0][12:], r[0]], (b, fn)); I[i] = bytes(b)
+        w.put(b, fn, [r[0][:8] + struct.pack('<I', ns) + r[0][12:]] + ([] if k in FRESH else [r[0]]), (b, fn)); I[i] = bytes(b)
     w.put_pairs(ITEM_MAP, I)
     for n in range(len(w.p.blocks)): w.p.blocks[n][1] = len(w.p.bdata[n])
-    open(dst, 'wb').write(w.p.build()); print(', '.join(f'{sum(v == k for v in piece.values())} {k}' for k in K), '-> own slots' + ('' if hair else '; the chest hair slot holds more than one'))
+    open(dst, 'wb').write(w.p.build()); print(', '.join(f'{sum(v == k for v in piece.values())} {k}' for k in K), '-> own slots; the chest hair slot holds more than one')
 
 
 def NO_LIMIT_ROW(offers, like): r = offers[like]; assert struct.unpack('<hxxi', r) == (-1, -1); return r
@@ -137,14 +142,14 @@ def check(a, b, piece, hair):
     if changed != want_ch: bad.append(f'changed records: {[X(k[1]) for k in changed ^ want_ch][:9]}')
     o0, o1 = ({u32(r, 0): struct.unpack('<hxxi', r[4:]) for r in w.rows(w.cls[WARDROBE], 24, 12)} for w in (p, q)); row = [u32(r, 0) for r in q.rows(q.cls[WARDROBE], 24, 12)]
     if row != sorted(set(row)): bad.append('wardrobe slots not sorted')
-    add = {K[k][3]: (-1, -1) for k in K}; add.update({} if hair else {HAIR_SLOT: (-1, -1)})
+    add = {K[k][3]: (-1, -1) for k in K}; add[HAIR_SLOT] = (-1, -1)
     if o1 != {**o0, **add}: bad.append('wardrobe slots')
     I0, I1 = p.pairs(ITEM_MAP), q.pairs(ITEM_MAP); fc, fn, fp = q.field(ITEM_MAP, F_CLASS), q.field(ITEM_MAP, F_COUNTS), q.field((None, PATHSETS), F_PATHS); PS, PA = q.pairs((None, PATHSETS)), q.pairs((None, PATHS)); fa = q.field((None, PATHS), F_PATH)
     for i, k in piece.items():
         if k not in K: continue
         c = q.cls[u32(I1[i], fc)]; ps = u32(q.rows(c, 8, 8)[0], 4); ways = [u32(q.rows(PA[u32(r, 0)], fa, 8)[-1], 4) for r in q.rows(PS[ps], fp, 4)]; fit = [u32(r, 0) for r in q.rows(c, 40, 4)]; cnt = [(u64(r, 0), u32(r, 8)) for r in q.rows(I1[i], fn, 16)]
-        w0 = [K[k][3], K[k][1]]
-        if not ways == fit == [s for _, s in cnt] == w0 or [n for n, _ in cnt] != [1, 1]: bad.append(f'{X(i)} {k}: paths {ways} fits {fit} counts {cnt}')
+        w0 = [K[k][3]] + ([] if k in FRESH else [K[k][1]])
+        if not ways == fit == [s for _, s in cnt] == w0 or [n for n, _ in cnt] != [1] * len(w0): bad.append(f'{X(i)} {k}: paths {ways} fits {fit} counts {cnt}')
         z0, z1 = dict(u[ITEM_MAP, i][-1][1]) if isinstance(u[ITEM_MAP, i][-1][1], tuple) else None, dict(v[ITEM_MAP, i][-1][1]) if isinstance(v[ITEM_MAP, i][-1][1], tuple) else None
         if z0 is None or {m for m in z0 if z0[m] != z1[m]} != {F_CLASS, F_COUNTS}: bad.append(f'{X(i)}: other fields changed')
     use = {}

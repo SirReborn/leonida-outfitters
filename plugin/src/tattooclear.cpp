@@ -73,8 +73,10 @@ bool g_fresh = false;
 bool g_studio = false;
 uint64_t g_lookAt = 0;
 
+std::atomic<Listener> g_listener{nullptr};
 void say(const char* line) { ws::log("%s", line); }
 uint64_t onSend(void* all, uint32_t app, const uint32_t* m) {
+    if (const Listener to = g_listener; to && m) to(app, m);
     if (app == kApp && g_open && m && m[0] == kButton) {
         if (m[2] == kHold) return g_event = true, 0;
         g_otherButton = m[2];
@@ -270,6 +272,16 @@ bool borrow(const char* text) {
     g_open = true;
     return true;
 }
+bool listen(Listener to) {
+    if (!to) {
+        if (g_listener.exchange(nullptr) && g_off && !g_open && !hook(g_hook, false)) ws::log("salon press: the hook did not come off, it only passes calls on");
+        return false;
+    }
+    if (!g_off || g_open) return false;
+    if (const char* why = prepare()) return hook(g_hook, false), ws::log("salon press: %s", why), false;
+    g_listener = to;
+    return true;
+}
 bool held() { return g_event.exchange(false); }
 uint32_t label() { return g_label; }
 void giveBack() {
@@ -438,6 +450,7 @@ void end() {
     if (!hook(g_hook, false)) ws::log("tattoo remove all: the hook did not come off, it only passes calls on");
 }
 void unload() {
+    g_listener = nullptr;
     end();
     if (g_textHook.created && overhook::covered(g_textHook)) {
         overhook::g_keep = true;

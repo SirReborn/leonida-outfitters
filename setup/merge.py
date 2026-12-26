@@ -34,9 +34,10 @@ MERGE_GB = 3.5        # disk space of a whole build that merges (measured: 2.9; 
 PAUSE, CONFIG, TILES = '7586dd004de05e68.rpf/5e9d2ab23d800c3a.zmt', '2a226ee66a346dc0.zmt', '6ab81b1b19b674e2.zmt'
 DLCLIST = 'data/levels/americas/dlclist.xml'
 DLCLIST_HASH = 'f9b450189b045f17'       # how an archive without names lists it (name64)
-# what step pack adds after the merge (store_sign, bag_models, npc_bags): small archives of ours in data.rpf, and one line for each in the game's lists in common.rpf
+# what step pack adds after the merge (store_sign, bag_models, npc_bags, studio_room): small archives of ours in data.rpf, and one line for each in the game's lists in common.rpf
 MARKS = {'data.rpf': ('data/ws_store_sign.rpf', 'data/ws_store_desk.rpf', 'data/ws_store_desk_metadata.rpf', 'data/ws_bags.rpf',
-                      'data/ws_npc_bags.rpf', 'data/ws_npc_bag_models', 'data/ws_npc_bag_models.zmt', 'data/ws_npc_bag_maps', 'data/ws_npc_bag_maps.zmt'),
+                      'data/ws_npc_bags.rpf', 'data/ws_npc_bag_models', 'data/ws_npc_bag_models.zmt', 'data/ws_npc_bag_maps', 'data/ws_npc_bag_maps.zmt',
+                      'data/leonida_studio_shell.rpf', 'data/leonida_studio_models.rpf', 'data/leonida_studio_defs.rpf', 'data/leonida_studio_maps.rpf'),
          'common.rpf': ('data/levels/americas/area.meta', 'data/levels/americas/interiors.meta', 'changesets/ccs_core_metaped.meta', 'changesets/ccs_core_metaped_nonrpf.meta')}
 SCENES = 'abca4118fff70722.rpf'         # in script.rpf: levels/americas/script/parseddata_final.rpf, one entry per store
 ENTRIES = {'data.rpf': {'pause': PAUSE, 'gameconfig': CONFIG, 'swatches': TILES}, 'common.rpf': {'dlclist': DLCLIST}, 'script.rpf': {'scenes': SCENES}}
@@ -726,7 +727,7 @@ def verify(c, pl, arch, path, marks=0):
     extra = [d for d in diff if d not in meant and not (arch == 'common.rpf' and d.split('.')[0] == DLCLIST_HASH)]
     if marks:                                    # ours, and in a list of the game only lines are added
         found = {d: mark_of(arch, d) for d in extra}; extra = [d for d in extra if not found[d]]; ours = sorted(m for m in found.values() if m)
-        S.log(f'  {arch}: store sign, backpacks and street bags: {", ".join(os.path.basename(m) for m in ours) or "NONE FOUND"}'); bad += [] if ours or marks_there(c, arch, base) else [arch + ' marks']
+        S.log(f'  {arch}: store sign, backpacks, street bags and studio room: {", ".join(os.path.basename(m) for m in ours) or "NONE FOUND"}'); bad += [] if ours or marks_there(c, arch, base) else [arch + ' marks']
         for m in ours if arch == 'common.rpf' else ():
             e = f'{tool("scenewrite").name64(m):016x}'; a0, a1 = (cat(exe, f'{x}/{e}') for x in (base, path))
             if not a0 or not a1 or not only_added(a0, a1): S.log(f'  {m}: lines of {whose}\'s are gone'); bad += [m]

@@ -4,7 +4,7 @@ Finds the folders, asks, then checks, builds and installs. Everything it does is
 .bat files (folders only as <game>, <mods>). It ships no mod loader and does not care which one is there: ViceHook
 and the copy that comes with Kerosene are both a file named ViceHook.dll in the mods folder; VISE 0.6.2 and newer has its own beside vodka.exe or
 larp.exe, or in a folder `vise` there; in that last case the plugin goes to vise\\plugins (setup.py plugin_dir). How it looks on the screen is in look.py."""
-import base64, datetime, hashlib, os, re, shutil, subprocess, sys
+import base64, datetime, hashlib, os, re, shutil, subprocess, sys, time
 from concurrent import futures
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE); sys.dont_write_bytecode = True
@@ -76,7 +76,7 @@ def pick_program(title):
                                   'so it cannot work there. It needs vodka.exe or larp.exe, started with Proton or Wine. Nothing was changed')
     if os.path.isdir(f):                                          # a typed folder: the known program in it, or beside it for mods
         if os.path.basename(f).lower() == 'mods': f = os.path.dirname(f)
-        f = next((p for n in ('vodka.exe', 'vodka-znver5.exe', 'larp.exe', 'larp-znver5.exe', 'bin/larp.exe', 'bin/larp-znver5.exe')
+        f = next((p for n in ('vodka.exe', 'vodka-znver5.exe', 'tequila.exe', 'larp.exe', 'larp-znver5.exe', 'bin/larp.exe', 'bin/larp-znver5.exe')
                   for p in [os.path.join(f, *n.split('/'))] if os.path.isfile(p)), f)
     d, looked = S.mods_look(f)
     if f.lower().endswith('.exe') and d: S.chosen_program = os.path.basename(f)
@@ -269,6 +269,7 @@ def mods_folder():
     if not has_loader(d) and not add_loader(d):
         if S.vise_old(d): raise S.Fail(f'your VISE is version {S.vise_old(d)}, and Wardrobe Studio needs {S.VISE_MIN} or newer. Install VISE {S.VISE_BEST} ({S.VISE_PAGE}), then run this again')
         raise S.Fail(f'there is no mod loader ({LOADER}) in the mods folder, and no VISE {S.VISE_MIN} or newer. Install one of them for the program you play with (of VISE, take {S.VISE_BEST}), then run this again. Do not copy the files of Wardrobe Studio by hand: without this setup the wardrobe page stays empty')
+    if S.tequila_native(os.path.dirname(os.path.abspath(d))) and S.loader_of(d) == 'VISE' and S.vise_note(d): raise S.Fail(S.vise_note(d) + ', then run this again')      # an older one never loads there: say it before the build
     v = S.vise_dir(d); to = S.plugin_dir(d)
     say(f'Mod loader: {S.loader_of(d)}')
     if S.victory_hook(d) is not None and (v or S.victory_hook(d)):
@@ -284,7 +285,7 @@ def mods_folder():
              'Wardrobe does nothing: remove ViceHook (the file ViceHook.dll in mods and its loader), run Install.bat again,',
              'and it is installed for VISE alone.')
         accept('Go on with the install?')
-    if not S.layer_of(d):
+    if not S.layer_of(d) or S.layer_of(d).startswith('Tequila'):
         say('\nWardrobe Studio was not tested with this program. It has a mod loader, so it should work.')
         accept('Install for it anyway?')
     if S.vise_copy(d):
@@ -295,6 +296,12 @@ def mods_folder():
         twice = os.path.join(o, PLUGIN)
         if os.path.normcase(os.path.abspath(o)) == os.path.normcase(to) or not os.path.isfile(twice) or recorded(d, twice): continue
         raise S.Fail(f'{PLUGIN} is also in another folder that is loaded, so it would load twice. Delete this file, then run this again:\n  {twice}')
+    up = os.path.dirname(os.path.abspath(d))
+    if S.tequila_native(up):      # the native version loads the mods folder of the classic one as well
+        o = os.path.join(os.path.dirname(up), 'mods'); twice = os.path.join(o, PLUGIN)
+        if os.path.isfile(twice) and not recorded(d, twice):
+            how = 'Run Uninstall.bat for that folder' if recorded(o, twice) else 'Delete this file'
+            raise S.Fail(f'the native version of Tequila also loads the mods folder of the classic version, and {PLUGIN} is in there, so it would load twice. {how}, then run this again:\n  {twice}')
     return d
 
 
@@ -676,6 +683,14 @@ def done(t):
     else: say(f'\nDONE. {t}')
 
 
+def clear(folder):
+    """Deletes our temporary folder. A file can still be held for a moment (a program that just ended, a virus scanner): tried for some seconds."""
+    for _ in range(20):
+        shutil.rmtree(folder, ignore_errors=True)
+        if not os.path.exists(folder): return
+        time.sleep(0.5)
+
+
 def install():
     global begun
     versions = S.editions()
@@ -711,7 +726,7 @@ def install():
     say(f'  Takes:   one to three minutes (longer on a slow PC) and up to {NEED_GB} GB of space. The folder is deleted again at the end.')
     say(f'  Merges:  if another mod changed the same game files, you are asked first. This takes up to {MERGE_GB} GB of space.')
     accept('Build now?')
-    shutil.rmtree(built, ignore_errors=True)
+    clear(built)
     free = shutil.disk_usage(ROOT).free / 1e9
     if free < NEED_GB: raise S.Fail(f'not enough free disk space here: {free:.1f} GB free, {NEED_GB} GB needed')
     try:
@@ -792,7 +807,7 @@ def install():
         S.log(f'plugin files copied: {len(plug)}, old ones removed: {len(old_plug)}, settings files moved along: {len(left)}')
     finally:
         S.log.echo = say
-        shutil.rmtree(built, ignore_errors=True)
+        clear(built)
     done(f'{S.edition_name(edition)} is installed for {S.layer_of(mods) or S.chosen_program or "the program of this mods folder"}:\n  {S.layer_root(mods)}')
     if has_page(edition):
         para(f'Start the game with that one{" and open " + S.wardrobe_row if S.wardrobe_row else ""}. If you also play with another one, run Install.bat again and',

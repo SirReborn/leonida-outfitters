@@ -2,6 +2,9 @@
 #pragma once
 
 namespace viewfix {
-void tick();
+
+void tick(bool ourSalon, bool realSalons = false);
+bool undresses();
+bool undressesReal();
 void onUnload(bool processExit);
 }

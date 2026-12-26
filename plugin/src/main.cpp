@@ -7,6 +7,7 @@
 #include "common.h"
 #include "choicebox.h"
 #include "config.h"
+#include "eyelooks.h"
 #include "instance.h"
 #include "nativeshop.h"
 #include "pauseentry.h"
@@ -20,6 +21,7 @@
 #include "takeoff.h"
 #include "slotmove.h"
 #include "tattoopage.h"
+#include "realsalon.h"
 #include "tattoostudio.h"
 #include "payoutfix.h"
 #include "ui.h"
@@ -60,7 +62,7 @@ void scriptMain() {
         choicebox::tattoo = &tattoopage::open;
         autoadd::load();
     }
-    ws::log("Wardrobe Studio 2.2.0 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
+    ws::log("Wardrobe Studio 2.3.0 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
     for (;;) {
         PERF_TICK(kOwnedTick, ownedindex::tick());
         PERF_TICK(kPayout, payoutfix::tick());
@@ -70,6 +72,7 @@ void scriptMain() {
         PERF_TICK(kChoiceBox, choicebox::tick());
         PERF_TICK(kSalon, salon::tick());
         PERF_TICK(kTattoo, tattoopage::tick());
+        PERF_TICK(kRealSalon, realsalon::tick());
         PERF_TICK(kTattooStudio, tattoostudio::tick());
         PERF_TICK(kStudio, studio::tick());
         PERF_TICK(kPhone, phonehold::tick());
@@ -78,7 +81,7 @@ void scriptMain() {
         PERF_TICK(kVest, vest::tick());
         PERF_TICK(kTakeOff, takeoff::tick());
         if (perf::optional()) PERF_TICK(kWornKits, wornkits::tick());
-        if (perf::optional()) PERF_TICK(kViewFix, viewfix::tick());
+        PERF_TICK(kViewFix, viewfix::tick(salon::busy(), cfg::realSalonViews));
         if (perf::optional()) PERF_TICK(kRingView, ringview::tick());
         if (perf::optional()) PERF_TICK(kBodyHide, bodyhide::tick());
         PERF_TICK(kWearAny, wearany::tick());
@@ -103,6 +106,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         }
         if (instance::claim()) {
             vest::early();
+            eyelooks::early();
             keyboardHandlerRegister(ui::onKey);
         } else {
             logLine("WardrobeStudio: loaded twice: another copy already runs in this game, so this one waits and does nothing "
@@ -113,10 +117,12 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         for (int i = 0; i < room::kHelpers; ++i) scriptRegister(module, room::helperMain);
         break;
     case DLL_PROCESS_DETACH:
+        eyelooks::onUnload(reserved != nullptr);
         ownedindex::onUnload(reserved != nullptr);
         wearany::onUnload(reserved != nullptr);
         wornkits::onUnload(reserved != nullptr);
         salon::onUnload(reserved != nullptr);
+        realsalon::onUnload(reserved != nullptr);
         tattoostudio::onUnload(reserved != nullptr);
         tattoopage::onUnload(reserved != nullptr);
         nativeshop::onUnload(reserved != nullptr);

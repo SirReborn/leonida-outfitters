@@ -341,7 +341,7 @@ class Shop:
                    f'({len(recs)} -> {len(recs) + 1})')
 
     def new_grid(s, stype, parent, key, after, log, kind=0x89BA4F9A):
-        """NEW SECTION (2026-12-13, outfit-entry-test-2): an empty grid node (kind 89BA4F9A, every other field 0, the
+        """NEW SECTION: an empty grid node (kind 89BA4F9A, every other field 0, the
         shape of the game's untabbed grids, e.g. Accessories / Watches before tabwrite) added as a child of `parent`
         in `stype`'s tree, after the child `after` (None = last). Stock it afterwards with a stock.tsv line naming
         `key` as the leaf. The node's name = the text of `key` in idb_shop_menu (the game names a node by its key):

@@ -23,6 +23,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from psin import Psin, SIZE, u16, u32, u64
+from psinmap import own_block
 
 ITEM_MAP = (0x0622EDA3, 0xC53812FF)   # root member (struct) . member (map)
 PROP_MAP = (None, 0x50B297C8)          # root member (map)
@@ -58,7 +59,7 @@ class Writer:
         ptype = s.p.blocks[pbi][0]
         size = s.p.structs[ptype][0]
         count = u16(b, off + 16)
-        assert poff == 0 and count * size == len(s.p.bdata[pbi]), 'the map does not fill its block'
+        if poff or count * size != len(s.p.bdata[pbi]): own_block(s.p, pbi, poff, count * size)
         return bi, off, pbi, ptype, size, count
 
     def pairs(s, path):

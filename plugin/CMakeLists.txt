@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(WardrobeStudio VERSION 2.2.0 LANGUAGES C CXX)
+project(WardrobeStudio VERSION 2.3.0 LANGUAGES C CXX)
 
 # Wardrobe Studio: a ViceHook plugin (.asi) for GTA VI 1.0.2.1. All rights reserved (see LICENSE).
 
@@ -53,6 +53,7 @@ add_library(WardrobeStudio SHARED
   src/tattooreplace.cpp
   src/tattoohide.cpp
   src/tattooclear.cpp
+  src/realsalon.cpp
   src/tattoostudio.cpp
   src/nativeshop.cpp
   src/phonehold.cpp
@@ -63,6 +64,8 @@ add_library(WardrobeStudio SHARED
   src/wornkits.cpp
   src/viewfix.cpp
   src/slotmove.cpp
+  src/salonpress.cpp
+  src/eyelooks.cpp
   src/ringview.cpp
   src/payoutfix.cpp
   src/bodyhide.cpp

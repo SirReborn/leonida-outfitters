@@ -19,6 +19,7 @@
 #include "config.h"
 #include "nativeshop.h"
 #include "room.h"
+#include "enteredwith.h"
 #include "scriptcode.h"
 
 namespace takeoff {
@@ -40,6 +41,10 @@ scriptcode::Patch g_armour{0x2DE7A8, 4, {0xD7, 0x32, 0x03, 0x56}};
 constexpr uint8_t kNoJump[4] = {0xD7, 0x32, scriptcode::operand(1, 0), 0x56};
 static_assert(scriptcode::operand(14, 0) == 0x03);
 
+scriptcode::Patch g_refill{0x911328, 4, {0xDC, 0x32, 0xD5, 0xDC}};
+constexpr uint8_t kRefillWorn[4] = {0xDC, 0x32, scriptcode::operand(8, 0), 0xDC};
+static_assert(scriptcode::operand(16, 0) == 0xD5 && scriptcode::operand(8, 0) == 0xAD);
+
 scriptcode::Patch g_savedJump{0x76BD28, 4, {0x69, 0x19, 0xAA, 0xDD}};
 scriptcode::Patch g_savedPush{0x76BD26, 2, {0x1A, 0x90}};
 constexpr uint8_t kJumpIfNot[4] = {0x20, 0xA6, scriptcode::operand(10, 0), 0xDD};
@@ -56,7 +61,7 @@ bool ready() {
     if (!base) return false;
     g_checked = true;
     auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
-    if (getGameVersion() == ws::kGameBuild && nt->OptionalHeader.SizeOfImage == kImageSize) g_base = base;
+    if (getGameVersion() == ws::kGameBuild && nt->OptionalHeader.SizeOfImage >= kImageSize) g_base = base;
     else ws::log("take off, saved outfits: off, not game build 1.0.2.1");
     return g_base != 0;
 }
@@ -76,8 +81,8 @@ scriptcode::Patch g_heads[kHeadPlaces] = {
     {0x1E1854, 4, {0x39, 0x5D, 0x7B, 0x94}}, {0x1E18C8, 4, {0x69, 0x19, 0xBB, 0x19}}};
 constexpr uint8_t kHeads[kHeadPlaces][4] = {
     {scriptcode::operand(4, 0), scriptcode::operand(0, 1), scriptcode::operand(0, 2), scriptcode::operand(0, 3)},
-    {scriptcode::operand(uint8_t(kGorehead), 0), scriptcode::operand(uint8_t(kGorehead >> 8), 1),
-     scriptcode::operand(uint8_t(kGorehead >> 16), 2), scriptcode::operand(uint8_t(kGorehead >> 24), 3)},
+    {scriptcode::operand(uint8_t(kGorehead & 0xFF), 0), scriptcode::operand(uint8_t(kGorehead >> 8 & 0xFF), 1),
+     scriptcode::operand(uint8_t(kGorehead >> 16 & 0xFF), 2), scriptcode::operand(uint8_t(kGorehead >> 24 & 0xFF), 3)},
     {0x51, 0x3B, scriptcode::operand(178, 0), scriptcode::operand(0, 1)},
     {0x69, 0x19, scriptcode::operand(uint8_t(-126), 0), 0x19}};
 static_assert(scriptcode::operand(184, 0) == 0x1D && scriptcode::operand(0xBE, 0) == 0x73 && scriptcode::operand(0xF8, 3) == 0x6E &&
@@ -94,8 +99,8 @@ static_assert(scriptcode::operand(0x44, 0) == 0x51 && scriptcode::operand(0x12, 
 constexpr uint32_t kBagStraps = 0x36F78B53u, kGunStraps = 0xE6D5B700u;
 constexpr int kTagPlaces = 2;
 scriptcode::Patch g_bags[kTagPlaces] = {{0x76DFBF, 6, {0xF6, 0xC2, 0x0B, 0xE9, 0xEA, 0x81}}, {0x76DFDB, 6, {0xF6, 0xC2, 0xF6, 0xB4, 0xE4, 0x9A}}};
-#define WS_PUSH(tag) {0xF6, 0xC2, scriptcode::operand(uint8_t(tag), 0), scriptcode::operand(uint8_t((tag) >> 8), 1), \
-                      scriptcode::operand(uint8_t((tag) >> 16), 2), scriptcode::operand(uint8_t((tag) >> 24), 3)}
+#define WS_PUSH(tag) {0xF6, 0xC2, scriptcode::operand(uint8_t((tag) & 0xFF), 0), scriptcode::operand(uint8_t((tag) >> 8 & 0xFF), 1), \
+                      scriptcode::operand(uint8_t((tag) >> 16 & 0xFF), 2), scriptcode::operand(uint8_t((tag) >> 24 & 0xFF), 3)}
 constexpr uint8_t kBags[kTagPlaces][6] = {WS_PUSH(kBagStraps), WS_PUSH(kGunStraps)};
 #undef WS_PUSH
 static_assert(scriptcode::operand(0x76, 0) == 0x0B && scriptcode::operand(0x39, 1) == 0xE9 && scriptcode::operand(0xC9, 2) == 0xEA &&
@@ -110,6 +115,7 @@ struct Rule {
 };
 Rule g_takeOffRule{g_rule, kYes, "take off: any worn piece"};
 Rule g_armourRule{g_armour, kNoJump, "owned outfits with a vest: can be worn"};
+Rule g_refillRule{g_refill, kRefillWorn, "store: an owned vest that is not worn can be put on"};
 Rule g_cameraRule{g_camera, kKeepCamera, "wardrobe camera: a list without a setting keeps the last one"};
 Rule g_emptyRule{g_empty, kNoPieceNotWorn, "an outfit with no pieces: can be put on"};
 
@@ -375,6 +381,9 @@ void chosen(const std::vector<uint32_t>& items) {
         if (std::find(g_pageWorn.begin(), g_pageWorn.end(), item) == g_pageWorn.end()) g_pageWorn.push_back(item), g_fresh.push_back(item);
 }
 
+enteredwith::Entry g_entry;
+bool cameIn(unsigned item) { return g_entry.had(item); }
+
 void logWorn() {
     static uint64_t next = 0;
     static std::vector<uint32_t> was;
@@ -395,7 +404,13 @@ void logWorn() {
         chosen(items);
         if (!busy && g_fresh.empty()) g_pageOn = false;
     }
-    if (cfg::ownWorn && !busy && !room::inside() && INTERIOR::GET_INTERIOR_FROM_ENTITY(p) != 0) autoadd::wearing(items.data(), n, "indoors");
+    static Ped before{};
+    const bool indoors = INTERIOR::GET_INTERIOR_FROM_ENTITY(p) != 0;
+    if (!items.empty()) {
+        g_entry.look(items, indoors, memcmp(&p, &before, sizeof p) != 0, ws::now());
+        before = p;
+    }
+    if (cfg::ownWorn && !busy && !room::inside() && indoors) autoadd::wearing(items.data(), n, "indoors", &cameIn);
     if (!cfg::details || items.empty() || items == was) return;
     was = items;
     const uint64_t inv = (uint64_t)(int64_t)vh::invoke<int32_t>(INV_ID_FROM_PED, p);
@@ -427,6 +442,7 @@ void tick() {
     static uint64_t next = 0;
     if (ws::now() >= next) {
         const bool found = keepRule(g_armourRule);
+        if (g_armourRule.told == 1) keepRule(g_refillRule);
         keepRule(g_cameraRule);
         keepRule(g_emptyRule);
         keepBags();
@@ -445,6 +461,8 @@ int wornKits(const Ped& p, unsigned* out, int most) {
     for (int i = 0; i < n; i++) out[i] = worn[i].item;
     return n;
 }
+
+void trueMarks(bool on) { t_trueMark = on; }
 
 bool hookMarks() {
     static std::atomic<bool> tried{false};
@@ -475,7 +493,7 @@ void onUnload(bool processExit) {
     if (heads) ws::log("mannequin heads: unload: the game's rule %s", headsBack(scriptcode::shared()) ? "put back" : "NOT put back");
     if (g_bags[0].on || g_bags[1].on) ws::log("bags: unload: the game's list %s", bagsBack(scriptcode::shared()) ? "put back" : "NOT put back");
     if (g_helmet.on) ws::log("helmets: unload: the game's rule %s", scriptcode::restoreOurs(scriptcode::gamemodes(), g_helmet) ? "put back" : "NOT put back");
-    for (Rule* r : {&g_takeOffRule, &g_armourRule, &g_cameraRule, &g_emptyRule})
+    for (Rule* r : {&g_refillRule, &g_takeOffRule, &g_armourRule, &g_cameraRule, &g_emptyRule})
         if (r->code.on) ws::log("%s: unload: the game's rule %s", r->name, scriptcode::restoreOurs(scriptcode::shared(), r->code) ? "put back" : "NOT put back");
 }
 }

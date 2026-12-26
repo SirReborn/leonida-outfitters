@@ -15,6 +15,10 @@ in these files:
 | `setup/tools/psinw/` | Writes our pieces, sections, names and prices into copies of the game's lists |
 | `setup/tools/psinw/immersive.py` | Both Immersive versions: puts our pieces, prices and racks into copies of the game's stores |
 | `setup/tools/psinw/menuprice.py` | Immersive + Pause Menu: gives a price to what no store sells |
+| `setup/tools/psinw/paints.py` | Makes the freckles from the skin paints of your own copy of the game |
+| `setup/tools/studio/` | Builds the studio of the pause menu pages as a real room from your own copy of the game, and adds it to the copies of two game lists |
+| `setup/tools/piclist/picture_list.py` | Writes the list that tells the game about our contact lenses and nail designs |
+| `setup/tools/onepass/ours.py` | Makes the store sign, the bags and the studio room at the same time, so that the big files are written once |
 | `setup/icons.py` | Makes the three pictures of the choice box from your own copy of the game |
 | `setup/supported.json` | SHA-256 of the game files the setup reads, to check your game version |
 
@@ -30,6 +34,7 @@ servers for your own PC and a download of a public name list. The setup uses non
 | `wsarchives/` | `WardrobeStudioArchives.dll`: lets the game load the files the setup built |
 | `viserow/` | `0-WardrobeStudioRow.asi`: the Wardrobe Studio row in the pause menu when you use VISE |
 | `worldoutfits/` | `WorldOutfits.asi`: the outfits you find in the world (both Immersive versions) |
+| `wssign/` | `setup/tools/studio/wssign.exe`: puts our small archives into the copy of a game archive the setup makes |
 | `shared/` | The ViceHook plugin SDK and the header of UiKit |
 
 ## Files in the zip you cannot read as text
@@ -38,23 +43,25 @@ servers for your own PC and a download of a public name list. The setup uses non
 |---|---|
 | `setup/python/` | The official Python 3.12.10 embeddable package (64-bit) from python.org, unchanged. SHA-256 of their zip: `4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3` |
 | `setup/tools/vicerpf/vicerpf.exe` | [vicerpf](https://github.com/0x000NULL/vicerpf) by Ethan Aldrich (MIT), commit `144a3d80cf8a8468e50ae70cc5b759322af81def`, with `setup/tools/vicerpf/wardrobe-studio.patch` |
+| `setup/tools/studio/wssign.exe` | Built from `wssign/`: vicerpf's core library (MIT, Ethan Aldrich) with our changes, and our own `src/main.rs`. It checks that every other entry of the archive stays the same. The `wssign.exe` of the other tools are an older build of the same program |
 | `mods/WardrobeStudio.asi`, `mods/UiKit.dll`, `mods/WardrobeStudioArchives.dll`, `mods/WorldOutfits.asi` | Built from this source |
 | `setup/recipe/pause/0-WardrobeStudioRow.asi` | Built from `viserow/` |
-| `setup/recipe/pack/data/ttdb/ui/ttdb_ui.ttpf` | Our own pictures: the pink WS tile and the hairstyle tiles |
+| `setup/recipe/pack/data/ttdb/ui/ttdb_ui.ttpf` | Our own pictures: the pink WS tile, the hairstyle tiles and the nail tiles |
+| `setup/recipe/pack/data/ttdb/peds/ttdb_peds.ttpf` | Our own pictures: the contact lenses and the nail designs. What some nail designs were traced from is in [setup/THIRD-PARTY.md](setup/THIRD-PARTY.md) |
 
 ## What is left out
 - **`setup/recipe/`**: the lists with our piece names, sorting, sections and outfits. They are in the zip, because the
   setup needs them, but not here. Without them the setup in this repository does not run.
 - **The table of tattoos that cover each other** (`plugin/src/tattoooverlap.inc`). An empty one is here in its place, so a plugin you build
   yourself does not take old tattoos off.
-- **Two more lists of pieces**, for the same reason: `plugin/src/salonslots.inc` (which brows, lashes and body hair move to their own
-  slot) and `plugin/src/wearkinds.inc` (which kind of clothes each group is, for the setting `wear_anything`). Empty ones are here in their place.
-- The data files of the setup's tools for the bags and the store sign (`.json`), and the programs in `setup/tools`. They are in the zip.
+- **Three more lists of pieces**, for the same reason: `plugin/src/salonslots.inc` (which brows, lashes and body hair move to their own
+  slot), `plugin/src/wearkinds.inc` (which kind of clothes each group is, for the setting `wear_anything`) and `plugin/src/eyerows.inc` (the numbers of the contact lenses). Empty ones are here in their place.
+- The data files of the setup's tools for the bags, the store sign and the studio room (`.json`, `.tsv`), and the programs in `setup/tools`. They are in the zip.
 - Most comments in `plugin/src`.
 - Game files. There are none here or in the zip.
 
 ## Check the download
-- The release page shows the SHA-256 of the zip. In PowerShell: `Get-FileHash leonida-outfitters-2.2.0.zip`
+- The release page shows the SHA-256 of the zip. In PowerShell: `Get-FileHash leonida-outfitters-2.3.0.zip`
 - `SHA256SUMS.txt` in the zip lists every file. The installer scripts there are the same files as here.
 
 ## Build it yourself
@@ -80,6 +87,8 @@ cargo build --release --locked
 
 The program is then `target\release\vicerpf.exe`. Ours was also built with Rust's `--remap-path-prefix`, which keeps the names of our
 folders out of the file.
+
+For `wssign.exe`: `cargo build --release --locked` in the folder `wssign`.
 
 A file you build yourself will not have the same SHA-256 as the one in the zip: the result also depends on the folder
 it is built in.

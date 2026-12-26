@@ -8,8 +8,11 @@ namespace handview {
 void load();
 void begin(float heading, float floor);
 
-void tick(const Ped& shown, viewlogic::Kind tile, bool turning);
+void beginReal(float heading, float floor);
+void other(const Ped& p);
+
+void tick(const Ped& shown, viewlogic::Kind tile, uint32_t item, bool turning, const Entity& chair);
 void end(const char* why);
 bool on();
-bool onFeet();
+viewlogic::Kind shown();
 }

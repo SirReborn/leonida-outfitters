@@ -12,6 +12,10 @@ extern int roomBrightness;
 extern bool pageCounts;
 extern bool manyCash;
 extern bool mouseZoom;
+extern bool zoomPresets;
+extern bool realSalonViews;
+extern bool viewAgain;
+extern bool leftHandView;
 extern bool turnKeysBlock;
 
 extern bool turnKeysGuard;

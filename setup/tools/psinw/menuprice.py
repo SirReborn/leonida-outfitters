@@ -57,10 +57,16 @@ def kinds(raw):
 def places(s): return [(t, tuple(path), i) for t in PAGES for b, o, _, path in s.nodes(t) for i in s.entries(b, o)]
 
 
-def own_looks(out_tsv):
+def _own_looks(out_tsv):
     "the characters' own looks (30-salons/own.tsv) stay free"
     p = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(out_tsv))), 'immersive', '30-salons', 'own.tsv')
     return {int(l.split('\t')[2], 16) for l in open(p, encoding='utf-8').read().split('\n')[1:] if l} if os.path.isfile(p) else set()
+
+
+def own_looks(out_tsv):
+    "those and the pieces of free_page_only.tsv marked free"
+    p = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(out_tsv))), 'immersive', '30-salons', 'free_page_only.tsv')
+    return _own_looks(out_tsv) | ({int(l.split()[1], 16) for l in open(p, encoding='utf-8') if l.split()[2:] == ['free']} if os.path.isfile(p) else set())
 
 
 def todo(c, native, P, out_tsv): return {i for _, _, i in P if c.of(i) == [(COST_FREE, [])] and native.of(i) is None} - own_looks(out_tsv)

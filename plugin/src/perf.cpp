@@ -89,7 +89,7 @@ void write() {
         o->row[i].late = g_late[i].load(std::memory_order_relaxed);
     }
     About& a = o->about;
-    snprintf(a.version, sizeof a.version, "2.2.0");
+    snprintf(a.version, sizeof a.version, "2.3.0");
     snprintf(a.loader, sizeof a.loader, "0x%06X, UiKit %s", unsigned(getHookVersion()), uiVersionString());
     snprintf(a.room, sizeof a.room, "%s, %d props in the world%s", room::byTheGame() ? "the real one, loaded by the game (studio_real = 1)" : cfg::pages && room::madeAhead() ? "made ahead (room_ahead = 1)" : "only when a page is opened (room_ahead = 0)", room::props(), room::making() ? ", being made" : "");
     a.threads = uint32_t(std::min(g_blocks.load(), kBlocks));

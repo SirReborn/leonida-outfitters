@@ -357,7 +357,7 @@ void load() {
     g_ownedLogged = -1; g_ownedLoggedWho = 0;
 }
 
-void wearing(const unsigned* items, int n, const char* why) {
+void wearing(const unsigned* items, int n, const char* why, bool (*priced)(unsigned)) {
     const Ped me = ws::me();
     if (g_off || g_pieces.empty() || !g_queue.empty() || !ws::exists(me)) return;
     const std::string who = ws::who(me);
@@ -379,6 +379,7 @@ void wearing(const unsigned* items, int n, const char* why) {
         for (Piece& p : g_pieces) {
             if (p.id != item) continue;
 
+            if (p.game && priced && !priced(item)) break;
             if ((p.who == w || p.who == '?') && p.sent < 2 && p.fails < kMaxFails && t - p.tried > 10000) {
                 addOne(inv, p);
                 g_addedInRun = 0;

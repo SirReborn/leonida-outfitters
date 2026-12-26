@@ -45,6 +45,9 @@ constexpr uint8_t kAround[25] = {0x35, 0xF9, 0x75, 0x1A, 0x90, 0xB1, 0xB3, 0x85,
                                  0xF2, 0x7A, 0x08, 0x4D, 0xD7, 0x25, 0xE3, 0x21, 0xA7, 0x5E, 0xA7, 0xB6};
 constexpr uint8_t kTestOff[5] = {0xDD, 0x0B, 0x69, 0x19, 0xE0};
 
+constexpr uint64_t kVestOff = 0x2B84920, kAfterHit = 0x4BBD515, kAfterLook = 0xFE0865;
+constexpr uint8_t kVestOffGame[10] = {0xBA, 0xBE, 0x65, 0xBB, 0xF8, 0xE9, 0x96, 0x74, 0x3F, 0x00};
+
 constexpr uint64_t kLookEvery = 100, kSettle = 2000, kFillWindow = 20000, kRelease = 3000;
 
 struct alignas(16) Guid { uint64_t a = 0, b = 0; };
@@ -136,12 +139,13 @@ bool writeOpcode(uint16_t value) {
 }
 
 void hookCopyWorn();
+void hookVestOff();
 
 void install() {
     const uint64_t base = reinterpret_cast<uint64_t>(getGameBase());
     if (!base) return;
     auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
-    if (getGameVersion() != ws::kGameBuild || nt->OptionalHeader.SizeOfImage != kImageSize) {
+    if (getGameVersion() != ws::kGameBuild || nt->OptionalHeader.SizeOfImage < kImageSize) {
         if (getGameVersion() == ws::kGameBuild) ws::log("vest: off, the game file is not as expected");
         return;
     }
@@ -152,6 +156,7 @@ void install() {
         g_patched = writeOpcode(kNopJmp);
     ws::log("vest: vests stay on (save change %s)", g_patched ? "in" : "NOT in");
     hookCopyWorn();
+    hookVestOff();
 }
 
 bool ready() {
@@ -244,6 +249,65 @@ void hookCopyWorn() {
     ws::log("vest: respawn watch %s%s", why ? "NOT on: " : "on", why ? why : hooked ? " (after another mod's hook)" : "");
 }
 
+using VestOff = void (*)(void*);
+VestOff g_vestOff = nullptr;
+overhook::Slot g_offHook{kVestOff, "vest: the game's own take-off at 0 armour"};
+std::atomic<uint64_t> g_keepPed{0};
+std::atomic<uint32_t> g_stopped[3];
+std::atomic<uint64_t> g_otherCaller{0};
+
+__declspec(noinline) bool stays(const void* ped, uint64_t from) {
+    perf::Scope perfScope(perf::kHookVestOff);
+    if (!ped || reinterpret_cast<uint64_t>(ped) != g_keepPed.load(std::memory_order_acquire)) return false;
+    const int which = from == g_base + kAfterHit ? 0 : from == g_base + kAfterLook ? 1 : 2;
+    if (which == 2) g_otherCaller = from;
+    g_stopped[which]++;
+    return true;
+}
+void onVestOff(void* ped) {
+    if (!stays(ped, reinterpret_cast<uint64_t>(_ReturnAddress()))) g_vestOff(ped);
+}
+
+void hookVestOff() {
+    const auto say = [](const char* line) { ws::log("%s", line); };
+    const char* why = nullptr;
+    g_offHook.fn = reinterpret_cast<uint8_t*>(g_base + kVestOff);
+    if (!overhook::jumps(g_offHook.fn) && memcmp(g_offHook.fn, kVestOffGame, sizeof kVestOffGame) != 0) why = "its code is not as expected";
+    if (!why) {
+        MH_STATUS st = MH_Initialize();
+        if (st != MH_OK && st != MH_ERROR_ALREADY_INITIALIZED) why = MH_StatusToString(st);
+        else if (!overhook::make(g_offHook, reinterpret_cast<void*>(&onVestOff), &g_vestOff, true, say)) why = "see above";
+        else if ((st = MH_EnableHook(g_offHook.fn)) != MH_OK) why = MH_StatusToString(st);
+        else overhook::queued(g_offHook, true);
+    }
+    ws::log("vest: 0 armour takes the vest off: %s%s", why ? "NOT stopped: " : "stopped in the game's code", why ? why : "");
+}
+
+void tellStopped(float armourNow) {
+    static bool told[3];
+    static uint32_t before[3];
+    for (int i = 0; i < 3; i++) {
+        const uint32_t n = g_stopped[i].load();
+        if (n == before[i]) continue;
+        before[i] = n;
+        if (told[i]) continue;
+        told[i] = true;
+        if (i == 2) ws::log("vest: KEPT ON: something else (from %llX, game at %llX) wanted it off", g_otherCaller.load(), g_base);
+        else ws::log("vest: KEPT ON: armour used up, the game wanted the vest off (%s)", i == 0 ? "the hit that broke it, 4BBD4E0" : "the later look, FE0670");
+    }
+    if (armourNow > 0) told[0] = told[1] = told[2] = false;
+}
+
+void keepFor(const Ped* p) {
+    uint64_t ped = 0;
+    if (p) {
+        alignas(16) uint64_t handle[2];
+        memcpy(handle, p, sizeof handle);
+        __try { ped = reinterpret_cast<uint64_t (*)(const void*)>(g_base + kResolve)(handle); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    g_keepPed.store(ped, std::memory_order_release);
+}
+
 Seen look(const Ped& p) {
     Seen s;
     const uint64_t inv = (uint64_t)(int64_t)vh::invoke<int32_t>(INV_ID_FROM_PED, p);
@@ -298,7 +362,7 @@ void early() {
 }
 
 void tick() {
-    if (!cfg::keepVest || !ready()) return;
+    if (!cfg::keepVest || !ready()) { keepFor(nullptr); return; }
     static uint64_t nextTest = 0;
     if (g_copyWorn && ws::now() >= nextTest) {
         if (const uint64_t program = nativeshop::programOf(kGamemodes)) {
@@ -310,7 +374,8 @@ void tick() {
     if (const int news = g_testNews.exchange(0); news && (news != told || news == 1) && (told = news))
         ws::log("vest: respawn takes armour off: %s", news == 1 ? g_testByGame.exchange(false) ? "turned off in the script, on the game's own call" : "turned off in the script" : news == 2 ? "script NOT as expected, left alone" : "script thread NOT found");
     const Ped p = ws::me();
-    if (!ws::exists(p)) { g_havePed = false; return; }
+    if (!ws::exists(p)) { g_havePed = false; keepFor(nullptr); return; }
+    keepFor(&p);
 
     _UNNAMED::_0xA695E3A53E47CFC5(p, kEmptyVestEvent);
 
@@ -335,6 +400,7 @@ void tick() {
 
     const Seen s = look(p);
     const float a = armour(p);
+    tellStopped(a);
     if (s.vest) {
         g_lastWorn = now;
         homeRuleOff();
@@ -346,6 +412,9 @@ void tick() {
         ws::log("vest: %sworn %08X (%d owned), armour %.0f (before %.0f), stored %.0f, interior %d, outfit %08X",
                 g_seen.vest && !s.vest ? "GONE: " : "", s.vest, s.owned, a, g_armour,
                 PED::_0xF377EDDFD1720842(p, 1), s.interior, s.outfit);
+        if (g_seen.vest && !s.vest && g_armour <= 0)
+            ws::log("vest: it went at 0 armour (%s; stopped so far: hit %u, later look %u, other %u): by hand, or by a way we do not know",
+                    overhook::works(g_offHook) ? "our hook is in" : "our hook is NOT in", g_stopped[0].load(), g_stopped[1].load(), g_stopped[2].load());
         if (s.vest && s.vest != g_seen.vest) allowFill(now);
         g_seen = s;
     }
@@ -361,6 +430,17 @@ void tick() {
 
 void onUnload(bool processExit) {
     if (processExit) return;
+    g_keepPed = 0;
+    if (g_offHook.enabled) {
+        if (overhook::covered(g_offHook)) {
+            overhook::g_keep = true;
+            ws::log("vest: unload: another mod is hooked on top: %s", overhook::passOn(g_offHook, reinterpret_cast<void*>(g_vestOff)) ? "its calls go on to the game" : "it could NOT be led past ours");
+        } else {
+            MH_DisableHook(g_offHook.fn);
+            ws::log("vest: unload: the take-off at 0 armour is the game's again");
+        }
+        g_offHook.enabled = false;
+    }
     if (g_copyWorn) MH_DisableHook(reinterpret_cast<uint8_t*>(g_base + kCopyWorn));
     if (!overhook::g_keep) MH_Uninitialize();
     if (uint8_t* at = g_test.exchange(nullptr)) {

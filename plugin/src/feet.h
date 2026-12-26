@@ -4,6 +4,6 @@
 
 namespace feet {
 
-void tick(const Ped& shown, bool bare);
+void tick(const Ped& shown, bool noShoes, bool byPage);
 void drop(const char* why);
 }

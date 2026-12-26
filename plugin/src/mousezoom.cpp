@@ -69,7 +69,7 @@ void widen(uint64_t scene, bool stands) {
     slot(cam, 0x168, g_ends.out, g_ends.wideOut);
 }
 
-bool tick(bool stands, bool right) {
+bool tick(bool stands, bool right, bool tiles) {
     const uint64_t now = ws::now(), ms = now - g_last;
     g_last = now;
     bool held = false;
@@ -86,7 +86,7 @@ bool tick(bool stands, bool right) {
     }
     static uint64_t heldAt = 0;
     if (held) heldAt = now;
-    if (!right && heldAt && now - heldAt < 250)
+    if (tiles && heldAt && now - heldAt < 250)
         for (const int pad : {0, 2})
             for (const uint32_t a : kAccept) PAD::DISABLE_CONTROL_ACTION(pad, a, FALSE);
     return held;

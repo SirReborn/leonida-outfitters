@@ -16,6 +16,8 @@ ops.tsv (tab separated, no head line, '#' = comment), one op per line:
     <id> picture <16 hex digits>            every wear state of the asset gets this picture (state field EAD733FC, name64)
     <id> model <drawable>,<normal>,<material>   the asset's wear states get this model, normal map and material (16 hex digits each)
     <id> settag <tag>=<value>               the asset itself gets this kit tag with this one value
+    <id> style <name>=<normal>,<material>   a style of our own for the player: one more wear state <name>, a whole copy of the Base the asset has or takes from its template, with this normal map
+                                            (0 = as Base) and material (16 hex digits); the player wear-state list becomes exactly <name>. Whoever asks for Base gets what he got before
     <id> droptag <tag>                      the asset itself loses this kit tag
     <id> ask <state>=<name>                 while the asset is worn in <state>, it asks <name> of everything else that is worn (state member 83698D93)
     <id> answer <state>:<name>=<own state>  worn in <state> and asked for <name>, the asset is shown in <own state> (state extension 07CB5E8D)
@@ -66,6 +68,8 @@ def ops_of(path):
         elif kind == 'settag':
             k, x = (int(y, 16) for y in v.split('=')); assert x and k != T_LIST and k not in d.get('settag', {}), i; d.setdefault('settag', {})[k] = x
         elif kind == 'droptag': d.setdefault('droptag', []).append(int(v, 16))
+        elif kind == 'style':
+            k, x = v.split('='); assert 'style' not in d and len(k) == 8 and [len(y) for y in x.split(',')] == [16, 16], i; d['style'] = (int(k, 16), *(int(y, 16) for y in x.split(','))); assert d['style'][0] and d['style'][2], i
         elif kind == 'statetag':
             k, x = (int(y, 16) for y in v.split('=')); assert x and k not in d['statetag'], i; d['statetag'][k] = x
         elif kind == 'ask':
@@ -155,6 +159,29 @@ def from_templates(p, R, g, G, ops):
             op['tpl_answer'] = {k: hidden(p, R, g, G, tpl, k, 'answer') or {} for k in op.get('full_answer', ())}
 
 
+def style_rows(p, R, g, G, ops):
+    """op style: the new wear state as bytes. Every field an own Base leaves empty is taken from the next template, as the game does"""
+    for i, op in ops.items():
+        if not op.get('style'): continue
+        assert op['list'] is None and op['states'] is None and not op.get('model') and op['picture'] is None and not op.get('ask') and not op.get('answer'), f'{i:08X}: style goes with none of these'
+        name, normal, material = op['style']; row = None; k = i
+        while k:
+            q, (_, b, o) = (p, R[k]) if k in R else (g, G[k])
+            for sb, so in states(q, b, o):
+                S = q.bdata[sb]; assert u32(S, so) != name, f'{k:08X}: has a style {name:08X} already'
+                if u32(S, so) != 0x44E21C90: continue
+                one = bytes(S[so:so + 0xB8]); assert not any(u64(one, x) for x in range(0, 0xB8, 8) if x not in (0, 8, 0x10, 0x18, 0x20, 0x28, 0x40, 0x58, 0x70, 0x88, 0xA0)) and not any(u32(one, x) for x in (4, 0x44)), f'{k:08X}: its Base holds lists, not built for that'
+                if row is None: row = bytearray(one)
+                assert all(row[x:x + 8] == one[x:x + 8] for x in (0x28, 0x58, 0x70, 0x88, 0xA0)), f'{i:08X}: Base and the Base of its template differ in form'
+                for x, n in ((8, 8), (0x10, 8), (0x18, 8), (0x20, 8), (0x40, 4)):
+                    if not any(row[x:x + n]): row[x:x + n] = one[x:x + n]
+            k = u32(q.bdata[b], o + 4)
+        assert row and u64(row, 8) and u64(row, 0x10), f'{i:08X}: no Base with a model and a picture'
+        struct.pack_into('<I', row, 0, name); struct.pack_into('<Q', row, 0x20, material)
+        if normal: struct.pack_into('<Q', row, 0x18, normal)
+        op['style_row'] = bytes(row); op['list'] = [name]
+
+
 def climbs(p, R, g, G, i, state):
     """does the asset or one of its templates have this wear state"""
     while i:
@@ -172,6 +199,7 @@ def build(ours_path, game_path, out_path, ops):
     assert lsch(p) == lsch(g), 'schemas differ'
     R, G = records(p), records(g); rb, ro = root_of(p); cp, new = Copier(p, g), New(p); copied = 0
     from_templates(p, R, g, G, ops)
+    style_rows(p, R, g, G, ops)
     names = {x for op in ops.values() for v in op.get('ask', {}).values() for x in v} | {x for op in ops.values() for k, v in op.get('answer', {}).items() for x in v if (k, x) not in op.get('replies', ())}
     if names:
         real = names & (state_names(p, R) | state_names(g, G)); assert not real, f'names of real wear states asked: {sorted(map(hex, real))}'
@@ -197,6 +225,8 @@ def build(ours_path, game_path, out_path, ops):
             r = new.put(STATE, b''.join(bytes(p.bdata[x][y:y + 0xB8]) for x, y in st)); struct.pack_into('<Q', B, o + 16, r)
             for sb, so in states(p, b, o):
                 struct.pack_into('<Q', p.bdata[sb], so + 8, op['model'][0]); struct.pack_into('<QQ', p.bdata[sb], so + 0x18, *op['model'][1:])
+        if op.get('style'):
+            st = states(p, b, o); r = new.put(STATE, b''.join(bytes(p.bdata[x][y:y + 0xB8]) for x, y in st) + op['style_row']); struct.pack_into('<IIQ', B, o + 8, len(st) + 1, len(st) + 1, r)
         if op['list']:
             es = [e for e in entries(p, B, o + 0x28, TAGE, 0x18) if u32(e, 0) != T_LIST]
             n = len(op['list']); r = new.put(HASH, struct.pack(f'<{n}I', *op['list']))
@@ -286,6 +316,8 @@ def expect(d, op, model=None):
                 + [(struct.pack('<IIIIQ', k, 0, 1, 1, 0), {8: (HASH, struct.pack('<I', v))}) for k, v in op.get('settag', {}).items()])
     if op.get('model'):
         m = op['model']; kids[8] = (kids[8][0], [(bytes(sr[:8]) + struct.pack('<Q', m[0]) + bytes(sr[16:24]) + struct.pack('<QQ', *m[1:]) + bytes(sr[40:]), sk) for sr, sk in kids[8][1]])
+    if op.get('style'):
+        st = kids[8][1] if 8 in kids else []; struct.pack_into('<II', raw, 8, len(st) + 1, len(st) + 1); kids[8] = (STATE, [*st, (op['style_row'], {})])
     if op['list']:
         n = len(op['list']); e = (struct.pack('<IIIIQ', T_LIST, 0, n, n, 0), {8: (HASH, struct.pack(f'<{n}I', *op['list']))})
         put_map(raw, kids, 0x28, TAGE, [x for x in kids.get(0x28, (0, []))[1] if u32(x[0], 0) != T_LIST] + [e])
@@ -330,6 +362,7 @@ def check(in_path, out_path, game_path, ops):
     A, Bx, G = records(a), records(b), records(g)
     if lsch(a) != lsch(b): errs.append('LSCH differs')
     from_templates(a, A, g, G, ops)
+    style_rows(a, A, g, G, ops)
     if set(Bx) != set(A) | set(ops): errs.append('asset set differs')
     if list(Bx)[:len(A)] != list(A): errs.append('asset order differs')
     for i in Bx:

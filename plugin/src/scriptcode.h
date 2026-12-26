@@ -18,7 +18,7 @@ constexpr uint8_t operand(uint8_t value, int place) {
 }
 static_assert(operand(0x0B, 0) == 0xD2 && operand(0x12, 0) == 0x9F);
 
-constexpr size_t kMost = 104;
+constexpr size_t kMost = 136;
 
 struct Patch {
     uint32_t offset;

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 project(UiKit LANGUAGES C CXX)
 
-# UiKit.dll: the drawing and input helper of Reborn, Animation menu, Wardrobe Studio and World Builder, shipped beside
+# UiKit.dll: the drawing and input helper of Wardrobe Studio, Animation menu and World Builder, shipped beside
 # them in the mods folder (API: ../shared/uikit.h). Contains code adapted from ViceHook (MIT, LICENSE-VICEHOOK.txt) and
 # links MinHook (BSD 2-Clause, third_party/minhook/LICENSE.txt); see NOTICE.md. Imports nothing from ViceHook.dll.
 

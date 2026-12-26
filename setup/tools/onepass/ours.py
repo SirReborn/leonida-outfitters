@@ -1,6 +1,6 @@
 """Leonida Outfitters: all archives of ours that go into data.rpf and common.rpf, made beside the other steps of the setup, so that
-the two big files are written once instead of once for the store sign, once for the backpacks and once for the bags of the street.
-The makers (sign_build.py, bag_build.py, prop_build.py) are used as they are; what they make stays byte for byte the same.
+the two big files are written once instead of once for the store sign, once for the backpacks, once for the bags of the street and once for the
+studio room. The makers (sign_build.py, bag_build.py, prop_build.py, studio_build.py) are used as they are; what they make stays byte for byte the same.
   ours.py all  <spec.json>                 -> <work>/result.json: {archives, common, lists, counts, log}; its own process, started early
   ours.py sign | backpacks <spec.json>     one part -> <work>/<part>.json
   ours.py bag  <spec.json> <bag> <body>    one bag of the street for one body -> <work>/bag/<bag>_<body>.bin
@@ -55,10 +55,16 @@ def bag(s, k, w):
     except tuple(ERRORS.values()) as e: x = (next(n for n, t in ERRORS.items() if isinstance(e, t)), e.args[0] if e.args else '')
     p = os.path.join(s['work'], 'bag', f'{k}_{w}.bin'); write(p + '.part', pickle.dumps(x)); os.replace(p + '.part', p)
 
+def studio(s):
+    """the slow part of into() in studio_add.py: the four archives of the studio room"""
+    sys.path.insert(0, s['studio']); import studio_add as A
+    try: return A, A.built(s['vicerpf'], s['game'], os.path.join(s['work'], 'studio'))
+    except A.ERRORS as e: return A, e
+
 def everything(s, spec):
     w = s['work']; log = []; got = {}; archives = []; lists = {}
     with concurrent.futures.ThreadPoolExecutor(2) as parts, concurrent.futures.ThreadPoolExecutor(s['workers']) as pool:
-        first = {n: parts.submit(child, n, spec) for n in ('sign', 'backpacks') if s[n]}
+        first = {n: parts.submit(child, n, spec) for n in ('sign', 'backpacks') if s[n]}; room = parts.submit(studio, s) if s.get('studio') else None
         if s['street']:
             P = street_tools(s); jobs = {f'ws_bag_{k}_{b}': (pool.submit(child, 'bag', spec, k, b), os.path.join(w, 'bag', f'{k}_{b}.bin')) for k, r in load(os.path.join(P.HERE, 'bags.json'))['bags'].items() for b in r['bodies']}
             def built(src, shells, r, body, name):
@@ -85,6 +91,20 @@ def everything(s, spec):
                 rpf, files, made, n = street; archives += [[P.ENTRY, rpf], *([x + '.zmt', p] for x, p in zip(P.LISTS, files))]
                 got['street'] = {'data': 3 + n, 'common': more, 'bags': made}; log.append(f'  bags of the street: {len(made)} bags, {n} models')
             except (P.B.Unknown, RuntimeError, OSError, ValueError, KeyError, AssertionError) as e: log.append(f'  bags of the street: left out ({e})')
+        if room:                # as into() in studio_add.py: its lines go to the end of the lists, also of those the store sign changed
+            got['studio'] = {'data': 0, 'common': 0}; A, files = room.result()
+            try:
+                if isinstance(files, Exception): raise files
+                more = 0; new = {}
+                for m in (A.ROOMS, A.AREA):
+                    if m in lists:
+                        with open(lists[m], 'rb') as f: t = f.read()
+                    else: t = A.run(s['vicerpf'], 'cat', '--exe', s['exe'], f"{s['common']}/{A.h(m)}", exe=s['exe']); more += 1
+                    new[m] = A.listed(t, m)
+                n = A.inside(s['vicerpf'], s['exe'], files)
+                for m, t in new.items(): lists[m] = p = os.path.join(w, 'studio', 'changed', *m.split('/')); write(p, t)
+                archives += [[e, p] for e, p in files]; got['studio'] = {'data': n, 'common': more}; log.append(f'  studio room: {len(files)} archives')
+            except A.ERRORS as e: log.append(f'  studio room: left out ({e}); the plugin shows its own room, as before')
     common = os.path.join(w, 'common'); shutil.copytree(s['commons'], common)
     for name, p in lists.items(): q = os.path.join(common, *name.split('/')); os.makedirs(os.path.dirname(q), exist_ok=True); shutil.copyfile(p, q)
     save(os.path.join(w, 'result.json'), {'archives': archives, 'common': common, 'lists': sorted(lists), 'log': log,

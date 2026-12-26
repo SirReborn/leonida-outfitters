@@ -1,4 +1,4 @@
-"""outfitnodes.py (outfits-native-1, 2026-12-14): the outfit sections under the game's Outfits category.
+"""outfitnodes.py: the outfit sections under the game's Outfits category.
 
     python -I outfitnodes.py <in catalog_shop_sp.zmt> <out.zmt> <nodes.tsv>
 

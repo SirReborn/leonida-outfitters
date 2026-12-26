@@ -519,7 +519,8 @@ void storeFace(const Ped& ped, const Player& who) {
         vh::invoke<void>(kFreeSet, set);
     }
     vh::invoke<int32_t>(kMarks, ped, static_cast<uint64_t>(3), static_cast<uint64_t>(0));
-    ws::log("face: %s: full face make-up had taken the chosen brows / lashes off: back on (brows %08X, lashes %08X)%s", who.name, who.keep.last.part[0].item, who.keep.last.part[1].item, ok ? "" : ", NOT stored");
+    ws::log("face: %s: %s: back on (brows %08X, lashes %08X, brow color %08X, eyes %08X, lash color %08X)%s", who.name,
+            who.keep.given ? "the game had put Lucia's own brows / lashes on him, his" : "full face make-up had taken the chosen brows / lashes off", who.keep.last.part[0].item, who.keep.last.part[1].item, who.keep.last.part[2].item, who.keep.last.part[3].item, who.keep.last.part[4].item, ok ? "" : ", NOT stored");
 }
 bool putNow(const Ped& ped, uint32_t item, Key key, bool freshKey, bool load) {
     if ((freshKey || !key.lo) && !buildKey(ped, item, &key)) return false;
@@ -528,27 +529,35 @@ bool putNow(const Ped& ped, uint32_t item, Key key, bool freshKey, bool load) {
     return true;
 }
 facekeep::Face<Piece> g_face;
+int g_copyLines[2];
 void keepFace(const Ped& ped, Player& who, const std::vector<Piece>& worn) {
     const auto face = facekeep::read(worn);
     const uint64_t now = GetTickCount64();
     unsigned put = 0;
     const Piece* from = nullptr;
+    who.keep.jason = who.keepCopy.jason = who.id == ws::kJason;
     if (who.preview) {
         const salon::Tile t = salon::tile();
 
-        put = who.keepCopy.step(now, g_face, face, facekeep::Tile{t.item, t.cls});
+        facekeep::OnCopy::Say say;
+        put = who.keepCopy.step(now, g_face, face, facekeep::Tile{t.item, t.cls}, &say);
+
+        const auto& l = who.keepCopy.last;
+        if (say != who.keepCopy.kNothing && g_copyLines[say == who.keepCopy.kMissed]++ < 15)
+            ws::log("face: %s, the page's copy: tile %08X took the chosen brows / lashes off: %s after %llu ms (%d tries, taken off again %d times)", who.name, l.item,
+                    say == who.keepCopy.kBack ? "back on" : "STILL OFF when it was left", (unsigned long long)l.ms, l.tries, l.falls);
         from = g_face.part;
     } else {
         const bool open = std::any_of(std::begin(g_copies), std::end(g_copies), [](const Copy& c) { return c.at != 0; });
         const auto what = who.keep.step(now, open, face, &put);
         from = who.keep.owed;
         g_face = face;
-        for (int i = 0; i < 2; i++) if (who.keep.sure && who.keep.owed[i].item) g_face.part[i] = who.keep.owed[i];
+        for (int i = 0; i < facekeep::kKinds; i++) if (who.keep.sure && who.keep.owed[i].item) g_face.part[i] = who.keep.owed[i];
         if (what == who.keep.kBack) storeFace(ped, who);
         if (what == who.keep.kGaveUp) ws::log("face: %s: the chosen brows / lashes do not stay on with this full face make-up", who.name);
         if (what != who.keep.kNothing) who.keep.drop();
     }
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < facekeep::kKinds; i++)
         if (put & (1u << i)) putNow(ped, from[i].item, from[i].key, (who.preview ? who.keepCopy.tries : who.keep.tries) > 3, true);
 }
 
@@ -570,7 +579,7 @@ bool ready() {
     if (!g_base) return false;
     state = 2;
     const auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(g_base + reinterpret_cast<IMAGE_DOS_HEADER*>(g_base)->e_lfanew);
-    if (getGameVersion() != ws::kGameBuild || nt->OptionalHeader.SizeOfImage != kImageSize) { ws::log("body: NOT on: not game build 1.0.2.1"); return false; }
+    if (getGameVersion() != ws::kGameBuild || nt->OptionalHeader.SizeOfImage < kImageSize) { ws::log("body: NOT on: not game build 1.0.2.1"); return false; }
     const struct { const char* name; uint64_t rva; const uint8_t* sig; size_t n; } sigs[] = {
         {"resolve", kResolveRva, kResolveSig, sizeof kResolveSig}, {"meta", kMetaRva, kMetaSig, sizeof kMetaSig},
         {"handle of entity", kHandleOfRva, kHandleOfSig, sizeof kHandleOfSig}, {"resident", kResidentRva, kResidentSig, sizeof kResidentSig},
@@ -609,7 +618,7 @@ void tick() {
     if (++c.n == 1800) ws::detail("body: cost with the wardrobe %s: %.1f microseconds a frame on average, %.0f at most", open ? "open" : "closed", c.sum / c.n, c.most);
 }
 
-bool footwear(const Ped& ped, std::vector<viewlogic::Piece>* worn, std::string* others) {
+bool wearsOnFeet(const Ped& ped, std::vector<viewlogic::Piece>* worn, std::string* others) {
     static std::vector<Piece> buf(512);
     worn->clear();
     if (g_fault || !ready()) return false;

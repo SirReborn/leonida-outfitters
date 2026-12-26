@@ -27,6 +27,7 @@ enum Kind : uint8_t {
     X(Salon,          kTick,  0, "salon page: every frame") \
     X(Tattoo,         kTick,  0, "tattoo page: every frame") \
     X(TattooStudio,   kTick,  0, "tattoo page of a real studio") \
+    X(RealSalon,      kTick,  0, "salon page of a real salon") \
     X(Studio,         kTick,  0, "way to the room and back") \
     X(Phone,          kTick,  0, "phone calls held") \
     X(Room,           kTick,  0, "white room: light and rest") \
@@ -61,7 +62,7 @@ enum Kind : uint8_t {
     X(RoomProp,       kFiber, 0, "white room: one prop") \
     X(RoomHelper,     kFiber, 0, "white room: helpers") \
     X(Worker,         kFiber, 0, "worker: moves, room, visits") \
-    X(EarlyThread,    kFiber, 0, "start thread (vest)") \
+    X(EarlyThread,    kFiber, 0, "start threads (vest, eye looks)") \
     X(Keys,           kStep,  0, "key presses") \
     X(HookCarrier,    kHook,  4, "hook: PLAYER_PED_ID / DOES_ENTITY_EXIST (page only)") \
     X(HookCashBefore, kHook,  4, "hook: cash list, before (page only)") \
@@ -78,6 +79,8 @@ enum Kind : uint8_t {
     X(HookCopySet,    kHook,  0, "hook: look copied (tattoo page)") \
     X(HookKinds,      kHook,  0, "hook: kinds of a kit (tattoo page)") \
     X(HookCopyWorn,   kHook,  0, "hook: worn clothes copied") \
+    X(HookVestOff,    kHook,  0, "hook: vest off at 0 armour") \
+    X(HookEyeLooks,   kHook,  0, "hook: eye look table, once at the start") \
     X(HookWornPieces, kHook,  3, "hook: worn pieces for the page") \
     X(HookRingInfo,   kHook,  3, "hook: item info for the ring camera") \
     X(HookBone,       kHook,  6, "hook: bone check") \

@@ -31,7 +31,7 @@
 
 
 <p align="center">
-  <img src="docs/images/readme/cards.png" width="100%" alt="NPC kıyafetleri: 24.000'den fazla parça ve 2.300'den fazla komple kıyafet. Salon: saç, tırnak, makyaj ve piercing için 2.100'den fazla görünüm. Dövme stüdyosu: Jason ve Lucia için 1.500'den fazla dövme.">
+  <img src="docs/images/readme/cards.png" width="100%" alt="NPC kıyafetleri: 24.000'den fazla parça ve 3.100 komple kıyafet. Salon: saç, tırnak, makyaj, kontakt lens ve piercing için 2.800'den fazla görünüm. Dövme stüdyosu: Jason ve Lucia için 1.500'den fazla dövme.">
 </p>
 
 <br><br>
@@ -58,7 +58,7 @@ Ana yayın, üç sürümün tamamını içerir. Kurulum sırasında istediğiniz
 <td><img src="docs/images/readme/disc-store_clothes_thrift.png" width="44" align="left" hspace="10" vspace="8" alt="Giyim mağazası amblemi"> <b>Oyunun mağazalarında</b><br>Her şubenin bölgesine göre seçilmiş kendi stoku var</td>
 </tr>
 <tr>
-<td><img src="docs/images/readme/disc-store_barber.png" width="44" align="left" hspace="10" vspace="8" alt="Berber amblemi"> <b>Tüm salon stilleri ve dövmeler</b><br>Saç, makyaj, tırnak, piercing, grillz</td>
+<td><img src="docs/images/readme/disc-store_barber.png" width="44" align="left" hspace="10" vspace="8" alt="Berber amblemi"> <b>Tüm salon stilleri ve dövmeler</b><br>Saç, makyaj, tırnak, kontakt lens, piercing, grillz</td>
 <td><img src="docs/images/readme/disc-store_tattoo.png" width="44" align="left" hspace="10" vspace="8" alt="Dövme amblemi"> <b>Salonlarda ve dövme stüdyolarında</b><br>Saç, makyaj, tırnak, piercing, grillz</td>
 </tr>
 <tr>
@@ -70,7 +70,7 @@ Ana yayın, üç sürümün tamamını içerir. Kurulum sırasında istediğiniz
 <td><img src="docs/images/readme/disc-ambient_treasure_chest.png" width="44" align="left" hspace="10" vspace="8" alt="Sandık amblemi"> <b>Bulunacak kıyafetler</b><br>Dünyada 530 nokta, devamı gelecek</td>
 </tr>
 <tr>
-<td><img src="docs/images/readme/disc-house.png" width="44" align="left" hspace="10" vspace="8" alt="Ev amblemi"> <b>Kendine ait beyaz oda</b><br>Kıyafet, Salon ve Dövme Stüdyosu için</td>
+<td><img src="docs/images/readme/disc-house.png" width="44" align="left" hspace="10" vspace="8" alt="Ev amblemi"> <b>Kendine ait, döşenmiş stüdyo</b><br>Kıyafet, Salon ve Dövme Stüdyosu için</td>
 <td><img src="docs/images/readme/disc-store_mall.png" width="44" align="left" hspace="10" vspace="8" alt="Mağaza amblemi"> <b>Kendi mağazamız</b><br>Ocean Beach'te, Leonida Outfitters</td>
 </tr>
 <tr>
@@ -93,10 +93,10 @@ Ana yayın, üç sürümün tamamını içerir. Kurulum sırasında istediğiniz
 <p><img src="docs/images/readme/head-install.png" width="100%" alt="02 Kurulum"></p>
 
 **Gerekenler:** PC'de Xbox Series için GTA VI, **1.0.2.1** sürümü ve bir mod yükleyici:
-[ViceHook](https://github.com/0x000NULL/vicehook) veya [VISE 0.9.10](https://github.com/letilav0/VISE/releases/tag/v0.9.10).
+[ViceHook](https://github.com/0x000NULL/vicehook) veya [VISE 1.0.0](https://github.com/letilav0/VISE/releases/tag/v1.0.0).
 
 1. Oyunu kapatın.
-2. Zip dosyasını [Releases](../../releases/latest) sayfasından indirin ve tamamını herhangi bir klasöre çıkarın: dosyaya sağ tıklayıp **Tümünü ayıkla**'yı seçin.
+2. Zip dosyasını [Releases](../../releases/latest) sayfasından indirin ve tamamını yeni, boş bir klasöre çıkarın: dosyaya sağ tıklayıp **Tümünü ayıkla**'yı seçin.
 3. **Install.bat** dosyasına çift tıklayın, **Wardrobe Studio**, **Immersive** veya **Immersive + Pause Menu** seçeneğini belirleyin ve adımları izleyin. Kurucu ne yapacağını söyler ve onayınızı bekler.
 4. Pencerede DONE yazdığında, hangi program için kurulum yaptığı da belirtilir. Oyunu o programla başlatın ve hikâye kaydınızı yükleyin.
 
@@ -110,11 +110,11 @@ Dosyaları elle kopyalamayın: derleme adımı olmadan oyunda hiçbir şey gör�
 <summary><b>Tüm gereksinimler ve hangi mod yükleyicinin kullanılacağı</b></summary>
 
 - Windows 10 veya 11, 64 bit. Proton veya Wine ile Linux: aşağıdaki **Linux'ta** bölümüne bakın.
-- Kurulum sırasında yaklaşık 2,5 GB, başka bir modla birleştiriyorsa 3,5 GB boş disk alanı. Yaklaşık 570 MB kullanımda kalır; buna değiştirdiği dosyaların yedekleri eklenir.
+- Kurulum sırasında yaklaşık 2,5 GB, başka bir modla birleştiriyorsa 3,5 GB boş disk alanı. Yaklaşık 590 MB kullanımda kalır; buna değiştirdiği dosyaların yedekleri eklenir.
 - **Önceden kurulmuş bir mod yükleyici:** [ViceHook](https://github.com/0x000NULL/vicehook) veya
   Kerosene ile gelen kopyası. İkisi de `mods` klasörünüzdeki `ViceHook.dll` adlı bir dosyadır ve orada yalnızca biri bulunabilir.
   Yükleyici indirmeye dahil değildir. Eksikse Install.bat, dosyayı koyabilmeniz için doğru klasörü açar.
-- **Ya da [VISE 0.9.10](https://github.com/letilav0/VISE/releases/tag/v0.9.10).** VISE 0.9.8, 0.9.1 ve 0.8.0 da çalışır. Lütfen 0.9.0 kullanmayın:
+- **Ya da [VISE 1.0.0](https://github.com/letilav0/VISE/releases/tag/v1.0.0).** VISE 0.9.10, 0.9.8, 0.9.1 ve 0.8.0 da çalışır. Lütfen 0.9.0 kullanmayın:
   bu sürümde duraklatma menüsündeki Wardrobe Studio satırına tıklamak hiçbir şey yapmayabilir. Daha yeni sürümler henüz denenmedi.
   Çalışan en eski sürüm 0.6.2'dir.
 - Yükleyici olarak VISE kullanıldığında eklenti dosyalarımız VISE'ın `plugins` klasörüne gider. `mods` klasöründe gerçek bir `ViceHook.dll`
@@ -176,7 +176,7 @@ notlarında VirusTotal sonucu ve zip dosyasının SHA-256 değeri bulunur. Yaln�
 <details>
 <summary><b>Güncelleme</b></summary>
 
-Yeni zip dosyasını çıkarın ve içindeki **Install.bat** dosyasını çalıştırın. Önce eski sürümü kaldırmanız gerekmez. Ayarlarınız ve
+Yeni zip dosyasını yeni bir klasöre çıkarın ve içindeki **Install.bat** dosyasını çalıştırın. Önce eski sürümü kaldırmanız gerekmez. Ayarlarınız ve
 kıyafetleriniz korunur.
 
 **Eski Wardrobe Studio'dan mı geliyorsunuz?** Aynısını yapın ve kurucu sorduğunda Wardrobe Studio'yu seçin.
@@ -295,16 +295,18 @@ Uninstall.bat hangisini istediğinizi sorar:
 
 Duraklatma menüsü sayfalarında:
 - **Kıyafet:** birden fazla seçeneği olan parçalarda yukarı ve aşağı, içine sokulmuş veya açık gibi **Wear Style** (giyim stili)
-  seçeneğini değiştirir. İç çamaşırına kadar soyunmak için **Take Off All** düğmesini basılı tutun. Daha yakından bakmak için sol fare tuşunu basılı tutun.
+  seçeneğini değiştirir. İç çamaşırına kadar soyunmak için **Take Off All** düğmesini basılı tutun. Daha yakından bakmak için sol, uzaklaşmak için sağ fare tuşunu basılı tutun.
 - **Dövme Stüdyosu:** tüm dövmeleri tek seferde çıkarmak için **Remove All Tattoos** düğmesini basılı tutun. Bu düğme oyunun kendi dövme
   stüdyolarında da vardır; orada her dövme için oyunun fiyatı alınır.
-- **Salon ve Dövme Stüdyosu:** uzaklaşmak için sağ, yakınlaşmak için sol fare tuşunu basılı tutun. Tırnaklarda diğer eli görmek için
-  **H** tuşuna basın.
+- **Salon ve Dövme Stüdyosu:** uzaklaşmak için sağ, yakınlaşmak için sol fare tuşunu basılı tutun. Tırnaklarda diğer eli, ayak tırnaklarında
+  diğer ayağı görmek için **H** tuşuna basın.
 
 Eklentinin yanındaki `WardrobeStudio.ini` dosyasında (önce oyunu kapatın):
 
 | Ayar | Bölüm | Ne yapar |
 |---|---|---|
+| `studio_real=1` | `[Shop]` | 0: döşenmiş stüdyo yerine düz beyaz oda |
+| `studio_real_brightness=0` | `[Shop]` | Döşenmiş stüdyonun ne kadar daha parlak olacağı, 0 ile 40 arası |
 | `room_brightness=15` | `[Shop]` | Beyaz odanın parlaklığı, 0 ile 20 arası |
 | `own_room=1` | `[Shop]` | 0 olursa sayfalar bir garajda açılır |
 | `wear_styles=1` | `[Shop]` | 0: yukarı ve aşağı, Wear Style'ı değiştirmez |
@@ -326,7 +328,6 @@ Eklentinin yanındaki `WardrobeStudio.ini` dosyasında (önce oyunu kapatın):
 - **Bazı NPC kıyafetleri başka vücutlar için yapıldığından iç içe geçer veya havada durur.** Bir parçayı almadan önce önizleyin. Duraklatma menüsü
   sayfalarında henüz düzgün oturmayanlar **Experimental** (deneysel) bölümündedir; onları yine de giyebilirsiniz. Immersive mağazaları bunların
   çoğunu satmaz. Daha iri vücutlar için yapılmış kıyafetler yalnızca oradaki kendi mağazamızda, Big Fit reyonunda bulunur.
-- **İki Immersive sürümünde dövmeler:** oyunun dövme stüdyolarında yeni dövme, altındaki eski dövmenin yerini henüz almıyor.
 - **Dünyadaki kıyafetler erken bir sürümdür.** Yeni noktalar eklenecek, bazıları taşınacak.
 - **Oyun başladıktan sonraki ilk açılış** testlerde bir kez başarısız oldu (duraklatma menüsü sayfaları); yeniden açtığınızda gelir.
 - Bazı kıyafetler oyunun kendi hikâye kıyafetlerini kullanır. Mod kuruluyken bunların kilidi baştan açıktır.
@@ -424,6 +425,9 @@ Türkçe çeviri: **bugycugy**.
 - **[Kerosene](https://github.com/ACDevkit/Kerosene)**, ACDevkit ve Kerosene katkıcıları (MIT): beyaz odayı oluşturan kod.
 - **[vicerpf](https://github.com/0x000NULL/vicerpf)**, Ethan Aldrich (MIT): eklenen oyun arşivlerinin arkasındaki yöntem.
 - **[Figtree](https://github.com/erikdkennedy/figtree)**, Figtree Project Authors (SIL OFL 1.1): mesajların yazı tipi.
+- Bazı tırnak desenleri eski kitap resimlerinden ve ücretsiz fotoğraflardan çizildi; aralarında
+  [Biodiversity Heritage Library](https://www.biodiversitylibrary.org/) taramaları da var ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/); değişiklik yapıldı).
+  Tüm resimler [setup/THIRD-PARTY.md](setup/THIRD-PARTY.md) dosyasında listelenir.
 
 Tüm lisans metinleri indirmenin içindedir: `THIRD-PARTY.txt` ve `licenses` klasörü.
 Kurucu ayrıca Python 3.12.10 (python.org, değiştirilmemiş) ve küçük değişikliklerle vicerpf kullanır

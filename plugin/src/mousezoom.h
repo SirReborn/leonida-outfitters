@@ -56,6 +56,6 @@ struct RoomWalls {
 namespace mousezoom {
 void walls(const RoomWalls& w);
 void widen(uint64_t scene, bool stands);
-bool tick(bool stands, bool right = true);
+bool tick(bool stands, bool right = true, bool tiles = false);
 
 }

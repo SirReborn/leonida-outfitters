@@ -15,9 +15,11 @@
 #include "handview.h"
 #include "pagecall.h"
 #include "room.h"
+#include "salonpress.h"
 #include "salonway.h"
 #include "studio.h"
 #include "ui.h"
+#include "viewfix.h"
 #include "third_party/kerosene/spawn.h"
 
 namespace salon {
@@ -69,6 +71,7 @@ int g_polls = 0, g_closeTries = 0, g_modelsOpen = 0, g_idleFrames = 0, g_missing
 uint64_t g_upAt = 0, g_seatedAt = 0;
 Ped g_clone{};
 uint32_t g_item = 0, g_itemClass = 0;
+viewlogic::Section g_section;
 viewlogic::Kind g_itemKind = viewlogic::kNone;
 salonway::Look g_lastLook{};
 salonway::Trail g_trail{};
@@ -84,6 +87,7 @@ bool yes(uint64_t v) { return (v & 0xFF) != 0; }
 Vector3 vec(float x, float y, float z) { return Vector3{x, y, z, 0.f}; }
 void to(int state) { g_since = ws::now(); g_state = state; }
 void finish(const char* f, ...) {
+    salonpress::end();
     char m[300];
     va_list a;
     va_start(a, f);
@@ -105,11 +109,21 @@ Look look(uint64_t c) {
     l.bits = l.scene ? f32(l.scene + 0x80) : 0;
     return l;
 }
+bool isChair(const Entity& e);
 Ped clonePed(uint64_t scene) {
     Ped p{};
     const uint64_t o = scene ? f64(scene + 0xF8) : 0;
     if (pagecall::typeHash(o) == kCloneHash) p.a = f64(o + 0x50), p.b = f64(o + 0x58);
     return p;
+}
+
+Entity chairOf(uint64_t scene) {
+    Entity e = g_chair;
+    if (!ws::exists(e)) {
+        const uint32_t pin = scene ? f32(scene + 0x130) : 0;
+        e = pin && ENTITY::IS_MAP_ENTITY_PINNED(pin) ? ENTITY::_GET_PINNED_MAP_ENTITY(pin) : Entity{};
+    }
+    return isChair(e) ? e : Entity{};
 }
 
 void trace(uint64_t c, const Look& l, uint64_t t) {
@@ -229,7 +243,7 @@ void step(uint64_t th) {
 void rememberChair() {
     SetEnvironmentVariableA(kChairVar, g_chair.valid() ? ws::fmt("%llx %llx", (unsigned long long)g_chair.a, (unsigned long long)g_chair.b).c_str() : nullptr);
 }
-bool isChair(const Object& e) {
+bool isChair(const Entity& e) {
     const uint64_t m = ws::exists(e) ? vh::invoke<uint64_t>(kGetEntityModel, e) : 0;
     return m == kChairModel || m == 0x1F7526F65BF39EC9ull;
 }
@@ -289,7 +303,7 @@ bool makeChair() {
             if (!loaded) WAIT(0);
         }
         if (loaded || round) break;
-        ws::log("salon: the model %08X did not load in 5 s: asked again", unsigned(kChairModel));
+        ws::log("salon: the model %08X did not load in 5 s: asked again", unsigned(kChairModel & 0xFFFFFFFFu));
         vh::invoke<void>(kModelDone, kChairModel);
         WAIT(250);
     }
@@ -324,6 +338,7 @@ bool start() {
     g_clone = Ped{};
     g_item = g_itemClass = 0;
     g_itemKind = viewlogic::kNone;
+    g_section = {};
     g_thread = 0;
     g_trail = {};
     g_lastLook = {};
@@ -425,8 +440,9 @@ void watch() {
     const uint64_t c = pagecall::object(g_found), t = ws::now() - g_since;
     if (!c) {
         handview::end("the page's controller is not there");
-        feet::tick(g_clone, false);
+        feet::tick(g_clone, false, viewfix::undresses());
         pagecall::keysOff();
+        salonpress::end();
         if (++g_missing < 120) return;
         g_closed = true;
         g_ours = false;
@@ -463,18 +479,21 @@ void watch() {
             const uint32_t cls = classOf(item);
             g_itemClass = cls;
             const viewlogic::Kind kind = viewlogic::kindOf(cls);
-            static const char* const name[] = {"not a nail style", "a nail style", "a toenail style"};
+            static const char* const name[] = {"for the face", "a nail style", "a toenail style", "chest hair", "armpit hair", "body hair", "leg hair"};
             if (kind != g_itemKind) ws::detail("salon: tile %08X, class %08X: %s", item, cls, name[kind]);
             g_itemKind = kind;
         }
-        handview::tick(ws::exists(g_clone) ? g_clone : me, g_itemKind, turn != 0);
+        const viewlogic::Kind part = g_section.see(g_itemKind, g_itemKind == viewlogic::kNone && g_itemClass != 0, f32(l.scene + 0xA4), ws::now());
+        handview::tick(ws::exists(g_clone) ? g_clone : me, part, item, turn != 0, part == viewlogic::kHand ? chairOf(l.scene) : Entity{});
     } else {
 
         if (!g_leaving || ui::faded() || g_sceneGone || g_closeTries || ws::now() - g_leaving > 2500) handview::end("the page is closing");
         pagecall::keysOff();
     }
+    salonpress::tick(g_found, standing, me, g_clone, g_item, g_itemClass);
 
-    feet::tick(g_clone, (standing && g_itemKind == viewlogic::kFoot) || handview::onFeet());
+    const bool byPage = viewfix::undresses();
+    feet::tick(g_clone, viewlogic::shoesOff(standing ? g_itemKind : viewlogic::kNone, byPage) || (!byPage && viewlogic::shoesOff(handview::shown(), false)), byPage);
     g_idleFrames = l.run == -1 ? g_idleFrames + 1 : 0;
     if (g_idleFrames >= kIdleFrames && (g_wasBusy || t > 3000)) {
         g_closed = true;

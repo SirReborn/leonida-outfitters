@@ -1,5 +1,6 @@
 // Wardrobe Studio: does the page zoom while the mouse button is held? Told once per page, for the log. Without the game. All rights reserved.
 #pragma once
+#include <cmath>
 #include <cstdint>
 
 struct ZoomWatch {
@@ -22,5 +23,15 @@ struct ZoomWatch {
         if (toldDead) return kNothing;
         toldDead = true;
         return kDead;
+    }
+};
+
+struct ZoomNowhere {
+    static constexpr int kFrames = 3;
+    int seen = 0;
+    static bool same(float idle, float zoom) { return idle > 0.5f && idle < 6.f && std::fabs(idle - zoom) < 0.01f; }
+    bool step(bool framings, bool settled, float idle, float zoom) {
+        seen = !framings && settled && same(idle, zoom) ? seen + 1 : 0;
+        return seen >= kFrames;
     }
 };

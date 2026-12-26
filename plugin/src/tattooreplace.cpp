@@ -346,6 +346,7 @@ void step(uint64_t th, const pagecall::Found& page) {
         const uint64_t s = readyService(th, page, &why, &failed);
         if (failed) return off("a script call failed");
         if (!s) {
+            if (pagecall::moved(page)) return;
             if (why != g_missed) ws::log("tattoo replace: item service not found: %s", why.c_str());
             g_missed = why;
             if (++g_misses > kMostMisses) off("the game's item service was not found", false);

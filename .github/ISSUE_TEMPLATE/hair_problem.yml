@@ -15,7 +15,7 @@ body:
     attributes:
       label: Mod version
       description: The version of the zip you downloaded, and which one you chose (Wardrobe Studio, Immersive or Immersive + Pause Menu).
-      placeholder: "for example: 2.2.0 Immersive"
+      placeholder: "for example: 2.3.0 Immersive"
     validations:
       required: true
   - type: dropdown

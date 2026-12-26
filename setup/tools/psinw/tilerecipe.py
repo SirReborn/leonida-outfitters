@@ -8,7 +8,7 @@ A wardrobe tile of a garment is no picture: it is a base colour, up to 4 tinted 
                               strengths 568FD269[i]; a value of the surface preset wins over the fabric's
     decoration_presets     -> first layer with a texture: texture +0x08, three inks +0x44 / +0x48 / +0x4C (bytes H S V A;
                               A = 255: the ink is used, 0: it is not). No ink used = a print in true colour.
-Version 2 (2026-12-22, all-tiles-1): learns from the game's own tiles in the same file, step by step (STEPS).
+Version 2: learns from the game's own tiles in the same file, step by step (STEPS).
 Not known: flag bits 0x02 0x08 0x10 0x20; the commonest value of the game's own tiles is written.
 """
 import colorsys

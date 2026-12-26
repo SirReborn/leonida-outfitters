@@ -132,7 +132,7 @@ bool menuOpen() {
 bool checkBuild() {
     const auto base = static_cast<uint8_t*>(getGameBase());
     const auto nt = base ? reinterpret_cast<IMAGE_NT_HEADERS64*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew) : nullptr;
-    if (nt && getGameVersion() == kBuild && nt->OptionalHeader.SizeOfImage == kImageSize) return true;
+    if (nt && getGameVersion() == kBuild && nt->OptionalHeader.SizeOfImage >= kImageSize) return true;
     util::log("NOT on: made for build %u, this is %u (image %X)", kBuild, unsigned(getGameVersion()), nt ? unsigned(nt->OptionalHeader.SizeOfImage) : 0u);
     return false;
 }

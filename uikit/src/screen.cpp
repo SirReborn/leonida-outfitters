@@ -1,4 +1,4 @@
-// UiKit 1.1.0 (one-menu-keys-1): "who has the screen" for our four mods, and the one table of default open keys per
+// UiKit 1.1.0: "who has the screen" for our mods, and the one table of default open keys per
 // layer. See ..\..\shared\uikit.h, sections "one menu at a time" and "keys per layer".
 #define UIKIT_BUILDING
 #include <windows.h>
@@ -50,12 +50,12 @@ void copyOut(const std::string& s, char* buf, int size) {
 
 // ---- keys per layer ----------------------------------------------------------------------------------------------
 // A key a layer itself uses. hard: pressing it does the layer's thing too, so none of our mods may use it (a key the
-// player picked is refused, as Reborn did before). soft: the layer uses it in some of its builds, or documents it while
-// players have used it with our mods without a clash (larp's F5 / F8 under Reborn 0.x): never one of our defaults, but
+// player picked is refused). soft: the layer uses it in some of its builds, or documents it while
+// players have used it with our mods without a clash (larp's F5 / F8): never one of our defaults, but
 // a key the player picked themselves is kept.
 struct LayerKey { int vk; bool hard; const char* who; };
 const LayerKey kVictoryKeys[] = {
-    {VK_F1, false, "VIctory's own overlay"},  // VIper's mod guide (refs\_incoming\viper, writing-a-mod.md), 2026-11
+    {VK_F1, false, "VIctory's own overlay"},  // VIper's mod guide, 2026-11
     {0, false, nullptr}};
 const LayerKey kDarnerKeys[] = {  // darner keys, as other mods list them
     {VK_F1, true, "the darner settings"}, {VK_F2, true, "the darner FPS limit line"},
@@ -66,7 +66,7 @@ const LayerKey kLarpKeys[] = {  // larp and LarpCity (larpcity commits eca5641, 
     {VK_F6, true, "freeing the mouse in larp"}, {VK_F7, true, "first person in larp"},
     {VK_F8, false, "the vehicle camera setting in larp"}, {VK_F9, true, "the performance display in larp"},
     {VK_F10, true, "the larp settings"}, {0, false, nullptr}};
-const LayerKey kVodkaKeys[] = {  // VODKA's README and source (Reborn ui.cpp, read 2026-12-09)
+const LayerKey kVodkaKeys[] = {  // VODKA's README and source
     {VK_F5, true, "Vodka's Force On-Foot toggle"}, {VK_F6, true, "Vodka's cursor lock"},
     {VK_F7, true, "Vodka's first-person view"}, {VK_F8, true, "Vodka's vehicle camera auto-center"},
     {VK_F9, true, "Vodka's performance HUD"}, {VK_F10, true, "Vodka's settings menu"},
@@ -81,14 +81,11 @@ const LayerKey* layerKeys(int layer) {
 }
 
 // The default keys, one row per layer, in UI_KEY_* order:
-//   World Builder, Animation menu, Reborn menu, Reborn clean recording, Ghost Observer, Noclip, First Person,
+//   World Builder, Animation menu, five reserved keys,
 //   Wardrobe Studio menu, Wardrobe Studio re-apply outfit.
-// User decision 2026-12-14: F2 World Builder, F3 Animation menu, F4 Reborn on every layer where the layer leaves them
-// free; else the nearest free key for that mod on that layer only (darner). Reborn's other automatic keys stay off F2 /
-// F3 everywhere. Home and End are World Builder's and Wardrobe Studio's keys INSIDE their menus; a mod that is not on
+// F2 World Builder and F3 Animation menu on every layer where the layer leaves them free; else the nearest free key
+// for that mod on that layer only (darner). Home and End are World Builder's and Wardrobe Studio's keys INSIDE their menus; a mod that is not on
 // the screen does not act on its own keys while another of our menus is (uiScreenOwner), so they do not clash there.
-// To move Reborn back to F5 on larp: change the UI_LAYER_LARP row's third value to VK_F5 (F5 is larp's force on-foot
-// toggle in LarpCity builds since 2026-12-06: soft, see kLarpKeys).
 const int kDefaults[4][UI_KEY_COUNT] = {
     /* VIctory */ {VK_F2, VK_F3, VK_F4, VK_F8, VK_F9, VK_F11, VK_F5, VK_NEXT, VK_END},
     /* darner  */ {VK_F5, VK_F6, VK_F4, VK_F10, VK_F9, VK_F11, VK_F12, VK_NEXT, VK_END},

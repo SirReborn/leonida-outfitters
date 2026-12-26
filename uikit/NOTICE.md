@@ -1,6 +1,6 @@
 # UiKit: third-party material
 
-UiKit.dll is the drawing and input helper of Reborn, Animation menu, Wardrobe Studio and World Builder.
+UiKit.dll is the drawing and input helper of Wardrobe Studio, Animation menu and World Builder.
 
 ## ViceHook (MIT)
 

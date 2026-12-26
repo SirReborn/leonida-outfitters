@@ -69,7 +69,7 @@ bool ready() {
     const uint64_t base = reinterpret_cast<uint64_t>(getGameBase());
     if (!base) return false;
     const auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
-    const bool build = getGameVersion() == ws::kGameBuild && nt->OptionalHeader.SizeOfImage == kImageSize;
+    const bool build = getGameVersion() == ws::kGameBuild && nt->OptionalHeader.SizeOfImage >= kImageSize;
     if (build) {
         g_game = reinterpret_cast<Native>(base + kItemInfo);
         g_entry = nearpage::make(base, kImageSize, reinterpret_cast<void*>(perf::hooked<perf::kHookRingInfo, &onInfo>));

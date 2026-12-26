@@ -61,6 +61,12 @@ inline bool read(const std::string& text, Keys* out) {
     *out = k;
     return true;
 }
+
+inline void byPlace(Keys* k, int left, int right) {
+    const auto letter = [](int v) { return v >= 'A' && v <= 'Z'; };
+    if (!k->usual() || !letter(left) || !letter(right) || left == right) return;
+    k->left[0] = left, k->right[0] = right;
+}
 inline std::string text(const int (&set)[kMost]) {
     std::string r;
     for (const int k : set) {

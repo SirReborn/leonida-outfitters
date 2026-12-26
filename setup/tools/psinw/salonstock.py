@@ -7,7 +7,7 @@ sys.path.insert(0, T)
 from psin import u32, u64
 from psinedit import append, arr, last_block, set_arr
 from pricewrite import Price, COST_FREE, COST_SHOP_DEFAULT, M_BAC, COSTS_AT, T_COST, joaat
-from storewrite import Shop, R_INV, T_ENTRY, T_PAIR
+from storewrite import ITEM, Shop, R_INV, T_ENTRY, T_PAIR
 
 JASON, LUCIA, NAILS = 0x50D3744E, 0x1546FB62, 0x817A7937
 FREE_STORE = {JASON: 0x55FFE2D6, LUCIA: 0x67EE52E1}
@@ -20,6 +20,7 @@ NAIL_TAB = {'Manicure > Short Nails': SHORT, 'Extra Long Nails': XLONG, 'Manicur
 NAIL_ROW = {'928': XLONG, '929': XLONG, '932': SHORT, '933': LONG, '934': XLONG, '935': TOE}   # rows whose list tab names no tab or the wrong one (928 coffin nails, 929 claws: not short)
 HAIR, HAIR_COLOUR, BEARD_COLOUR, SPECIAL = 0x30EB82C6, 0x692ECC91, 0x3F76EDD7, 0x7A9FF002
 OUR_SPECIAL = {JASON: 0x4F42ED50, LUCIA: 0x7DFD3E12}
+BROW_COLOUR = 0x0A4178D5
 BEARDS, BEARDS_TEXT = 0x462ECB76, 'Beards & Stubble'
 TABS = {JASON: {'Short': 0x5E517CCD, 'Medium': 0x1604311A, 'Long': 0xD91927A4, 'Afros': 0x7FFC6334, 'Braids & Locs': 0x8A405A78,
                 'Full Beards': BEARDS, 'Goatees & Chins': 0x348A6614, 'Moustaches': 0xC0040E69},
@@ -31,6 +32,7 @@ COLOUR_TAB = {0x619BFE8A: 'Black', 0x13F7A829: 'Brown', 0x02088526: 'Blonde', 0x
               0x6AECB73E: 'Bleached', 0x79CF9F85: 'Redhead', 0xE5DAB467: 'Grey', 0x7D39E529: 'Dyed Warm', 0x1458D704: 'Dyed Cool', 0xE52974DA: 'Streaks & Tips', 0xE45B09D6: 'Black',
               0x10B5033B: 'Brown', 0xE3911A2C: 'Blonde', 0xF2A183B5: 'Platinum', 0x7A49A272: 'Bleached', 0x203FD07C: 'Redhead', 0x6CF6EA50: 'Grey', 0x480C6825: 'Dyed Warm',
               0xDBA1FAB1: 'Dyed Cool', 0xC10DB51E: 'Streaks & Tips'}
+COLOUR_TAB.update({0xAA67E59A: 'Black', 0xF409A2EE: 'Brown', 0xA98C0F9F: 'Blonde', 0x5A1F5F23: 'Platinum', 0x3857B0DE: 'Bleached', 0x8216CE0E: 'Redhead', 0x96CB5D2D: 'Grey', 0x44D62DBA: 'Dyed Warm', 0x51D21A18: 'Dyed Cool', 0xB306BA59: 'Streaks & Tips'})      # Brow Color: both characters, the salons and prices of the facial hair colours
 NOT_COSMETIC = {'432F5278'}                                        # a clothing record: the salon page cannot buy it
 
 
@@ -43,6 +45,22 @@ def salons():
             for r in tsv(RO + 'salons.tsv') if r['family'] == 'barber'}
 
 
+def more(S):
+    "more-looks.tsv: contacts, and Jason's make-up: the same pieces as Lucia's, which looks.tsv can name once only. who = both, Jason or Lucia"
+    p = RO + 'more-looks.tsv'; out = []
+    for r in tsv(p) if os.path.isfile(p) else ():
+        shops = [x.strip() for x in r['salons'].split(';')]; assert all(x in S for x in shops) and int(r['price']) > 0 and "Sara's Unisex" not in shops, r
+        for who in ('Jason', 'Lucia') if r['who'] == 'both' else (r['who'],):
+            out.append(({'who': who, 'kit': r[who.lower()], 'group': 'Contacts' if r['kind'] == 'contacts' else 'Make-Up', 'kind': r['kind'], 'price': r['price'], 'list_no': '', 'name': r['look'], 'tab': r['tab']},
+                        JASON if who == 'Jason' else LUCIA, shops))
+    return out
+
+
+def brow_more(who):
+    "salons beside those with facial hair that sell Brow Color to this character (brow-colour-salons.tsv)"
+    p = RO + 'brow-colour-salons.tsv'; return {r['name'] for r in tsv(p) if r['who'] == who} if os.path.isfile(p) else set()
+
+
 def wanted():
     "the rows to sell here: (row, tree, [salon names])"
     S, out = salons(), []
@@ -53,7 +71,7 @@ def wanted():
         if not any(inside): continue
         assert all(inside) and int(r['price']) > 0 and "Sara's Unisex" not in shops, r
         out.append((r, NAILS if r['group'] == 'Nails' and r['who'] == 'Lucia' else JASON if r['who'] == 'Jason' else LUCIA, shops))
-    assert len({r['kit'] for r, _, _ in out}) == len(out), 'a look twice'
+    out += more(S); assert len({(r['kit'], t) for r, t, _ in out}) == len(out), 'a look twice for one character'
     return out
 
 
@@ -66,7 +84,7 @@ def own_looks():
     "what the characters wear by nature: (piece, tree, salon names), free, in every salon that sells this kind to this character"
     S, out = salons(), []
     for o in tsv(RO + 'own.tsv') if os.path.isfile(RO + 'own.tsv') else ():
-        at = sorted({x for r, _, shops in wanted() if (r['who'], r['kind']) == (o['who'], o['kind']) for x in shops}); t = NAILS if o['kind'] == 'toenails' and o['who'] == 'Lucia' else JASON if o['who'] == 'Jason' else LUCIA
+        at = sorted({x for r, _, shops in wanted() if (r['who'], r['kind']) == (o['who'], o['kind']) or (o['kind'] == 'brow color' and r['group'] == 'Facial Hair') for x in shops} | (brow_more(o['who']) if o['kind'] == 'brow color' else set())); t = NAILS if o['kind'] == 'toenails' and o['who'] == 'Lucia' else JASON if o['who'] == 'Jason' else LUCIA
         assert at, o; out.append((int(o['item'], 16), t, at))
     return out
 
@@ -80,6 +98,12 @@ def names():
     return {int(r[0], 16): r[5] for r in L if len(r) > 5 and r[0][0] != '#' and r[5][:1] != '@'}
 
 
+def nail_counter():
+    "the nail tabs and groups the counters are built from: node -> (kind, pieces)"
+    L = [l.split('\t') for l in open(RO + 'nail_counter.tsv', encoding='utf-8').read().split('\n') if l and l[0] != '#']
+    return {int(k, 16): (int(kind, 16), [] if x == '-' else [int(i, 16) for i in x.split()]) for k, kind, x in L}
+
+
 def nail_tab(r): return NAIL_ROW.get(r['list_no']) or NAIL_TAB[r['tab']]
 
 
@@ -90,7 +114,8 @@ def main(base, out):
     nodes = {t: {k: (b, o) for b, o, k, _ in s.nodes(t)} for t in (JASON, LUCIA, NAILS)}
     if XLONG in nodes[NAILS]: sys.exit('the salons are in this base already')
     ents = lambda t, k: s.entries(*nodes[t][k])
-    raw = lambda t, k: (lambda x, n: [bytes(B[x[0]][x[1] + 24 * j:x[1] + 24 * j + 24]) for j in range(n)] if n else [])(p.ref(arr(B[nodes[t][k][0]], nodes[t][k][1] + 0x28)[0]), arr(B[nodes[t][k][0]], nodes[t][k][1] + 0x28)[1])
+    NC = nail_counter(); ents0 = ents; ents = lambda t, k: NC[k][1] if t == LUCIA and k in NC else ents0(t, k)      # the free page files nails by type and color, the counters keep their tabs
+    raw = lambda t, k: [struct.pack('<II16x', i, ITEM) for i in NC[k][1]] if t == LUCIA and k in NC else (lambda x, n: [bytes(B[x[0]][x[1] + 24 * j:x[1] + 24 * j + 24]) for j in range(n)] if n else [])(p.ref(arr(B[nodes[t][k][0]], nodes[t][k][1] + 0x28)[0]), arr(B[nodes[t][k][0]], nodes[t][k][1] + 0x28)[1])
     kids = lambda t, k: (lambda x, n: [u64(B[x[0]], x[1] + 8 * j) for j in range(n)] if n else [])(p.ref(arr(B[nodes[t][k][0]], nodes[t][k][1] + 0x18)[0]), arr(B[nodes[t][k][0]], nodes[t][k][1] + 0x18)[1])
     NB, EB, RB, PB = (last_block(p, t) for t in (T_NODE, T_ENTRY, 7, T_PAIR))
     def set_ents(b, o, E): set_arr(p, B[b], o + 0x28, EB, append(p, EB, b''.join(E)) if E else 0, len(E))
@@ -118,6 +143,7 @@ def main(base, out):
         for k in nodes[t]:
             if t in FREE_STORE and k != SIG_COLOUR:
                 for i in ents(t, k): at.setdefault((t, i), k)
+    at.update({(LUCIA, i): k for k, (_, L) in NC.items() for i in L})
     # ---- the game's own colours out of our shade tabs
     for t in (JASON, LUCIA):
         own, gone = set(ents(t, SIG_COLOUR)), set()
@@ -134,7 +160,7 @@ def main(base, out):
     for t in (JASON, LUCIA):
         for k in nodes[t]:
             if k in COLOUR_TAB:
-                for i in set(ents(t, k)) - real[t]: extra.append((i, t, k, SG[i][1] if i in SG else X17 if par[t][k] == HAIR_COLOUR else BS, None if cash(i) else SG[i][0] if i in SG else COLOUR_USD[COLOUR_TAB[k]]))
+                for i in set(ents(t, k)) - real[t]: extra.append((i, t, k, SG[i][1] if i in SG else X17 if par[t][k] == HAIR_COLOUR else sorted({*BS, *brow_more('Jason' if t == JASON else 'Lucia')}) if par[t][k] == BROW_COLOUR else BS, None if cash(i) else SG[i][0] if i in SG else COLOUR_USD[COLOUR_TAB[k]]))
         extra += [(i, t, SIG_COLOUR, SG[i][1] if i in SG else X17, SG[i][0] if i in SG else None) for i, k in s.pairs(*s.stock_record(t, FREE_STORE[t])[:2]) if k == SIG_COLOUR and i not in real[t]]
     OWN = own_looks(); mynails = {i for i, t, _ in OWN if t == NAILS}
     NODE = {0x58D3C6EF: SHORT, 0x63B06865: LONG, 0x7D49E857: TOE}; have = {i: k for k in nodes[NAILS] for i in ents(NAILS, k)}; ownnails = {int(r['kit'], 16) for r, t, _ in W if t == NAILS}
@@ -146,10 +172,10 @@ def main(base, out):
     for r, t, _ in W:
         if t == NAILS: i = int(r['kit'], 16); group.setdefault((nail_tab(r), at[LUCIA, i]), set()).add(i)
     for (tab, k), ids in group.items():
-        b, o = nodes[LUCIA][k]; E = [e for e in raw(LUCIA, k) if u32(e, 0) in ids]; assert len(E) == len(ids)
-        if u32(B[b], o + 4) == GROUP:
+        E = [e for e in raw(LUCIA, k) if u32(e, 0) in ids]; assert len(E) == len(ids)
+        if NC[k][0] == GROUP:
             assert k not in nodes[NAILS] and ids <= set(ents(LUCIA, k))
-            n = append(p, NB, bytes(B[b][o:o + 0x38])); set_arr(p, B[NB], n + 0x18, 0, 0, 0); set_ents(NB, n, E); tabs[tab][0].append(p.mkref(NB, n)); leaf = k
+            n = append(p, NB, struct.pack('<II48x', k, GROUP)); set_ents(NB, n, E); tabs[tab][0].append(p.mkref(NB, n)); leaf = k
         else: tabs[tab][1].extend(E); leaf = tab
         fresh.update({i: leaf for i in ids})
     for k, e in loose:
@@ -174,7 +200,9 @@ def main(base, out):
         set_stock(t, st, sorted(old + L, key=lambda x: x[0]))
     open(os.path.join(out, 'shop.zmt'), 'wb').write(p.build())
     # ---- prices
-    usds = {int(r['kit'], 16): int(r['price']) for r, _, _ in W}
+    usds = {}
+    for r, _, _ in W: assert usds.setdefault(int(r['kit'], 16), int(r['price'])) == int(r['price']), (r['kit'], 'two prices')      # one piece for both characters: one price
+    listed = len(usds)
     for i, _, _, _, u in extra:
         if u: assert usds.setdefault(i, u) == u, f'{i:08X}: two prices'
     for k, u in usds.items():
@@ -188,7 +216,7 @@ def main(base, out):
     shutil.copyfile(os.path.join(base, 'added.txt'), os.path.join(out, 'added.txt'))      # salon looks are style records, never in the clothing list
     with open(os.path.join(out, 'salon_plan.tsv'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('salon\twho\ttree\tstore\titem\tleaf\tprice\tname\n'); f.writelines('\t'.join(x) + '\n' for x in plan)
-    log.append(f'{len(W)} looks of the list, {len({i for i, *_ in extra})} others ({len(usds) - len(W)} got a price), {len(plan)} places in {len(add)} stock lists, {len(fresh)} at the nail counters'); print(out, '|', ' | '.join(log))
+    log.append(f'{len(W)} looks of the list, {len({i for i, *_ in extra})} others ({len(usds) - listed} got a price), {len(plan)} places in {len(add)} stock lists, {len(fresh)} at the nail counters'); print(out, '|', ' | '.join(log))
 
 
 if __name__ == '__main__': main(*sys.argv[1:3])

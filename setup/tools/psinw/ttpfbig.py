@@ -1,4 +1,4 @@
-"""Read and write texture stores (.ttpf, RDS5 / ETPF) of any size. salon-test-3's ttpfmulti.py for more than 28 pictures.
+"""Read and write texture stores (.ttpf, RDS5 / ETPF) of any size. Also for more than 28 pictures.
 Layout read from the game's own stores: words from +0x10; index at the next 256 bytes after them; it fills whole 4 KiB pages (raw);
 the chunks follow in hash order, virtual page = pages of the index. `python -I ttpfbig.py <store>...` rebuilds each and compares (all but the packer's spare padding)."""
 import struct, hashlib, sys, bisect

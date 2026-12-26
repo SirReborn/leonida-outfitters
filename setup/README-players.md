@@ -13,9 +13,9 @@ piece numbers, section names, our own piece names and prices, and our own pictur
 ## What you need
 - The game, version **1.0.2.1** (the setup checks it and stops if your version is different).
 - The Wardrobe Studio plugin in your `mods` folder (from the same download).
-- About **2 GB free disk space** while it runs (it leaves about 520 MB behind).
-- A mod loader: a `ViceHook.dll` in your `mods` folder (whichever one you use), or VISE 0.9.10. It is not in this download.
-  VISE 0.9.1 and 0.8.0 work too, and 0.6.2 is the oldest that works. With 0.9.0, a click on the Wardrobe Studio row in the pause menu may do nothing.
+- About **2.5 GB free disk space** while it runs, 3.5 GB if it merges with another mod (it leaves about 590 MB behind).
+- A mod loader: a `ViceHook.dll` in your `mods` folder (whichever one you use), or VISE 1.0.0. It is not in this download.
+  VISE 0.9.10, 0.9.8, 0.9.1 and 0.8.0 work too, and 0.6.2 is the oldest that works. With 0.9.0, a click on the Wardrobe Studio row in the pause menu may do nothing.
 - The game **closed**.
 
 ## Steps

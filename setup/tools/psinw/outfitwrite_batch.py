@@ -1,4 +1,4 @@
-"""outfitwrite_batch.py (outfits-native-1, 2026-12-14): tools/psinw/outfitwrite.py for thousands of outfits.
+"""outfitwrite_batch.py: tools/psinw/outfitwrite.py for thousands of outfits.
 
     python -I outfitwrite_batch.py <catalog_price_sp.zmt> <out.zmt> <outfits.tsv>
     python -I outfitwrite_batch.py --sequential <catalog_price_sp.zmt> <out.zmt> <outfits.tsv>   (= outfitwrite.py)

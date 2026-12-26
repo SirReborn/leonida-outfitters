@@ -98,7 +98,7 @@ bool ready() {
     if (!readable(g_base, 0x400)) return false;
     const uint32_t pe = *reinterpret_cast<const uint32_t*>(g_base + 0x3C);
     if (pe < 0x40 || pe > 0x1000 || !readable(g_base + pe, 0x60)) return false;
-    if (*reinterpret_cast<const uint32_t*>(g_base + pe + 8) != kStamp || *reinterpret_cast<const uint32_t*>(g_base + pe + 0x50) != kImageSize) return false;
+    if (*reinterpret_cast<const uint32_t*>(g_base + pe + 8) != kStamp || *reinterpret_cast<const uint32_t*>(g_base + pe + 0x50) < kImageSize) return false;
     bool ok = readable(g_base + kPedPool, 8);
     for (const Routine& r : kR) ok = usable(r) && ok;
     for (uint64_t n : kNatives)

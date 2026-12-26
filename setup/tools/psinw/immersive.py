@@ -69,10 +69,20 @@ def tsv(p):
         return list(csv.DictReader((l for l in f if not l.startswith('#')), delimiter='\t', quoting=csv.QUOTE_NONE))
 
 
+def shipped(d):
+    """the store folders this download holds, by its SHA256SUMS.txt; None = no such list (our own work folder). A new zip extracted over
+    an old folder leaves the old version's stores beside the new ones, and those must not count."""
+    top = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(d)))); at = os.path.relpath(os.path.abspath(d), top).replace(os.sep, '/') + '/'
+    try: names = [l.partition(' *')[2].strip() for l in open(os.path.join(top, 'SHA256SUMS.txt'), encoding='utf-8')]
+    except OSError: return None
+    return {n[len(at):].split('/')[0] for n in names if n.startswith(at)} or None
+
+
 def stores(d):
-    out = []
+    out, ours = [], shipped(d)
     for n in sorted(os.listdir(d)):
         p = os.path.join(d, n)
+        if ours is not None and n not in ours: continue  # left from an older version
         if not os.path.isfile(os.path.join(p, 'store.json')): continue
         c = json.loads(rd(p, 'store.json').decode('utf-8')); c['dir'], c['folder'] = p, n
         if c['kind'] == 'own':

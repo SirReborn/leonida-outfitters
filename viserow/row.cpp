@@ -16,7 +16,7 @@
 // pause menu itself. We ask; an older VISE refuses that question, then we ask again without it (askForRow). 0.9.8 also passes
 // a click on to the game again when we answer 0, so there we lay no hook on the click code.
 // How a copied row has to be treated was learned from ExtendedShops by iMex6K; the code here is our own.
-// Facts used: vi-native-db\FUNCTIONS.md "Pause menu app". All rights reserved. VISE SDK header: MIT, vise\.
+// All rights reserved. VISE SDK header: MIT, vise\.
 #include <windows.h>
 
 #include <atomic>

@@ -9,7 +9,7 @@ namespace bodyhide {
 void tick();
 bool copyStands();
 
-bool footwear(const Ped& ped, std::vector<viewlogic::Piece>* worn, std::string* others);
+bool wearsOnFeet(const Ped& ped, std::vector<viewlogic::Piece>* worn, std::string* others);
 void takeOff(const Ped& ped, uint32_t item);
 bool putOn(const Ped& ped, viewlogic::Piece piece, bool freshKey, bool load);
 void bareFeet(bool on);

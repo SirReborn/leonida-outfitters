@@ -4,7 +4,7 @@ numbers only: which copy of each triangle stays, which point falls onto which ne
 sits on the body, how its shoulder straps are laid and what they ride on. The shell is a clothing bag of the game: its
 structures stay, its points, triangles, pictures and name are replaced. A file with another hash is refused (Unknown):
 the caller leaves that bag out and keeps the rest.
-Layout: vi-native-db/FUNCTIONS.md, vicerpf docs/FORMAT.md "Models"; writing as sign_model.py (seen working in game)."""
+Layout: vicerpf docs/FORMAT.md "Models"; writing as sign_model.py (seen working in game)."""
 import base64, hashlib, json, math, struct, sys, zlib
 SYS, GFX, STEP = 0x50000000, 0x60000000, 0x10000
 class Unknown(Exception): pass

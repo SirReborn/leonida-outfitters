@@ -6,7 +6,9 @@
 #include "nativeshop.h"
 #include "autoadd.h"
 #include "cashsum.h"
+#include "camkit.h"
 #include "config.h"
+#include "handframe.h"
 #include "keptanswer.h"
 #include "mousezoom.h"
 #include "pagecall.h"
@@ -15,6 +17,8 @@
 #include "turnkeys.h"
 #include "scriptcode.h"
 #include "stallwatch.h"
+#include "scenefile.h"
+#include "viewagain.h"
 #include "zoomwatch.h"
 #include "takeoff.h"
 #include "takeoffall.h"
@@ -327,6 +331,8 @@ using Carrier = overhook::Slot;
 Carrier g_car[2] = {{kPlayerPedId, "PLAYER_PED_ID"}, {kDoesEntityExist, "DOES_ENTITY_EXIST"}};
 Carrier g_cash = {0x516AB3462C14431D, "INVENTORY_TRY_GET_ITEMS_BY_PATHSET_DEEP"};
 Carrier g_amount = {0x816B3FF0E9A2B799, "the amount of one item"};
+constexpr uint64_t kFileLoaded = 0x2B9FD3899FC53CA0ull, kFileLoad = 0xA0EA9D0D2682726Full;
+uint8_t *g_fileLoaded = nullptr, *g_fileLoad = nullptr;
 bool g_scanned = false, g_mhInit = false;
 void sayHook(const char* line) { ws::log("native shop: %s", line); }
 
@@ -400,8 +406,10 @@ bool buildThunks() {
 bool scanOnce() {
     const double t0 = msNow();
     std::unordered_map<uint64_t, uint8_t*> want{{kPlayerPedId, nullptr}, {kDoesEntityExist, nullptr}, {g_cash.id, nullptr},
-                                                {g_amount.id, nullptr}};
+                                                {g_amount.id, nullptr}, {kFileLoaded, nullptr}, {kFileLoad, nullptr}};
     scanNatives(want);
+    g_fileLoaded = want[kFileLoaded], g_fileLoad = want[kFileLoad];
+    if (!g_fileLoaded || !g_fileLoad) ws::log("wardrobe view: the natives for the camera file were not found: it is not kept loaded");
     g_cash.fn = want[g_cash.id];
     g_amount.fn = want[g_amount.id];
     for (Carrier& c : g_car) c.fn = want[c.id];
@@ -772,6 +780,7 @@ void release(uint64_t th, uint64_t c) {
 }
 
 constexpr uint32_t kFnCamPush = 0x3A9A7F;
+constexpr uint32_t kFnViewRules = 0x761BA0;
 constexpr float kPitchMin = -0.30f, kPitchMaxTop = 0.30f, kFloorGap = 0.20f;
 constexpr uint32_t kInputLookLr = 0xA987235Fu;
 std::atomic<float> g_rendZ{0.f}, g_rendPitch{0.f}, g_rendHead{0.f};
@@ -790,13 +799,217 @@ uint64_t g_camMovedAt = 0;
 float g_camPitchWas = 0.f, g_camHeadWas = 0.f, g_camDistWas2 = 0.f;
 uint64_t g_camZoomAt = 0, g_camOverAt = 0;
 bool g_camZoomWas = false;
-int g_zoomLines = 0;
+ZoomNowhere g_zoomNowhere;
+uint64_t g_zoomOurs = 0;
 std::atomic<bool> g_zoomed{false};
 std::atomic<uint64_t> g_zoomReadAt{0};
 ZoomWatch g_zoomWatch;
 bool writeBytes(uint64_t p, const void* in, size_t n) {
     if (p < 0x10000 || p > 0x7FFFFFFFFFFFull) return false;
     __try { memcpy(reinterpret_cast<void*>(p), in, n); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+uint64_t zoomFocus(uint64_t scene) { return uint64_t(f32(scene + 0x8C)) << 32 | f32(scene + 0x84); }
+float dist20(uint64_t slot) { float d = 0.f; if (slot) fastRead(slot + 0x20, &d, 4); return d; }
+
+ViewAgain g_viewAgain;
+SceneFile g_sceneFile;
+uint64_t g_sceneFileAt = 0;
+
+uint64_t fileNative(uint8_t* handler) {
+    uint64_t arg[4] = {SceneFile::kFile}, ret[4] = {};
+    struct { uint64_t *args, *ret; int32_t argc, cells; } ctx{arg, ret, 1, 4};
+    reinterpret_cast<void (*)(void*)>(handler)(&ctx);
+    return ret[0];
+}
+int32_t g_homeIdx = -1;
+SceneFile::Home homeWardrobe() {
+    List L;
+    if (readList(g_R, L)) return SceneFile::kUnknown;
+    if (g_homeIdx < 0 || g_homeIdx >= L.count || !isObj(slotOf(L, g_homeIdx), g_rW))
+        for (g_homeIdx = L.count - 1; g_homeIdx >= 0 && !isObj(slotOf(L, g_homeIdx), g_rW);) --g_homeIdx;
+    return g_homeIdx < 0 ? SceneFile::kUnknown : f64(slotOf(L, g_homeIdx) + 0x128) ? SceneFile::kHolds : SceneFile::kFree;
+}
+
+void holdSceneFile() {
+    if (!cfg::viewAgain || !g_fileLoaded || !g_fileLoad) return;
+    const auto home = homeWardrobe();
+    const int say = g_sceneFile.step((fileNative(g_fileLoaded) & 0xFF) != 0, home);
+    fileNative(g_fileLoad);
+    const uint64_t ms = GetTickCount64() - g_sceneFileAt;
+    if (say & SceneFile::kHomeLetGo) ws::log("wardrobe view: the wardrobe at home gave the camera file back %llu ms after our preload: kept for our page", ull(ms));
+    if (say & SceneFile::kGone && g_sceneFile.losses <= 6)
+        ws::log("wardrobe view: the camera file was GONE %llu ms after our preload (the wardrobe at home: %s): asked for again", ull(ms),
+                home == SceneFile::kHolds ? "holds it" : home == SceneFile::kFree ? "holds nothing" : "not known");
+    if (say & SceneFile::kBack) {
+        g_viewAgain = {};
+        if (g_sceneFile.losses <= 6) ws::log("wardrobe view: the camera file is back after %llu ms", ull(ms));
+    }
+}
+struct ViewSeen { uint64_t at = 0; uint32_t v[8] = {}; };
+constexpr int kViewTrace = 12;
+ViewSeen g_viewTrace[kViewTrace];
+int g_viewTraceAt = 0, g_viewFaults = 0, g_viewGood = 0;
+float real32(uint64_t p) { float v = 0.f; fastRead(p, &v, 4); return v; }
+
+std::string viewRule(uint64_t scene, uint32_t property) {
+    const uint64_t list = f64(f64(scene + 0x58) + 0x28), arr = list ? f64(list + 8) : 0;
+    const uint32_t n = list ? f32(list + 0x10) : 0;
+    if (!arr || n > 256 || f32(arr + 0x10) != 8) return ws::fmt("not readable (%u)", n);
+    for (uint32_t i = n; i--;) {
+        const uint64_t r = f64(arr + 0x28 + 8ull * i);
+        if (f32(r + 0x14) == property) return ws::fmt("rule %d node %d level %d", int(f32(r + 0x10)), int(f32(r + 0x0C)), int(f32(r + 0x08)));
+    }
+    return ws::fmt("none of %u", n);
+}
+void viewLog(const char* what, uint64_t scene, uint64_t shot) {
+    ws::log("wardrobe view: %s | piece %08X class %08X list %08X / %08X level %u, view %08X sent %08X, scene %X kept %u | shot %.2f / %.2f, aim %.3f, pitch %.3f: %s | pose %08X: %s | ped %X, scene file %X / %X%s",
+            what, f32(scene + 0x8C), f32(scene + 0x110), f32(scene + 0x84), f32(scene + 0x88), f32(scene + 0x80), f32(scene + 0x108), f32(scene + 0x250), f32(scene + 0x144),
+            f32(scene + 0x25C) & 0xFF, real32(shot + 0x50), real32(shot + 0x64), real32(shot + 0x10), real32(shot + 0x40), viewRule(scene, 0xC9FD9C54u).c_str(),
+            f32(f64(scene + 0x160) + 8), viewRule(scene, 0x2325CFA7u).c_str(), f32(f64(scene + 0xF0) + 0x50), f32(scene + 0x50), f32(f64(scene + 0x58) + 8),
+            g_sceneFile.missing ? " NOT LOADED" : g_sceneFile.ready ? " loaded" : " not looked at");
+}
+void viewTrace(uint64_t scene, uint64_t shot, uint32_t open) {
+    const float dist = real32(shot + 0x50);
+    ViewSeen s{GetTickCount64(), {f32(scene + 0x8C), f32(scene + 0x84), f32(scene + 0x80), f32(scene + 0x144), f32(scene + 0x108), f32(scene + 0x250), uint32_t(dist * 100.f + 0.5f), open}};
+    const ViewSeen& last = g_viewTrace[(g_viewTraceAt + kViewTrace - 1) % kViewTrace];
+    if (last.at && !memcmp(last.v, s.v, sizeof s.v)) return;
+    g_viewTrace[g_viewTraceAt] = s;
+    g_viewTraceAt = (g_viewTraceAt + 1) % kViewTrace;
+}
+void viewTraceOut() {
+    const uint64_t now = GetTickCount64();
+    for (int i = 0; i < kViewTrace; ++i) {
+        const ViewSeen& s = g_viewTrace[(g_viewTraceAt + i) % kViewTrace];
+        if (s.at) ws::log("wardrobe view:   %5llu ms ago: piece %08X list %08X level %u scene %X view %08X sent %08X shot %.2f look-ups %u", ull(now - s.at), s.v[0], s.v[1], s.v[2], s.v[3], s.v[4], s.v[5], s.v[6] / 100.f, s.v[7]);
+    }
+}
+
+int viewStep(uint64_t th, uint64_t scene, uint64_t shot, uint32_t zf) {
+    if (pagecall::typeHash(scene) != 0x1037076E8972316Dull) return 0;
+    const uint64_t set = f64(scene + 0x58), rules = set ? f64(set + 0x20) : 0, runs = rules ? f64(rules + 0x10) : 0;
+    const uint32_t mode = f32(scene + 0x144), view = f32(scene + 0x108), open = runs ? f32(runs + 0x10) : ~0u;
+    viewTrace(scene, shot, open);
+    const auto shows = ViewAgain::shows((mode & 2) != 0, view, real32(shot + 0x50), real32(shot + 0x64));
+    const bool settled = !g_sceneFile.missing && open == 0 && !(mode & 128) && !(zf & (32 | 64 | 128)) && f32(scene + 0x264) == 0;
+    const uint64_t focus = (uint64_t(f32(scene + 0x8C)) << 32 | f32(scene + 0x84)) ^ uint64_t(view) << 16;
+    const bool fresh = focus != g_viewAgain.key || !g_viewAgain.done;
+    const auto what = g_viewAgain.step(focus, shows, settled, GetTickCount64());
+    if (what == ViewAgain::kNothing) {
+        if (fresh && g_viewAgain.done && g_viewGood < 6) ++g_viewGood, viewLog("came by itself", scene, shot);
+        return g_viewAgain.busy(shows) && cfg::viewAgain ? 1 : 0;
+    }
+    if (what == ViewAgain::kCame) return viewLog(g_viewAgain.tries == 1 ? "CAME after asking again" : "CAME after asking again twice", scene, shot), 0;
+    if (what == ViewAgain::kGaveUp) return g_viewFaults <= 12 ? viewLog("did NOT come, asked twice: stays the whole figure", scene, shot) : void(), 0;
+    if (g_viewAgain.tries == 1 && ++g_viewFaults <= 12) {
+        viewLog("WRONG, the whole figure for a view that has a close shot", scene, shot);
+        if (g_viewFaults <= 3) viewTraceOut();
+    }
+    if (!cfg::viewAgain) return g_viewAgain.done = true, 0;
+    const uint32_t none = 0;
+    writeBytes(scene + 0x250, &none, 4);
+    const uint64_t a[2] = {scene, 0};
+    uint64_t r[4];
+    return call(th, g_sh, kFnViewRules, "view rules func_761BA0", a, 2, r, 0, true) ? 2 : -1;
+}
+
+void zoomFramings(uint64_t scene, uint64_t cam, uint32_t zf) {
+    constexpr uint64_t kSceneType = 0x1037076E8972316Dull;
+    const uint32_t mode = f32(scene + 0x144);
+    if (!(mode & 2)) g_zoomOurs = 0;
+    if (!cfg::zoomPresets || pagecall::typeHash(scene) != kSceneType) return;
+    const uint64_t set = f64(scene + 0x58), rules = set ? f64(set + 0x20) : 0, open = rules ? f64(rules + 0x10) : 0;
+
+    const bool settled = open && f32(open + 0x10) == 0 && !(mode & 128) && !(zf & (32 | 64 | 128)) && f32(scene + 0x264) == 0;
+    if (!g_zoomNowhere.step((mode & 2) != 0, settled, dist20(f64(cam + 0x170)), dist20(f64(cam + 0x158)))) return;
+    const uint32_t ours = mode | 2;
+    if (writeBytes(scene + 0x144, &ours, 4)) g_zoomOurs = zoomFocus(scene);
+}
+
+handframe::HandFrame g_handFrame;
+std::atomic<uint32_t> g_handAsk{0};
+std::mutex g_handLock;
+handframe::Seen g_handSeen;
+uint64_t g_handSeenAt = 0;
+uint32_t g_handSeenFor = 0;
+void handFiber() {
+    const uint32_t view = g_handAsk.load();
+    if (!view) return;
+    const Ped p = ws::me();
+    if (!ws::exists(p)) return;
+    handframe::Seen s;
+    const Vector3 wrist = camkit::bonePos(p, camkit::kBoneLeft);
+    Vector3 at = wrist;
+    if (view == handframe::kRingLeft) {
+        Vector3 a, b;
+        if (!camkit::namedBone(p, camkit::joaat("skel_l_finger20"), &a) || !camkit::namedBone(p, camkit::joaat("skel_l_finger21"), &b)) return;
+        at = camkit::vec((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f, (a.z + b.z) * 0.5f);
+        if (camkit::apart(at, wrist) > 0.25f) return;
+    }
+    Vector3 cam, rot;
+    float fov = 0.f;
+    camkit::drawnCam(&cam, &rot, &fov);
+    s.hand = {at.x, at.y, at.z}, s.cam = {cam.x, cam.y, cam.z}, s.pitch = rot.x, s.heading = rot.z;
+    std::lock_guard<std::mutex> l(g_handLock);
+    g_handSeen = s, g_handSeenAt = GetTickCount64(), g_handSeenFor = view;
+}
+bool closeTo(float a, float b, float by) { return std::fabs(a - b) <= by; }
+
+int handRaise(uint64_t th, uint64_t scene, uint64_t cam, uint64_t shot, float raise, const char** why) {
+    constexpr uint64_t kShotHash = 0xF46039C0A1F8A7E0ull, kSizeHash = 0x8221CCC72C4174A2ull;
+    constexpr uint32_t kBlendTime = 0x74;
+    constexpr uint32_t kAt[] = {0x08, 0x0C, 0x10, 0x50, 0x58, 0x5C};
+    const uint64_t size = f64(scene + 0x170), zoomTo = f64(cam + 0x158);
+    if (pagecall::typeHash(shot) != kShotHash || pagecall::typeHash(size) != kSizeHash) return *why = "another shot object", 0;
+    const float by = real32(size + 0x30);
+    if (f32(size + 0x34) != 3 || f8(size + 0x38) != 0 || !(by > 0.8f && by < 1.25f)) return *why = "another size rule", 0;
+    if (!closeTo(real32(shot + 0x40), real32(cam + 0xC0), 0.01f) || !closeTo(real32(shot + 0x44), real32(cam + 0xC4), 0.01f) ||
+        !closeTo(real32(shot + 0x50), real32(cam + 0xD0), 0.08f) || !closeTo(real32(shot + 0x70), real32(cam + 0xF0), 0.5f)) return *why = "the shot is not the one on screen", 0;
+    const float zoomZ = real32(zoomTo + 0x10), aimZ = real32(cam + 0x90);
+    if (!zoomTo || !closeTo(aimZ, 1.25f, 0.35f) || !closeTo(zoomZ, aimZ, 0.15f)) return *why = "another aim", 0;
+    float was[6], ours[6];
+    for (int i = 0; i < 6; ++i) was[i] = real32(shot + kAt[i]), ours[i] = (real32(cam + 0x80 + kAt[i]) + (kAt[i] == 0x10 ? raise : 0.f)) / by;
+    const uint32_t timeWas = f32(shot + kBlendTime), glide = 250;
+    bool ok = writeBytes(shot + kBlendTime, &glide, 4);
+    for (int i = 0; i < 6; ++i) ok = writeBytes(shot + kAt[i], &ours[i], 4) && ok;
+    const uint64_t a[2] = {cam, shot};
+    uint64_t r[4];
+    const bool called = ok && call(th, g_sh, kFnCamPush, "camera push func_3A9A7F (left hand)", a, 2, r, 0, true);
+    for (int i = 0; i < 6; ++i) writeBytes(shot + kAt[i], &was[i], 4);
+    writeBytes(shot + kBlendTime, &timeWas, 4);
+    if (!ok) return *why = "the shot cannot be written", 0;
+    if (!called) return -1;
+    const float zoomNew = zoomZ + raise;
+    writeBytes(zoomTo + 0x10, &zoomNew, 4);
+    return 1;
+}
+bool handStep(uint64_t th, uint64_t scene, uint64_t cam, uint64_t shot, uint32_t zf) {
+    const uint32_t view = f32(scene + 0x108), mode = f32(scene + 0x144);
+    const bool ours = cfg::leftHandView && (view == handframe::kRingLeft || view == handframe::kWristLeft) && !(mode & 2) &&
+                      pagecall::typeHash(scene) == 0x1037076E8972316Dull && closeTo(real32(shot + 0x40), handframe::kHerPitch, 0.01f);
+    g_handAsk = ours ? view : 0;
+    if (!ours) return g_handFrame.leave(), true;
+    const uint64_t set = f64(scene + 0x58), rules = set ? f64(set + 0x20) : 0, runs = rules ? f64(rules + 0x10) : 0;
+    const bool settled = runs && f32(runs + 0x10) == 0 && !(mode & 128) && !(zf & (32 | 64 | 128)) && f32(scene + 0x264) == 0 && f32(scene + 0x250) == view &&
+                         f8(cam + 0x10) == 1 && f8(cam + 0x11) == 0 && closeTo(real32(cam + 0xD0), handframe::kHerDist, 0.05f);
+    handframe::Seen s;
+    bool fresh;
+    {
+        std::lock_guard<std::mutex> l(g_handLock);
+        fresh = g_handSeenFor == view && GetTickCount64() - g_handSeenAt < 100;
+        s = g_handSeen;
+    }
+    using H = handframe::HandFrame;
+    const auto what = g_handFrame.step(view, settled, fresh ? &s : nullptr, GetTickCount64());
+    if (what == H::kNothing) return true;
+    const float aim = real32(cam + 0x90), by = real32(f64(scene + 0x170) + 0x30);
+    const char* why = "too far off";
+    const int done = what == H::kRaise ? handRaise(th, scene, cam, shot, g_handFrame.raise, &why) : 0;
+    const auto& p = g_handFrame.place;
+    const std::string end = what == H::kFine ? std::string("fine as it is") : done > 0 ? ws::fmt("aim raised by %.1f cm", g_handFrame.raise * 100.f)
+                          : done < 0 ? std::string("the call failed") : ws::fmt("left as it is, %s (%.1f cm)", why, g_handFrame.raise * 100.f);
+    ws::log("left hand view: %s, %.2f above the middle (edge 0.41, wanted %.2f), %.2f m away, aim %.3f, size %.3f: %s",
+            view == handframe::kRingLeft ? "ring" : "wrist", p.up, handframe::wanted(view), p.depth, aim, by, end.c_str());
+    return done >= 0;
 }
 float distAfter(uint64_t cam) { float d = 0.f; fastRead(cam + 0xD0, &d, 4); return d; }
 bool camStep(uint64_t th, uint64_t c) {
@@ -846,7 +1059,17 @@ bool camStep(uint64_t th, uint64_t c) {
         if (slot) fastRead(slot + 0x08, sv, sizeof sv);
         const float sz = sv[2], sp = sv[4], sd = sv[6];
         const bool safe = !(zf & (32 | 128)) && slot && f64(cam + 0x180) == slot && f8(cam + 0x10) == 1;
-        if (g_zoomLines++ < 5) ws::log("wardrobe zoom: the page zooms in, camera distance %.2f -> %.2f", dist, sd);
+        const uint64_t presets = f64(cam + 0x188);
+        const uint32_t view = f32(scene + 0x108);
+        const char* area = view == ws::joaat("head") || view == 0x01816757u ? "head" : view == ws::joaat("legs") || view == 0x8F375C8Bu ? "legs"
+                         : view == ws::joaat("feet") ? "feet" : view == ws::joaat("torso") ? "torso" : view == ws::joaat("shorts") ? "shorts" : view == 0x93147756u ? "whole figure" : "other";
+        const bool out = (zf & 512) != 0;
+        float shotDist[2] = {};
+        fastRead(shot + 0x50, &shotDist[0], 4), fastRead(shot + 0x64, &shotDist[1], 4);
+        ws::log("wardrobe zoom: %s, camera distance %.2f -> %.2f (idle %.2f) | piece %08X class %08X list %08X / %08X level %u, view %08X (%s) sent %08X | scene %X%s, framings %s, %u of %u, camera flags %X way %X | shot %.2f / %.2f",
+                out ? "out (right button / left trigger)" : "in (left button / right trigger)", dist, out ? dist20(f64(cam + 0x168)) : sd, dist20(f64(cam + 0x170)),
+                f32(scene + 0x8C), f32(scene + 0x110), f32(scene + 0x84), f32(scene + 0x88), f32(scene + 0x80), view, area, f32(scene + 0x250), f32(scene + 0x144),
+                g_zoomOurs ? " (value 2 by us)" : "", f8(cam + 0x1BD) ? "on" : "off", f32(cam + 0x190), presets ? f32(presets + 0x10) : 0u, zf, f32(cam + 0x14C), shotDist[0], shotDist[1]);
         const bool sane = sd > 0.5f && sd < 6.f && sz > -1.f && sz < 3.f && sp > -1.5f && sp < 1.5f;
         if (safe && sane) {
             float zl[2];
@@ -854,7 +1077,8 @@ bool camStep(uint64_t th, uint64_t c) {
             zl[1] = std::max(zl[1], sp + 0.05f);
             zl[0] = std::min(kPitchMin, std::min(sp, zl[1]) - 0.15f);
 
-            const bool fits = g_camPushed[1] <= zl[1] + 0.03f && g_camPushed[1] >= sp + 0.05f && g_camPushed[0] <= sp - 0.03f;
+            const bool other = g_zoomOurs && std::fabs(shotDist[0] - dist20(f64(cam + 0x170))) > 0.01f;
+            const bool fits = other || g_camPushed[1] <= zl[1] + 0.03f && g_camPushed[1] >= sp + 0.05f && g_camPushed[0] <= sp - 0.03f;
             ws::detail("native shop: camera: ZOOM START (flags %X): target pivot %.2f m above the floor, pitch %.3f, distance %.2f -> %s pitchLimits %.3f %.3f (in force %.3f %.3f)",
                     zf, sz, sp, sd, fits ? "no push needed, wanted" : "push", zl[0], zl[1], g_camPushed[0], g_camPushed[1]);
             if (!fits) {
@@ -871,6 +1095,11 @@ bool camStep(uint64_t th, uint64_t c) {
         }
     }
     g_camZfWas = zf;
+    const int viewed = viewStep(th, scene, shot, zf);
+    if (viewed < 0) return false;
+    if (viewed == 2) return true;
+    if (!viewed) zoomFramings(scene, cam, zf);
+    if (!handStep(th, scene, cam, shot, zf)) return false;
 
     const uint64_t t = GetTickCount64();
     const bool zoom = (zf & (32 | 64 | 128)) != 0 || dist < g_camIdleDist - 0.03f || std::fabs(dist - g_camDistNow) > 0.002f;
@@ -1397,7 +1626,7 @@ thread_local bool t_ownRead = false;
 
 void zoomFiber() {
     if (!cfg::mouseZoom) return;
-    const bool held = mousezoom::tick(true, false);
+    const bool held = mousezoom::tick(true, true, true);
     const uint64_t now = GetTickCount64();
     const bool known = now - g_zoomReadAt.load() < 500;
     const ZoomWatch::What what = g_zoomWatch.step(held && known, g_zoomed.load(), now);
@@ -1426,6 +1655,9 @@ void readTurnKeys() {
             turnkeys::read(text, &k);
             break;
         }
+
+        const HKL layout = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), nullptr));
+        turnkeys::byPlace(&k, int(MapVirtualKeyExW(0x1E, MAPVK_VSC_TO_VK, layout)), int(MapVirtualKeyExW(0x20, MAPVK_VSC_TO_VK, layout)));
     }
     if (told && k == g_turnKeys) return;
     told = true;
@@ -1793,6 +2025,8 @@ void step(uint64_t th) {
         uint64_t r[4];
         if (!call(th, g_sh, kFnPreload, "preload func_65F0D0", a, 1, r, 1)) return finish(kResFailBeforePage, "preload call failed");
         g_preloaded = true;
+        g_sceneFile = {}, g_sceneFileAt = GetTickCount64();
+        holdSceneFile();
         g_polls = 0;
         g_state = kPoll;
         return;
@@ -1804,6 +2038,7 @@ void step(uint64_t th) {
         const uint64_t a[1] = {c};
         uint64_t r[4];
         ++g_polls;
+        holdSceneFile();
         if (!call(th, g_sh, kFnLoaded, "loaded? func_16C142", a, 1, r, 1, g_polls > 1)) return finish(kResFailBeforePage, "loaded? call failed");
         if ((r[0] & 0xFF) == 1) {
             ws::detail("native shop: preload ready after %d frame(s)", g_polls);
@@ -1852,7 +2087,10 @@ void step(uint64_t th) {
         g_camPushed[0] = g_camPushed[1] = 9.f;
         g_camWant = kPitchMaxTop;
         g_camZoomWas = false;
-        g_zoomLines = 0;
+        g_zoomNowhere = {}, g_zoomOurs = 0;
+        g_handFrame.leave(), g_handAsk = 0;
+        g_viewAgain = {}, g_viewGood = 0, g_viewTraceAt = 0;
+        for (ViewSeen& v : g_viewTrace) v = {};
         g_camZfWas = 0;
         g_camZoomAt = g_camOverAt = 0;
         g_rendOk = false;
@@ -1872,6 +2110,7 @@ void step(uint64_t th) {
         }
         const uint64_t a[1] = {c};
         uint64_t r[4];
+        if (!g_pageSeen || (g_haveSeen && g_seen.ret == -2 && g_seen.fsm == 3)) holdSceneFile();
         if (!call(th, g_sh, kFnTick, "tick func_05B0F7", a, 1, r, 1, g_ticks > 0))
             return finish(g_pageSeen ? kResOk : kResFailBeforePage, "tick call failed: ticking stopped");
         g_ticks++;
@@ -2160,7 +2399,7 @@ bool open() {
         if (!g_base) return no("no game image");
     }
     auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(g_base + reinterpret_cast<IMAGE_DOS_HEADER*>(g_base)->e_lfanew);
-    if (getGameVersion() != ws::kGameBuild || nt->OptionalHeader.SizeOfImage != kImageSize) return no("not game build 1.0.2.1");
+    if (getGameVersion() != ws::kGameBuild || nt->OptionalHeader.SizeOfImage < kImageSize) return no("not game build 1.0.2.1");
     const Ped p = ws::me();
     if (!ws::exists(p) || ENTITY::IS_ENTITY_DEAD(p)) return no("no live player ped");
     const std::string w = ws::who(p);
@@ -2253,6 +2492,7 @@ void tick() {
     if (g_state.load() == kTick && g_upFlag.load() && !g_closingFlag.load()) {
         askTurnKeyBlock();
         camFiber();
+        handFiber();
         takeoffall::tick(true, ws::me());
         styleKeys();
         countFrame();
@@ -2340,7 +2580,7 @@ const char* refused() {
     if (!g_base) g_base = reinterpret_cast<uint64_t>(getGameBase());
     if (!g_base) return "the game is still starting";
     const auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(g_base + reinterpret_cast<IMAGE_DOS_HEADER*>(g_base)->e_lfanew);
-    if (getGameVersion() != ws::kGameBuild || nt->OptionalHeader.SizeOfImage != kImageSize) return "not game build 1.0.2.1";
+    if (getGameVersion() != ws::kGameBuild || nt->OptionalHeader.SizeOfImage < kImageSize) return "not game build 1.0.2.1";
     return nullptr;
 }
 bool arm(Step step, uint64_t onlyThread, Look look) {

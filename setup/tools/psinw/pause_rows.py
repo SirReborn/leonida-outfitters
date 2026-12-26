@@ -1,4 +1,4 @@
-# pause_rows.py (v2, PROPOSED for the setup; pause-rows-all-1, 2026-12-14; not yet merged)
+# pause_rows.py (version 2)
 # pause_rows.py <pause_menu_main.zmt.xml from vicerpf convert> <out.xml> <rows.json> <row,row,...> [--larp-row]
 # Adds one pause-menu row per installed mod after "Settings" in GTA VI's pause menu, in the order of rows.json
 # (not the order given). Each row is a copy of the game's Help row: picking it sends a script event on the mod's

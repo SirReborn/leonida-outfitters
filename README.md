@@ -28,7 +28,7 @@
 
 
 <p align="center">
-  <img src="docs/images/readme/cards.png" width="100%" alt="NPC clothes: 24,000+ pieces and 2,300+ full outfits. Salon: 2,100+ looks for hair, nails, make-up and piercings. Tattoo Parlor: 1,500+ tattoos for Jason and Lucia.">
+  <img src="docs/images/readme/cards.png" width="100%" alt="NPC clothes: 24,000+ pieces and 3,100 full outfits. Salon: 2,800+ looks for hair, nails, make-up, contacts and piercings. Tattoo Parlor: 1,500+ tattoos for Jason and Lucia.">
 </p>
 
 <br><br>
@@ -55,7 +55,7 @@ The main release holds all three versions. Pick your preference during the insta
 <td><img src="docs/images/readme/disc-store_clothes_thrift.png" width="44" align="left" hspace="10" vspace="8" alt="Clothes store emblem"> <b>In the game's stores</b><br>Every branch has its own stock, picked for its area</td>
 </tr>
 <tr>
-<td><img src="docs/images/readme/disc-store_barber.png" width="44" align="left" hspace="10" vspace="8" alt="Barber emblem"> <b>Every salon style and tattoo</b><br>Hair, make-up, nails, piercings, grillz</td>
+<td><img src="docs/images/readme/disc-store_barber.png" width="44" align="left" hspace="10" vspace="8" alt="Barber emblem"> <b>Every salon style and tattoo</b><br>Hair, make-up, nails, contact lenses, piercings, grillz</td>
 <td><img src="docs/images/readme/disc-store_tattoo.png" width="44" align="left" hspace="10" vspace="8" alt="Tattoo emblem"> <b>In salons and tattoo studios</b><br>Hair, make-up, nails, piercings, grillz</td>
 </tr>
 <tr>
@@ -67,7 +67,7 @@ The main release holds all three versions. Pick your preference during the insta
 <td><img src="docs/images/readme/disc-ambient_treasure_chest.png" width="44" align="left" hspace="10" vspace="8" alt="Chest emblem"> <b>Outfits to find</b><br>530 places in the world, more to come</td>
 </tr>
 <tr>
-<td><img src="docs/images/readme/disc-house.png" width="44" align="left" hspace="10" vspace="8" alt="House emblem"> <b>Its own white room</b><br>For Clothes, Salon and Tattoo Parlor</td>
+<td><img src="docs/images/readme/disc-house.png" width="44" align="left" hspace="10" vspace="8" alt="House emblem"> <b>Its own furnished studio</b><br>For Clothes, Salon and Tattoo Parlor</td>
 <td><img src="docs/images/readme/disc-store_mall.png" width="44" align="left" hspace="10" vspace="8" alt="Store emblem"> <b>Our own store</b><br>Leonida Outfitters, on Ocean Beach</td>
 </tr>
 <tr>
@@ -90,10 +90,10 @@ The main release holds all three versions. Pick your preference during the insta
 <p><img src="docs/images/readme/head-install.png" width="100%" alt="02 Install"></p>
 
 **You need:** GTA VI for Xbox Series on PC, version **1.0.2.1**, and a mod loader:
-[ViceHook](https://github.com/0x000NULL/vicehook) or [VISE 0.9.10](https://github.com/letilav0/VISE/releases/tag/v0.9.10).
+[ViceHook](https://github.com/0x000NULL/vicehook) or [VISE 1.0.0](https://github.com/letilav0/VISE/releases/tag/v1.0.0).
 
 1. Close the game.
-2. Download the zip from [Releases](../../releases/latest) and extract all of it to any folder: right-click it, **Extract All**.
+2. Download the zip from [Releases](../../releases/latest) and extract all of it into a new, empty folder: right-click it, **Extract All**.
 3. Double-click **Install.bat**, choose **Wardrobe Studio**, **Immersive** or **Immersive + Pause Menu**, and follow the steps. It says what it will do and waits for your yes.
 4. When the window says DONE, it names the program it installed for. Start the game with that one and load your story save.
 
@@ -107,11 +107,11 @@ Keep the extracted folder: you need it to remove the mod.
 <summary><b>Requirements in full, and which mod loader to use</b></summary>
 
 - Windows 10 or 11, 64-bit. Linux with Proton or Wine: see **On Linux** below.
-- About 2.5 GB of free disk space during the install, or 3.5 GB if it merges with another mod. About 570 MB stays in use, plus the backups of the files it replaces.
+- About 2.5 GB of free disk space during the install, or 3.5 GB if it merges with another mod. About 590 MB stays in use, plus the backups of the files it replaces.
 - **A mod loader, already installed:** [ViceHook](https://github.com/0x000NULL/vicehook), or the copy that comes with
   Kerosene. Both are a file named `ViceHook.dll` in your `mods` folder, and only one may be there. The loader is not in
   the download. If it is missing, Install.bat opens the right folder so you can put it in.
-- **Or [VISE 0.9.10](https://github.com/letilav0/VISE/releases/tag/v0.9.10).** VISE 0.9.8, 0.9.1 and 0.8.0 work too. Please do not use 0.9.0:
+- **Or [VISE 1.0.0](https://github.com/letilav0/VISE/releases/tag/v1.0.0).** VISE 0.9.10, 0.9.8, 0.9.1 and 0.8.0 work too. Please do not use 0.9.0:
   with it, a click on the Wardrobe Studio row in the pause menu may do nothing. Newer versions are not tested yet. The oldest
   version that works is 0.6.2.
 - When VISE is the loader, our plugin files go into VISE's `plugins` folder. If a real `ViceHook.dll` is also in `mods`, the
@@ -173,7 +173,7 @@ notes have the VirusTotal result and the SHA-256 of the zip. Download only from 
 <details>
 <summary><b>Update</b></summary>
 
-Extract the new zip and run its **Install.bat**. You do not have to remove the old version first. Your settings and
+Extract the new zip into a new folder and run its **Install.bat**. You do not have to remove the old version first. Your settings and
 outfits stay.
 
 **Coming from the old Wardrobe Studio?** Do the same, and choose Wardrobe Studio when the installer asks.
@@ -292,16 +292,18 @@ Uninstall.bat asks which one you want:
 
 On the pause menu pages:
 - **Clothes:** up and down change the **Wear Style** of a piece that has more than one, such as tucked in or open. Hold
-  **Take Off All** to undress down to the underwear. Hold the left mouse button to look closer.
+  **Take Off All** to undress down to the underwear. Hold the left mouse button to look closer and the right one to zoom out.
 - **Tattoo Parlor:** hold **Remove All Tattoos** to take them all off at once. The button is in the game's own tattoo studios too,
   at the game's price for each tattoo.
 - **Salon and Tattoo Parlor:** hold the right mouse button to zoom out and the left one to zoom in. At nails, press **H** to see the
-  other hand.
+  other hand, or the other foot at toenails.
 
 In `WardrobeStudio.ini`, beside the plugin (close the game first):
 
 | Setting | Under | What it does |
 |---|---|---|
+| `studio_real=1` | `[Shop]` | 0: the plain white room instead of the furnished studio |
+| `studio_real_brightness=0` | `[Shop]` | How much brighter the furnished studio is, 0 to 40 |
 | `room_brightness=15` | `[Shop]` | How bright the white room is, 0 to 20 |
 | `own_room=1` | `[Shop]` | 0 opens the pages in a garage |
 | `wear_styles=1` | `[Shop]` | 0: up and down do not change the Wear Style |
@@ -323,7 +325,6 @@ In `WardrobeStudio.ini`, beside the plugin (close the game first):
 - **Some NPC clothes clip or float**, since they were made for other bodies. Preview before you keep one. On the pause menu pages, the
   ones that don't sit right yet are in **Experimental**, where you can still wear them. The stores in Immersive leave most of those out. Clothes made for
   bigger bodies hang only in our own store there, on the Big Fit rack.
-- **Tattoos in both Immersive versions:** in the game's tattoo studios, a new tattoo does not replace an old one under it yet.
 - **Outfits in the world are an early version.** More places will come and some will move.
 - **The first open after starting the game** has failed once in testing (pause menu pages); open it again and it comes up.
 - Some outfits use the game's own story clothes. Those are unlocked from the start while the mod is installed.
@@ -421,6 +422,9 @@ Turkish translation by **bugycugy**.
 - **[Kerosene](https://github.com/ACDevkit/Kerosene)** by ACDevkit and the Kerosene contributors (MIT): the code that builds the white room.
 - **[vicerpf](https://github.com/0x000NULL/vicerpf)** by Ethan Aldrich (MIT): the method behind the added game archives.
 - **[Figtree](https://github.com/erikdkennedy/figtree)** by the Figtree Project Authors (SIL OFL 1.1): the font of the messages.
+- Some nail designs are traced from old book plates and free photos, among them scans from the
+  [Biodiversity Heritage Library](https://www.biodiversitylibrary.org/) ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/); changes were made).
+  Every picture is listed in [setup/THIRD-PARTY.md](setup/THIRD-PARTY.md).
 
 Every licence text is in the download: `THIRD-PARTY.txt` and the `licenses` folder.
 The installer also uses Python 3.12.10 (python.org, unchanged) and vicerpf with small changes
