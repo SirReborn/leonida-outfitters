@@ -51,7 +51,7 @@
 
 #include "MinHook.h"
 
-#define WSA_VERSION_STRING "1.0.0"
+#define WSA_VERSION_STRING "1.0.1"
 
 namespace {
 
@@ -232,6 +232,42 @@ void hookRunGroup(uint8_t* base) {
     logf("packs: group runner hook %s", st == MH_OK ? "on" : MH_StatusToString(st));
 }
 
+const uint8_t* jumpGoal(const uint8_t* p) {
+    __try {
+        if (p[0] == 0xE9) return p + 5 + *reinterpret_cast<const int32_t*>(p + 1);
+        if (p[0] == 0xFF && p[1] == 0x25) return *reinterpret_cast<const uint8_t* const*>(p + 6 + *reinterpret_cast<const int32_t*>(p + 2));
+        if (p[0] == 0x48 && p[1] == 0xB8 && p[10] == 0xFF && p[11] == 0xE0) return *reinterpret_cast<const uint8_t* const*>(p + 2);
+        if (p[0] == 0x49 && p[1] == 0xBB && p[10] == 0x41 && p[11] == 0xFF && p[12] == 0xE3) return *reinterpret_cast<const uint8_t* const*>(p + 2);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return nullptr;
+}
+
+std::string moduleAt(const uint8_t* p) {
+    HMODULE m = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCWSTR>(p), &m)) return "memory of no module";
+    wchar_t w[MAX_PATH] = L"?";
+    GetModuleFileNameW(m, w, MAX_PATH);
+    std::wstring n = w;
+    const size_t cut = n.find_last_of(L"\\/");
+    return utf8(cut == std::wstring::npos ? n : n.substr(cut + 1));
+}
+
+void hexOf(const uint8_t* t, char* bytes) {
+    __try { for (int i = 0; i < 16; i++) snprintf(bytes + i * 3, 4, "%02X ", t[i]); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+void sayChanged(const char* what, const uint8_t* t) {
+    char bytes[64] = "?";
+    hexOf(t, bytes);
+    logf("%s: changed by something else, now: %s", what, bytes);
+    const uint8_t* to = jumpGoal(t);
+    for (int i = 0; to && i < 5; i++) {
+        logf("%s:   the jump goes to %s", what, moduleAt(to).c_str());
+        to = jumpGoal(to);
+    }
+}
+
 using SetCatalogFn = bool (*)(uint8_t* slot, uint8_t* load);
 SetCatalogFn g_setCatalog;
 constexpr uint8_t kSetCatalogHead[] = {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x02};
@@ -258,8 +294,9 @@ void hookSetCatalog(uint8_t* base) {
         if (memcmp(t, kSetCatalogHead, sizeof kSetCatalogHead) != 0) {
             if (base != g_sigBase) return;
             g_catalogHooked = true;
-            logf("catalogs: set-active bytes differ (another game build or another hook?): not hooked");
-            return;
+            sayChanged("catalogs: set-active", t);
+            if (!jumpGoal(t)) { logf("catalogs: set-active: no jump of a known form: not hooked"); return; }
+            logf("catalogs: set-active: hooking on top of it");
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     g_catalogHooked = true;
