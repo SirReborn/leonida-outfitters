@@ -2,6 +2,7 @@
   <b>English</b> | More languages coming soon<br><br>
   <img src="https://img.shields.io/github/v/release/SirReborn/leonida-outfitters?style=for-the-badge&labelColor=0d3025&color=8f6e34&label=version&cacheSeconds=300" height="24" alt="Version">
   <img src="https://img.shields.io/github/downloads/SirReborn/leonida-outfitters/total?style=for-the-badge&labelColor=0d3025&color=8f6e34&label=downloads&cacheSeconds=300" height="24" alt="Downloads">
+  <a href="https://sirreborn.github.io/leonida-outfitters/"><img src="https://img.shields.io/badge/visit_our-website-8f6e34?style=for-the-badge&labelColor=0d3025" height="24" alt="Visit our website"></a>
   <a href="https://fluxer.gg/KaE30ODQ"><img src="https://img.shields.io/badge/join_our_server-on_Fluxer-8f6e34?style=for-the-badge&labelColor=0d3025" height="24" alt="Join our server on Fluxer"></a>
 </p>
 
