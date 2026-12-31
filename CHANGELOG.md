@@ -9,6 +9,13 @@ them here, under "Fixed" ("these pieces can now be worn properly"), with each pi
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-31
+
+### Fixed
+- Unlocks that a save lost with version 2.2.0 to 2.3.3 come back by themselves, such as registering cars with trackers. Load your save with the mod on, wait about 20 seconds and save the game once. Only one-time rewards that the save says you earned are given back. The snap gun, key cloner, cut-off tool and dye pack jammer are not covered.
+- Updating no longer stops with "657 of the 657 model files could not be made" when another mod had changed files of an earlier version of ours.
+- The installer window shows the right version number. In 2.4.0 it still said "2.4.0 beta 5".
+
 ## [2.4.0] - 2026-12-31
 
 ### The store in Decor District (both Immersive versions)

@@ -35,13 +35,13 @@ PAUSE, CONFIG, TILES = '7586dd004de05e68.rpf/5e9d2ab23d800c3a.zmt', '2a226ee66a3
 DLCLIST = 'data/levels/americas/dlclist.xml'
 DLCLIST_HASH = 'f9b450189b045f17'       # how an archive without names lists it (name64)
 # what step pack adds after the merge (store_sign, bag_models, npc_bags, watch_models, studio_room): small archives of ours in data.rpf, and one line for each in the game's lists in common.rpf
-GAME_LIST = 'data/ai/vehiclemodelsets_custom'      # the game has this one too, we add two sets to it: ours to change, but no sign of an earlier install of ours
+SETS_LIST = 'data/ai/vehiclemodelsets_custom'      # the game has this one too, we add two sets to it: ours to change, but no sign of an earlier install of ours
 MARKS = {'data.rpf': ('data/ws_store_sign.rpf', 'data/ws_store_desk.rpf', 'data/ws_store_desk_metadata.rpf', 'data/ws_bags.rpf',
                       'data/ws_npc_bags.rpf', 'data/ws_hat_shapes.rpf', 'data/ws_hat_shape_files.rpf', 'data/ws_npc_bag_models', 'data/ws_npc_bag_models.zmt', 'data/ws_npc_bag_maps', 'data/ws_npc_bag_maps.zmt',
                       'data/ws_watches.rpf', 'data/ws_watches_2.rpf', 'data/ws_watch_models', 'data/ws_watch_models.zmt',
                       'data/leonida_studio_shell.rpf', 'data/leonida_studio_models.rpf', 'data/leonida_studio_defs.rpf', 'data/leonida_studio_maps.rpf',
                       *(f'data/leonida_effete_{x}.rpf' for x in ('room_shell', 'room_stills', 'room_water', 'room_sky', 'room_models', 'room_defs', 'room_maps', 'models', 'maps', 'occl', 'far', 'nav', 'nav_swaps', 'people')),
-                      *(f'data/leonida_vehicle_{x}.rpf' for x in ('badge_r', 'badges', 'plate_paragon', 'meta')), 'data/leonida_store_cars.rpf', GAME_LIST),
+                      *(f'data/leonida_vehicle_{x}.rpf' for x in ('badge_r', 'badges', 'plate_paragon', 'meta')), 'data/leonida_store_cars.rpf', SETS_LIST),
          'common.rpf': ('changesets/ccs_core_vehicle.meta', 'data/levels/americas/navmesh.meta', 'data/levels/americas/americas.meta', 'data/levels/americas/area.meta', 'data/levels/americas/interiors.meta', 'changesets/ccs_core_metaped.meta', 'changesets/ccs_core_metaped_nonrpf.meta', 'changesets/ccs_core_anim_early.meta')}
 SCENES = 'abca4118fff70722.rpf'         # in script.rpf: levels/americas/script/parseddata_final.rpf, one entry per store
 ENTRIES = {'data.rpf': {'pause': PAUSE, 'gameconfig': CONFIG, 'swatches': TILES}, 'common.rpf': {'dlclist': DLCLIST}, 'script.rpf': {'scenes': SCENES}}
@@ -567,6 +567,7 @@ def plan(c, want):
         else:
             os.makedirs(bdir, exist_ok=True)
             base = os.path.join(bdir, arch); shutil.copyfile(path, base)
+            take_out(c, arch, base)
         ours_ok = ARCHIVE_INPUT[arch] not in c.bad
         try:
             a['digest'] = digest(exe, base, tmp)
@@ -726,8 +727,48 @@ def marks_there(c, arch, base):
     """True when their file has our marks already (our own file of an earlier install, changed later by another mod or without a record):
     an entry of MARKS there that the game does not have, or has with other contents."""
     exe = c.g['exe']
-    if arch == 'data.rpf': return any(mark_of(arch, d) not in (None, GAME_LIST) for d in digest(exe, base, os.path.join(c.work, 'digest')))
+    if arch == 'data.rpf': return any(mark_of(arch, d) not in (None, SETS_LIST) for d in digest(exe, base, os.path.join(c.work, 'digest')))
     h = tool('scenewrite').name64; return any(t and t != cat(exe, f"{c.g[ARCHIVE_INPUT[arch]]}/{h(m):016x}") for m in MARKS[arch] for t in [cat(exe, f'{base}/{h(m):016x}')])
+
+
+def our_archives(): return sorted({m.removesuffix('.rpf').removesuffix('.zmt') for m in MARKS['data.rpf']} - {SETS_LIST})
+
+
+def without_ours(data):
+    """A list of the game without the lines of ours that an earlier install put in: whole items that name one of our archives. Every other byte stays."""
+    names = b'|'.join(re.escape(n.encode()) for n in our_archives())
+    return re.sub(rb'[ \t]*<Item>\s*<filename>(?:platform:|\$\(target\))/(?:' + names + rb')(?:\.rpf|\.zmt)?</filename>(?:(?!</?Item>).)*</Item>[ \t]*(?:\r?\n)?', b'', data, flags=re.S)
+
+
+def take_out(c, arch, base):
+    """base: the copy of another mod's archive in the work folder. When that mod built on a file of an earlier install of ours, our old parts are in it: they come out
+    here, so that the steps after this one add the new ones like in a file that never had any (data.rpf and common.rpf need not fit each other: a player can have only
+    one of the two left). Any trouble leaves the copy as it was."""
+    exe, h, new = c.g['exe'], tool('scenewrite').name64, base + '.ws-new'
+    try:
+        if arch == 'common.rpf':
+            lists = {}
+            for m in MARKS[arch]:
+                t = cat(exe, f'{base}/{h(m):016x}'); w = without_ours(t) if t else t
+                if w != t: ET.fromstring(w); lists[m] = w
+            if not lists: return
+            d = os.path.join(c.work, 'takeout'); shutil.rmtree(d, ignore_errors=True)
+            for m, w in lists.items():
+                p = os.path.join(d, *m.split('/')); os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, 'wb') as f: f.write(w)
+            S.vicerpf(exe, 'repack', '--out', new, base, d, out=c.L('merge')); shutil.rmtree(d, ignore_errors=True)
+            if any(cat(exe, f'{new}/{h(m):016x}') != w for m, w in lists.items()): raise S.Fail('a list reads back differently')
+            n = len(lists)
+        elif arch == 'data.rpf':
+            top = [l.strip().split('/', 1)[1] for l in S.vicerpf(exe, 'ls', base).splitlines() if '/' in l]
+            old = [e for e in top if mark_of(arch, e) not in (None, SETS_LIST)]
+            if not old: return
+            S.vicerpf(exe, 'edit', *(x for e in old for x in ('--rm', e)), '-o', new, base, out=c.L('merge')); n = len(old)
+        else: return
+        os.replace(new, base); S.log(f'    parts of an earlier install of ours were in it: taken out ({n} {"lists" if arch == "common.rpf" else "files"}), the new ones go in later')
+    except (S.Fail, OSError, ET.ParseError, IndexError) as e:
+        if os.path.exists(new): os.remove(new)
+        S.log(f'    parts of an earlier install of ours could not be taken out ({e})')
 
 
 def only_added(old, new):

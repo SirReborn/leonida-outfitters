@@ -32,6 +32,7 @@
 #include "realsalon.h"
 #include "tattoostudio.h"
 #include "payoutfix.h"
+#include "unlockrepair.h"
 #include "ui.h"
 #include "updatecheck.h"
 #include "vaultbuy.h"
@@ -79,10 +80,11 @@ void scriptMain() {
         pagemarks::load();
         updatecheck::start();
     }
-    ws::log("Wardrobe Studio 2.4.0 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
+    ws::log("Wardrobe Studio 2.4.1 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
     for (;;) {
         PERF_TICK(kOwnedTick, ownedindex::tick());
         PERF_TICK(kPayout, payoutfix::tick());
+        PERF_TICK(kUnlockRepair, unlockrepair::tick());
         PERF_TICK(kUi, ui::tick());
         PERF_TICK(kShop, nativeshop::tick());
         PERF_TICK(kPagePieces, pagemarks::tick(nativeshop::busy()));

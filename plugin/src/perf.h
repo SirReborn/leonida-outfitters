@@ -20,6 +20,7 @@ enum Kind : uint8_t {
 #define PERF_PLACES(X) \
     X(OwnedTick,      kTick,  0, "owned pieces index: every frame") \
     X(Payout,         kTick,  0, "payout check") \
+    X(UnlockRepair,   kTick,  0, "unlock repair") \
     X(Ui,             kTick,  0, "our messages and the black fade") \
     X(Shop,           kTick,  0, "wardrobe page: every frame") \
     X(PagePieces,     kTick,  0, "the game's own clothes on our page") \
