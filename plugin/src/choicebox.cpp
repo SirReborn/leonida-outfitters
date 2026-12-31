@@ -25,7 +25,7 @@ void openWardrobe() {
         wchar_t off[4] = {};
         const bool modsOff = GetEnvironmentVariableW(L"LARP_NO_MODS", off, 4) == 1 && off[0] == L'1';
         ws::log("choice box: not opened: the game knows none of our clothes%s", modsOff ? " (LARP_NO_MODS=1)" : "");
-        ws::notify(modsOff ? "Wardrobe Studio: Native mods is off. Turn it on in VODKA: Mods page." : "Wardrobe Studio: its clothes are not loaded. Run Install.bat again.");
+        ws::notify(modsOff ? "Leonida Outfitters: Native mods is off. Turn it on in VODKA: Mods page." : "Leonida Outfitters: its clothes are not loaded. Run Install.bat again.");
         return;
     }
     studio::openShopFromPause();
@@ -33,7 +33,7 @@ void openWardrobe() {
 void openSalon() {
     ws::log("choice box: Salon chosen (%s)", salon ? "opening" : "no opener in this build");
     if (salon) salon();
-    else ws::notify("Wardrobe Studio: The salon isn't ready yet.");
+    else ws::notify("Leonida Outfitters: The salon isn't ready yet.");
 }
 void openTattoo() {
     ws::log("choice box: Tattoo Parlor chosen");
@@ -283,7 +283,7 @@ void tick() {
     }
     std::vector<ui::ChoiceRow> rows;
     for (const Row* r : g_rows) rows.push_back(r->look);
-    if (!ui::choiceBox("Wardrobe Studio", rows, g_menu.sel, t - g_born, g_padLast ? padKind() : 0))
+    if (!ui::choiceBox("Leonida Outfitters", rows, g_menu.sel, t - g_born, g_padLast ? padKind() : 0))
         close("the box could not be drawn", openWardrobe);
 }
 }

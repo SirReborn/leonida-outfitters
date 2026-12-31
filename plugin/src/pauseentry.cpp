@@ -6,6 +6,7 @@
 #include "autoadd.h"
 #include "choicebox.h"
 #include "config.h"
+#include "homewardrobe.h"
 #include "nativeshop.h"
 #include "salon.h"
 #include "studio.h"
@@ -79,13 +80,13 @@ void tick() {
         ws::log("pause entry: row picked, but the pages are switched off in WardrobeStudio.ini: ignored");
         return;
     }
-    if (nativeshop::busy() || salon::busy() || studio::away()) {
+    if (nativeshop::busy() || homewardrobe::busy() || salon::busy() || studio::away()) {
         ws::log("pause entry: row picked while the game's shop page is being opened / is up, or on the way back: ignored");
         return;
     }
     if (autoadd::running()) {
         ws::log("pause entry: row picked while pieces are added (%d %%): not opened", autoadd::percent());
-        ws::notify("Wardrobe Studio: Clothes open after adding (%d %%)", autoadd::percent());
+        ws::notify("Leonida Outfitters: Clothes open after adding (%d %%)", autoadd::percent());
         return;
     }
     choicebox::open();

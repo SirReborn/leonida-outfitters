@@ -23,7 +23,7 @@ from catwrite import load_records
 
 GRID, TAB = 0x89BA4F9A, 0x70734FA0
 NODE_T, ENTRY_T, REF_T = 0x89140876, 0x2A3854F6, 7
-NAME_DEFAULT, NAME_ADDED = 'Default', 'Wardrobe Studio'
+NAME_DEFAULT, NAME_ADDED = 'Default', 'Leonida Outfitters'
 
 def joaat(k):
     h = 0

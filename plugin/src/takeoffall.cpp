@@ -12,6 +12,7 @@
 #include "config.h"
 #include "nofill.h"
 #include "pagecall.h"
+#include "savedoutfits.h"
 #include "scriptcode.h"
 #include "takeoff.h"
 #include "tattooclear.h"
@@ -346,6 +347,7 @@ bool leave(uint64_t th, Page page) {
 bool step(uint64_t th, Page page) {
     if (!g_run) return g_askAt = 0, leave(th, page);
     if (g_own && g_bareSum && !g_doneAt) freeOwn();
+    if (savedoutfits::here()) return g_ask = false, true;
     if (g_ask.exchange(false)) {
         bool later = false;
         if (!take(th, page, later)) return false;

@@ -9,6 +9,8 @@ What it does to a point, by its height h and its depth d behind the body's middl
             is lifted, thickness kept, until its underside is LIFT above that skin
   rest      keeps its bones; in those models the share of hip, thigh and lowest spine goes to Spine3
   between them smooth changes, so nothing tears.
+  chest     (woman, models marked `chest`) over the breast it takes a share of the breast bones, as the game's own far level and its vests
+            have it: a bigger chest (body sliders of other mods) then pushes the piece out instead of coming through
 Skin bones a model does not list take the places that became free in its list; what finds no place goes to the parent bone.
 Layout of the file: vicerpf docs/FORMAT.md "Models" (MIT)."""
 import hashlib, math, struct
@@ -35,13 +37,20 @@ for a, b in [(f'{p}{s}{q}', r.replace('#', s)) for s in 'LR' for p, q, r in (
         ('BM_', '_NeckBack1', 'BM_Neck1'), ('BM_', '_Clavicle', 'SKEL_#_Clavicle'), ('SKEL_', '_Clavicle', 'BM_#_Clavicle'))] + [
         ('BM_Neck1', 'SKEL_Neck1'), ('SKEL_Neck1', 'BM_Neck0'), ('BM_Neck0', 'SKEL_Neck0'), ('SKEL_Neck0', 'BM_Spine5'), ('BM_RearSpine5', 'BM_Spine5'),
         ('SKEL_Spine6', 'BM_Spine5'), ('MH_TrapRearUpper', 'BM_Spine5'), ('MH_RibUpper', 'BM_Spine5'), ('BM_Spine5', 'SKEL_Spine5'), ('SKEL_Spine5', 'BM_Spine5'),
-        ('BM_RearSpine4', 'BM_Spine4'), ('BM_Spine4', 'SKEL_Spine4')]: UP[joaat(a)] = joaat(b)
+        ('BM_RearSpine4', 'BM_Spine4'), ('BM_Spine4', 'SKEL_Spine4'), ('SKEL_Spine0', 'SKEL_Spine1'), ('SKEL_Spine1', 'SKEL_Spine2'), ('SKEL_Spine2', 'SKEL_Spine3')]: UP[joaat(a)] = joaat(b)
 
 ARM = {}     # a strap never follows the arm or a breast that swings by itself: bone of the skin -> bone taken for it
 for s in 'LR':
     for a in ('BM_#_UpperArm', 'MH_#_HumerusHead', 'RB_#_Shoulder01', 'RB_#_Shoulder02', 'RB_#_Shoulder03', 'SKEL_#_UpperArm'): ARM[joaat(a.replace('#', s))] = joaat(f'BM_{s}_Clavicle')
     for a in ('Full', 'Mid'): ARM[joaat(f'SEC_{s}_{a}_Breast')] = joaat(f'BM_{s}_Pectoralis')
 TWIN = [(joaat(a), joaat(b)) for a, b in (('BM_Spine5', 'SKEL_Spine5'), ('BM_RearSpine5', 'SKEL_Spine5'), ('SKEL_L_Clavicle', 'BM_L_Clavicle'), ('SKEL_R_Clavicle', 'BM_R_Clavicle'))]
+
+BREAST = {joaat(x.replace('#', s)): (joaat(f'SEC_{s}_Full_Breast'), joaat(f'SEC_{s}_Mid_Breast'))[x == 'SEC_#_Mid_Breast'] for s in 'LR'
+          for x in ('BM_#_Breast', 'SEC_#_Full_Breast', 'SEC_#_Mid_Breast', 'BM_#_Bot_Breast', 'BM_#_Top_Breast')}      # bone of the skin -> the one taken for it
+BREAST_ROOT = [joaat(f'BM_{s}_Breast') for s in 'LR']      # stays behind when only the bones after it grow
+BLUR, STEP, GAIN = .035, .01, 2.      # how far the share spreads over the skin, grid it is worked out on, and how much of it is taken (never more than all)
+CHEST = {h: 2 for h in BREAST.values()} | {joaat(x.replace('#', s)): 2 for s in 'LR' for x in ('BM_#_Trapezius', 'BM_#_Clavicle')} | {joaat(f'{p}_Spine{k}'): 1 if k == 2 else 2 for k in (2, 3, 4, 5) for p in ('SKEL', 'BM')}
+#       the places a chest piece needs most; the higher ones go last when the list is full
 
 KEEP = {joaat(x.replace('#', s)) for s in 'LR' for x in ('BM_#_Trapezius', 'BM_#_Clavicle', 'SKEL_#_UpperArm')}      # go last when the list is full; the arm: the game lets the strap give way to it
 
@@ -88,7 +97,7 @@ class Part:
         w = struct.unpack_from('<I', s.d, s.slot[4][0] + 4 * i)[0]; m, k = (1023, 10) if w >> 31 else (255, 8)
         x, y = (w & m) / m * 2 - 1, (w >> k & m) / m * 2 - 1; z = 1 - abs(x) - abs(y); f = max(-z, 0); x -= math.copysign(f, x); y -= math.copysign(f, y)
         t = math.sqrt(x * x + y * y + z * z) or 1; return x / t, y / t, z / t
-    def put_weights(s, d, new):
+    def put_weights(s, d, new, keep={h: 1 for h in KEEP}):
         """new: one {bone: share} a point. Fits the bones into the list as long as it is, writes list, numbers and weights"""
         size = len(s.bones); places = 4 * len(s.pairs); new = [dict(w) for w in new]
         used = {h for w in new for h in w}      # two bones of one place count as one, that leaves room for the trapezius
@@ -101,7 +110,7 @@ class Part:
             for w in new:
                 for h, x in w.items(): use[h] = use.get(h, 0) + x
             if len(use) <= size: break
-            low = min(use, key=lambda h: (h in KEEP, use[h], h)); to = UP.get(low); seen = {low}
+            low = min(use, key=lambda h: (keep.get(h, 0), use[h], h)); to = UP.get(low); seen = {low}
             while to is not None and to not in use and to not in seen: seen.add(to); to = UP.get(to)
             for w in new:
                 x = w.pop(low, 0)
@@ -197,12 +206,39 @@ class Skin:
             for j in range(3): n[j] += a * m[j]
             for x, y in b.items(): x = ARM.get(x, x); w[x] = w.get(x, 0) + a * y
         l = math.sqrt(sum(x * x for x in n)) or 1; return h, tuple(x / l for x in n), w
+    def breast(s, p):
+        """-> {breast bone: share} at a place: the shares of the skin round it, spread a little, so that a stiff piece moves as one"""
+        c = [x / STEP for x in p]; f = [math.floor(x) for x in c]; o = {}
+        for k in range(8):
+            q = tuple(f[j] + (k >> j & 1) for j in range(3)); a = 1.
+            for j in range(3): a *= (c[j] - f[j]) if k >> j & 1 else 1 - (c[j] - f[j])
+            if a <= 0: continue
+            for h, x in s.node(q).items(): o[h] = o.get(h, 0) + a * x
+        return o
+    def node(s, q):
+        if not hasattr(s, 'nodes'): s.nodes, s.front = {}, [(p, {}) for p, n, w in s.v if p[1] < .02 and abs(p[0]) < .2]; s.fill()
+        if q not in s.nodes:
+            p = [x * STEP for x in q]; e = [(p[0] - v[0]) ** 2 + (p[1] - v[1]) ** 2 + (p[2] - v[2]) ** 2 for v, _ in s.front]; m = min(e); o = {}; t = 0
+            for x, (_, b) in zip(e, s.front):
+                x = (x - m) / (2 * BLUR * BLUR)
+                if x > 12: continue
+                a = math.exp(-x); t += a
+                for h, y in b.items(): o[h] = o.get(h, 0) + a * y
+            g = min(GAIN, t / max(sum(o.values()), 1e-9)) / t; s.nodes[q] = {h: x * g for h, x in o.items()}
+        return s.nodes[q]
+    def fill(s):
+        at = {p: w for p, _, w in s.v}
+        for p, b in s.front:
+            for h, x in at[p].items():
+                if h in BREAST: b[BREAST[h]] = b.get(BREAST[h], 0) + x
 
-def rebuild(src, virt, body, stiff, skin, sha=None):
-    """-> the new file. body MAN / WOMAN; stiff: the bag goes on Spine5 and nothing on the hips; skin: Skin of the bare body"""
+def rebuild(src, virt, body, stiff, skin, sha=None, chest=False):
+    """-> the new file. body MAN / WOMAN; stiff: the bag goes on Spine5 and nothing on the hips; skin: Skin of the bare body;
+    chest: levels without breast bones of their own get them"""
     if sha and hashlib.sha256(src).hexdigest() != sha: raise Unknown('not the model this was made for')
     d = bytearray(src)
     for g in parts(src, virt):
+        over = chest and not any(h in BREAST and h != BREAST_ROOT[0] and h != BREAST_ROOT[1] for h in g.bones)
         if stiff:
             try: back, middle = (next(b for b in want if b in g.bones) for want in (BACK, MIDDLE))
             except StopIteration: raise Unknown('a spine bone is not in the list')
@@ -223,10 +259,14 @@ def rebuild(src, virt, body, stiff, skin, sha=None):
                 o = {k: x * (1 - s) for k, x in w.items()}
                 for k, x in b.items(): o[k] = o.get(k, 0) + s * x
                 w = o
+            if over and p[1] < .05 and p[2] > .02:
+                b = skin.breast(p); t = sum(b.values()); o = {k: x * (1 - t) for k, x in w.items()}
+                for k, x in b.items(): o[k] = o.get(k, 0) + x
+                w = o
             new.append(w)
         for i, (s, n, foot) in on.items():
             up = s * max((x * (1 - ramp(math.dist(foot, f), *SPREAD)) for x, f in need), default=0)
             if up > 1e-5: place[i] = tuple(g.pos[i][k] + up * n[k] for k in range(3))
-        g.put_weights(d, new)
+        g.put_weights(d, new, *([CHEST] if over else []))
         if place != g.pos: g.put_places(d, place, virt)
     return bytes(d)

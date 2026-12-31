@@ -1,6 +1,7 @@
 // Wardrobe Studio: thousands of extra pieces in the game's own wardrobe, for GTA VI 1.0.2.1 under ViceHook.
 // Copyright (C) 2026 the Wardrobe Studio authors. All rights reserved (see LICENSE).
 #include "autoadd.h"
+#include "pagemarks.h"
 #include "bodyhide.h"
 #include "lashsource.h"
 #include "salonwords.h"
@@ -8,9 +9,12 @@
 #include "wearany.h"
 #include "common.h"
 #include "choicebox.h"
+#include "clotheswheel_tick.h"
 #include "config.h"
 #include "eyelooks.h"
+#include "holster.h"
 #include "instance.h"
+#include "homewardrobe.h"
 #include "nativeshop.h"
 #include "pauseentry.h"
 #include "ownedindex.h"
@@ -19,6 +23,8 @@
 #include "room.h"
 #include "salon.h"
 #include "store.h"
+#include "storecars.h"
+#include "storestaff.h"
 #include "studio.h"
 #include "takeoff.h"
 #include "slotmove.h"
@@ -27,15 +33,19 @@
 #include "tattoostudio.h"
 #include "payoutfix.h"
 #include "ui.h"
+#include "updatecheck.h"
+#include "vaultbuy.h"
 #include "vest.h"
+#include "wheelkeep.h"
 #include "viewfix.h"
 #include "wornkits.h"
+#include "wardrobeopen.h"
 
 namespace {
 
 void otherBuild() {
     ws::log("off: made for game build %u (GTA VI 1.0.2.1), this is %u. Nothing is changed in this game", ws::kGameBuild, getGameVersion());
-    ui::toast("Wardrobe Studio is off: it needs GTA VI 1.0.2.1");
+    ui::toast("Leonida Outfitters is off: it needs GTA VI 1.0.2.1");
     for (;;) {
         ui::tick();
         ui::waitFrame();
@@ -56,6 +66,9 @@ void scriptMain() {
         perf::Scope perfScope(perf::kLoad);
         store::load();
         phonehold::load();
+        storecars::load();
+        storestaff::load();
+        if (cfg::vaultWatches || cfg::storeGoods) vaultbuy::load();
         studio::load();
         room::load();
         salon::load();
@@ -63,13 +76,16 @@ void scriptMain() {
         tattoopage::load();
         choicebox::tattoo = &tattoopage::open;
         autoadd::load();
+        pagemarks::load();
+        updatecheck::start();
     }
-    ws::log("Wardrobe Studio 2.3.3 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
+    ws::log("Wardrobe Studio 2.4.0 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
     for (;;) {
         PERF_TICK(kOwnedTick, ownedindex::tick());
         PERF_TICK(kPayout, payoutfix::tick());
         PERF_TICK(kUi, ui::tick());
         PERF_TICK(kShop, nativeshop::tick());
+        PERF_TICK(kPagePieces, pagemarks::tick(nativeshop::busy()));
         PERF_TICK(kPauseRow, pauseentry::tick());
         PERF_TICK(kChoiceBox, choicebox::tick());
         PERF_TICK(kSalon, salon::tick());
@@ -77,12 +93,17 @@ void scriptMain() {
         PERF_TICK(kRealSalon, realsalon::tick());
         PERF_TICK(kTattooStudio, tattoostudio::tick());
         PERF_TICK(kStudio, studio::tick());
+        PERF_TICK(kVault, vaultbuy::tick());
         PERF_TICK(kPhone, phonehold::tick());
+        PERF_TICK(kStoreStaff, storestaff::tick());
         PERF_TICK(kRoom, room::tick());
-        if (cfg::pages) PERF_TICK(kRoomAhead, room::ahead(choicebox::up() || studio::away() || nativeshop::busy() || salon::busy() || tattoopage::busy()));
+        if (cfg::pages) PERF_TICK(kRoomAhead, room::ahead(choicebox::up() || studio::away() || nativeshop::busy() || homewardrobe::busy() || salon::busy() || tattoopage::busy()));
+        PERF_TICK(kUpdateCheck, updatecheck::tick());
         PERF_TICK(kVest, vest::tick());
         PERF_TICK(kTakeOff, takeoff::tick());
+        PERF_TICK(kWheelKeep, wheelkeep::tick());
         if (perf::optional()) PERF_TICK(kWornKits, wornkits::tick());
+        PERF_TICK(kWardrobeOpen, wardrobeopen::tick());
         PERF_TICK(kViewFix, viewfix::tick(salon::busy(), cfg::realSalonViews));
         if (perf::optional()) PERF_TICK(kRingView, ringview::tick());
         if (perf::optional()) PERF_TICK(kBodyHide, bodyhide::tick());
@@ -90,7 +111,9 @@ void scriptMain() {
         PERF_TICK(kSalonWords, salonwords::tick());
         PERF_TICK(kWearAny, wearany::tick());
         if (perf::optional()) PERF_TICK(kNoFill, nofill::tick());
-        if (!nativeshop::busy() && !salon::busy() && !tattoopage::busy()) {
+        PERF_TICK(kHolster, holster::tick());
+        PERF_TICK(kClothesWheel, clotheswheel::tick());
+        if (!nativeshop::busy() && !homewardrobe::busy() && !salon::busy() && !tattoopage::busy()) {
             if (perf::optional()) PERF_TICK(kAutoAdd, autoadd::tick());
             if (!autoadd::running() && perf::optional()) PERF_TICK(kSlotMove, slotmove::tick());
         }
@@ -118,19 +141,27 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         }
         scriptRegister(module, scriptMain);
         scriptRegister(module, ws::jobs::workerMain);
+        scriptRegister(module, storestaff::fiberMain);
+        scriptRegister(module, storecars::fiberMain);
         for (int i = 0; i < room::kHelpers; ++i) scriptRegister(module, room::helperMain);
         break;
     case DLL_PROCESS_DETACH:
+        storestaff::onUnload(reserved != nullptr);
+        wheelkeep::onUnload(reserved != nullptr);
+        clotheswheel::onUnload(reserved != nullptr);
         eyelooks::onUnload(reserved != nullptr);
         ownedindex::onUnload(reserved != nullptr);
         wearany::onUnload(reserved != nullptr);
         wornkits::onUnload(reserved != nullptr);
+        wardrobeopen::onUnload(reserved != nullptr);
         lashsource::onUnload(reserved != nullptr);
+        holster::onUnload(reserved != nullptr);
         salonwords::onUnload(reserved != nullptr);
         salon::onUnload(reserved != nullptr);
         realsalon::onUnload(reserved != nullptr);
         tattoostudio::onUnload(reserved != nullptr);
         tattoopage::onUnload(reserved != nullptr);
+        pagemarks::onUnload(reserved != nullptr);
         nativeshop::onUnload(reserved != nullptr);
         vest::onUnload(reserved != nullptr);
         takeoff::onUnload(reserved != nullptr);

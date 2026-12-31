@@ -161,3 +161,64 @@ index 88be2ac..cf0c75c 100644
          Cmd::Add { archive, name, file, out } => {
              let (chain, a, e) = ctx.chain(&archive)?;
              if e.is_some() { bail!("{archive} is an entry, not an archive") }
+--- a/src/ttpf.rs
++++ b/src/ttpf.rs
+@@ -11,6 +11,7 @@
+ //! chunks are) or stored (codec 0, `mod live`), never BCPack, which vicerpf cannot encode. Every other
+ //! chunk keeps its bytes and its place within a 4 KiB page.
+ 
++use rayon::prelude::*;
+ use crate::texture;
+ use anyhow::{ensure, Context, Result};
+ use std::io::{Read, Seek, SeekFrom, Write};
+@@ -233,11 +234,11 @@
+             None => errors.push(format!("{}: {} has no texture {stem}", f.0, st.path.display())),
+         }
+     }
+-    for (hash, fs) in by {
++    // every texture on its own, side by side; the results are taken in the order of `by`, so the store comes out the same
++    let made: Vec<Result<Option<Edit>, String>> = by.into_par_iter().map(|(hash, fs)| {
+         let t = st.textures.iter().find(|t| t.hash == hash).unwrap();
+         if let Some((a, b)) = fs.iter().enumerate().find_map(|(i, a)| fs[i + 1..].iter().find(|b| b.1.parent() == a.1.parent()).map(|b| (a, b))) {
+-            errors.push(format!("{}: two files for texture {hash:016x} in one folder ({}, {}); only one can be applied", b.0, a.1.display(), b.1.display()));
+-            continue;
++            return Err(format!("{}: two files for texture {hash:016x} in one folder ({}, {}); only one can be applied", b.0, a.1.display(), b.1.display()));
+         }
+         let one = || -> Result<Option<Edit>> {
+             let (mut tex, k) = st.texture(t)?;
+@@ -271,9 +272,12 @@
+             }
+             Ok(Some(Edit { hash, k, codec: if stored { 0 } else { ZLIB }, chunks, level0 }))
+         };
+-        match one() {
++        one().map_err(|e| format!("{}: {e:#}", fs.last().unwrap().0))
++    }).collect();
++    for m in made {
++        match m {
+             Ok(e) => out.extend(e),
+-            Err(e) => errors.push(format!("{}: {e:#}", fs.last().unwrap().0)),
++            Err(e) => errors.push(e),
+         }
+     }
+     out.sort_by_key(|e| e.k.start);
+@@ -342,7 +346,8 @@
+ /// bcpack-rs for the block formats).
+ pub fn read_back(path: &Path, edits: &[Edit]) -> Result<()> {
+     let st = Store::open(path)?;
+-    for e in edits {
++    // side by side; the first fault in the order of `edits` is the one reported
++    let read: Vec<Result<()>> = edits.par_iter().map(|e| {
+         let t = st.textures.iter().find(|t| t.hash == e.hash).context("a replaced texture is missing")?;
+         let (tex, _) = st.texture(t)?;
+         let lv0 = texture::level0(&tex)?;
+@@ -350,6 +355,10 @@
+         if let Ok(px) = texture::pixels(&tex, &lv0) {
+             ensure!(texture::read_png(&st.png(t)?)? == px, "texture {:016x} does not read back as written", e.hash);
+         }
++        Ok(())
++    }).collect();
++    for r in read {
++        r?;
+     }
+     Ok(())
+ }

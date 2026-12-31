@@ -19,6 +19,7 @@ struct Handle {
 struct Line {
     uint32_t context = 0;
     int variation = 0;
+    int stopMs = 0;
     bool operator==(const Line& o) const { return context == o.context && variation == o.variation; }
 };
 struct Sound { uint32_t set = 0, sound = 0; };
@@ -67,6 +68,7 @@ struct Spot {
     float shift[3] = {};
     float camDistance = 2.2f, camHeight = 1.5f, camSide = 35, camTime = 0.9f;
     std::vector<Line> lines[2];
+    std::vector<Line> closeLines[2];
     int reward = 0;
     std::vector<Sound> sounds;
     std::vector<uint32_t> pieces[2];
@@ -113,8 +115,7 @@ struct Game {
     virtual void promptRing(int, float) = 0;
     virtual void promptRemove(int) = 0;
     virtual int owned(const std::vector<uint32_t>&) = 0;
-    // One more than `owned`: is this nails or grillz? A new set takes the old one out of the inventory (the game's purchase, and
-    // the wardrobe plugin for toenails), so a missing one does not mean the outfit was never taken.
+
     virtual bool nails(uint32_t) { return false; }
     virtual void give(const std::vector<uint32_t>&) = 0;
     virtual void log(const std::string&) = 0;
@@ -164,6 +165,9 @@ struct Game {
 
     virtual const char* speechBusy() = 0;
     virtual bool speak(const Line&) = 0;
+    virtual bool talking() { return false; }
+    virtual void hush() {}
+    virtual bool speaking() { return false; }
     virtual void play(const Sound&) = 0;
 };
 
@@ -174,6 +178,10 @@ struct Settings {
     float loadWithin = 10;
     float speakWithin = 8, speakAgainBeyond = 40;
     uint64_t speakAgainMs = 5 * 60 * 1000;
+    uint64_t quietAfterMs = 4000;
+    uint64_t lineLastsMs = 8000;
+    uint64_t closeAgainMs = 10 * 60 * 1000;
+    uint64_t closeAfterMs = 6000;
     int most = 4;
     int tries = 3;
     bool ignoreOwned = false;
@@ -267,6 +275,11 @@ private:
     float promptUp = 0;
     Take take;
     Line tried[2], heard[2];
+    uint64_t lineAt = 0, talkAt = 0, hushedAt = 0, nextListen = 0;
+    uint64_t cutAsked = 0, cutFrom = 0, spokeAt = 0, closeAt[2] = {};
+    int cutMs = 0;
+    Line closeSaid[2];
+    bool ownIsTalk = false;
     uint32_t lastAnim = 0;
     uint64_t lastAnimUntil = 0;
     struct Cost { uint64_t n = 0, sum = 0, worst = 0; void add(uint64_t v); } checks, frames, takes;
@@ -302,6 +315,10 @@ private:
     void darkFrame(uint64_t now);
     void lightUp();
     void speech(uint64_t now);
+    void giveWay(uint64_t now);
+    void cutLine(uint64_t now);
+    void speechClose(uint64_t now);
+    void spoke(const Line&, uint64_t now);
     const Line& nextLine(const std::vector<Line>&) const;
     void report(uint64_t now);
     int total(const Item& i) const { return int(i.s.pieces[p.who].size()); }

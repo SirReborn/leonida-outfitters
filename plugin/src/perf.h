@@ -22,6 +22,7 @@ enum Kind : uint8_t {
     X(Payout,         kTick,  0, "payout check") \
     X(Ui,             kTick,  0, "our messages and the black fade") \
     X(Shop,           kTick,  0, "wardrobe page: every frame") \
+    X(PagePieces,     kTick,  0, "the game's own clothes on our page") \
     X(PauseRow,       kTick,  0, "pause menu row") \
     X(ChoiceBox,      kTick,  0, "choice box") \
     X(Salon,          kTick,  0, "salon page: every frame") \
@@ -29,12 +30,18 @@ enum Kind : uint8_t {
     X(TattooStudio,   kTick,  0, "tattoo page of a real studio") \
     X(RealSalon,      kTick,  0, "salon page of a real salon") \
     X(Studio,         kTick,  0, "way to the room and back") \
+    X(Vault,          kTick,  0, "watches in the vault: the prompt") \
     X(Phone,          kTick,  0, "phone calls held") \
+    X(StoreStaff,     kTick,  0, "staff of our store") \
+    X(StaffFiber,     kFiber, 0, "staff of our store: making one") \
+    X(StoreCars,      kFiber, 0, "vehicles of our store") \
     X(Room,           kTick,  0, "white room: light and rest") \
     X(RoomAhead,      kTick,  0, "white room: when to make it ahead") \
     X(Vest,           kTick,  0, "vest") \
     X(TakeOff,        kTick,  0, "take off, helmets, saved outfits") \
+    X(WheelKeep,      kTick,  0, "owned goggles and hard hats stay on the wheel") \
     X(WornKits,       kTick,  0, "worn pieces: log") \
+    X(WardrobeOpen,   kTick,  0, "a wardrobe opens: worn is owned") \
     X(ViewFix,        kTick,  0, "thigh and body hair view") \
     X(RingView,       kTick,  0, "ring camera") \
     X(BodyHide,       kTick,  0, "body parts under mannequin pieces") \
@@ -42,8 +49,11 @@ enum Kind : uint8_t {
     X(SalonWords,     kTick,  0, "the words of a salon's prompt: who is played") \
     X(WearAny,        kTick,  0, "wear anything: switch") \
     X(NoFill,         kTick,  0, "no filler clothes") \
+    X(Holster,        kTick,  0, "pistol in the shoulder holster") \
+    X(ClothesWheel,   kTick,  0, "clothes on the gear wheel") \
     X(AutoAdd,        kTick,  0, "list of our pieces: owned or not") \
     X(SlotMove,       kTick,  0, "salon pieces: right slot") \
+    X(UpdateCheck,    kTick,  0, "message that a newer version is out") \
     X(Load,           kStep,  0, "start: settings and lists") \
     X(PageStep,       kStep,  0, "wardrobe page: our step in the game's script") \
     X(GuestStep,      kStep,  0, "salon / tattoo page: our step in the game's script") \
@@ -84,7 +94,9 @@ enum Kind : uint8_t {
     X(HookVestOff,    kHook,  0, "hook: vest off at 0 armour") \
     X(HookEyeLooks,   kHook,  0, "hook: eye look table, once at the start") \
     X(HookWornPieces, kHook,  3, "hook: worn pieces for the page") \
+    X(HookWardrobe,   kHook,  3, "hook: ped flag, a wardrobe opens") \
     X(HookLashes,     kHook,  0, "hook: Lucia's lashes on Jason") \
+    X(HookHolster,    kHook,  2, "hook: is a put-away gun seen") \
     X(HookSalonWords, kHook,  0, "hook: the words of a salon's prompt") \
     X(HookRingInfo,   kHook,  3, "hook: item info for the ring camera") \
     X(HookBone,       kHook,  6, "hook: bone check") \

@@ -291,7 +291,6 @@ void Runner::objects(Item& i) {
     }
 }
 
-// How many pieces are owned; all of them when only nails or grillz are gone. `missing` names the ones that are not there.
 int Runner::ownedOf(const Item& i, std::string* missing) {
     const auto& pieces = i.s.pieces[p.who];
     const int n = g.owned(pieces);
@@ -436,6 +435,7 @@ void Runner::check() {
     loadAhead(true);
     choosePrompt();
     speech(now);
+    speechClose(now);
 }
 
 void Runner::loadAhead(bool allowed) {
@@ -457,7 +457,56 @@ const Line& Runner::nextLine(const std::vector<Line>& l) const {
     return l[first % n];
 }
 
+void Runner::giveWay(uint64_t now) {
+    if (hushedAt && now - hushedAt >= 700) {
+        hushedAt = 0;
+        if (!g.talking()) ownIsTalk = true, g.log("line: no conversation was left after it was stopped, so the game counts our own line as one. Lines are not stopped any more");
+    }
+    if (!lineAt || ownIsTalk || now < nextListen) return;
+    nextListen = now + 100;
+    if (now - lineAt > st.lineLastsMs) { lineAt = 0; return; }
+    if (!g.talking()) return;
+    g.hush();
+    g.log("line: stopped, a conversation began");
+    lineAt = 0, cutMs = 0, talkAt = hushedAt = now;
+}
+
+void Runner::spoke(const Line& l, uint64_t now) {
+    lineAt = spokeAt = now, nextListen = 0;
+    cutMs = l.stopMs, cutAsked = now, cutFrom = 0;
+}
+
+void Runner::cutLine(uint64_t now) {
+    if (!cutMs) return;
+    const bool on = g.speaking();
+    if (!cutFrom) {
+        if (on) cutFrom = now;
+        else if (now - cutAsked > 3000) cutMs = 0, g.log("line: its voice was not heard, so it is not cut");
+        return;
+    }
+    if (on && now - cutFrom < uint64_t(cutMs)) return;
+    if (on) g.hush();
+    g.log(f("line: %s after %d ms (voice began %d ms after it was asked for)", on ? "cut" : "over by itself", int(now - cutFrom), int(cutFrom - cutAsked)));
+    cutMs = 0, lineAt = 0;
+}
+
+void Runner::speechClose(uint64_t now) {
+    if (!prompt || downAt || pressSeen || promptItem >= items.size() || !p.onFoot) return;
+    Item& i = items[promptItem];
+    const auto& l = i.s.closeLines[p.who];
+    if (l.empty() || (!i.s.lines[p.who].empty() && !i.said[p.who].done)) return;
+    if ((closeAt[p.who] && now - closeAt[p.who] < st.closeAgainMs) || (spokeAt && now - spokeAt < st.closeAfterMs)) return;
+    if ((talkAt && now - talkAt < st.quietAfterMs) || g.speechBusy()) return;
+    const auto at = std::find(l.begin(), l.end(), closeSaid[p.who]);
+    const Line line = at == l.end() || at + 1 == l.end() ? l.front() : *(at + 1);
+    const bool said = g.speak(line);
+    closeAt[p.who] = now, closeSaid[p.who] = line;
+    if (said) spoke(line, now);
+    g.log(f("close line at %s: %s says %08X variation %d, %s", i.s.id.c_str(), name(p.who), line.context, line.variation, said ? "taken by the game" : "REFUSED by the game"));
+}
+
 void Runner::speech(uint64_t now) {
+    if (g.talking()) talkAt = now;
     Item* nearest = nullptr;
     for (Item& i : items) {
         Item::Said& s = i.said[p.who];
@@ -475,8 +524,10 @@ void Runner::speech(uint64_t now) {
         s.waits = why;
         return;
     }
+    if (talkAt && now - talkAt < st.quietAfterMs) return;
     const Line line = nextLine(nearest->s.lines[p.who]);
     const bool said = g.speak(line);
+    if (said) spoke(line, now);
     tried[p.who] = line;
     if (said) heard[p.who] = line;
     g.log(f("line at %s: %s says %08X variation %d%s, %s (%.1f m away)", nearest->s.id.c_str(), name(p.who), line.context, line.variation,
@@ -884,6 +935,8 @@ void Runner::frame() {
     if (idle()) { nextReport = 0; return; }
     const uint64_t t0 = g.us();
     const uint64_t now = g.ms();
+    cutLine(now);
+    giveWay(now);
     const bool in = taking();
     if (in) takeFrame(now);
     else if (prompt) buttons(now);
@@ -961,8 +1014,9 @@ int character(const std::string& key, const char* base) {
 bool line(const std::string& val, std::vector<Line>* out) {
     const auto w = words(val);
     Line l;
-    if (w.empty() || w.size() > 2 || !hash32(w[0], &l.context) || !l.context) return false;
-    if (w.size() == 2 && !whole(w[1], 1, 99, &l.variation)) return false;
+    if (w.empty() || w.size() > 3 || !hash32(w[0], &l.context) || !l.context) return false;
+    if (w.size() >= 2 && !whole(w[1], 1, 99, &l.variation)) return false;
+    if (w.size() == 3 && !whole(w[2], 100, 9999, &l.stopMs)) return false;
     return out->push_back(l), true;
 }
 using Sounds = std::map<int, std::vector<Sound>>;
@@ -988,8 +1042,9 @@ bool look(const std::string& val, Look* out) {
     if (l.name.empty() || !ok(l.r) || !ok(l.g) || !ok(l.b) || (!l.mark && l.r + l.g + l.b <= 0)) return false;
     return *out = l, true;
 }
-bool global(File& o, std::vector<Line>* lines, Sounds& choices, const std::string& key, const std::string& val) {
+bool global(File& o, std::vector<Line>* lines, std::vector<Line>* closeLines, Sounds& choices, const std::string& key, const std::string& val) {
     if (const int w = character(key, "line"); w >= 0) return line(val, &lines[w]);
+    if (const int w = character(key, "line_close"); w >= 0) return line(val, &closeLines[w]);
     if (int n = 0; key.rfind("sound_", 0) == 0) return whole(key.substr(6), 1, 99, &n) && !choices.count(n) && sounds(val, &choices[n]);
     if (key == "ignore_owned") return yes(val, &o.ignoreOwned);
     if (key == "hold_control") return yes(val, &o.holdControl);
@@ -1097,7 +1152,7 @@ File parse(const std::string& text) {
     std::istringstream in(text);
     std::string raw, id;
     std::set<std::string> ids;
-    std::vector<Line> lines[2];
+    std::vector<Line> lines[2], closeLines[2];
     Sounds choices;
     Spot s;
     bool open = false, spoiled = false, placed = false;
@@ -1109,7 +1164,10 @@ File parse(const std::string& text) {
         if (const auto c = choices.find(s.reward); c != choices.end()) s.sounds = c->second;
         if (s.reward && s.sounds.empty()) out.bad.push_back("[" + s.id + "] reward = " + std::to_string(s.reward) + ": there is no such sound, so none");
         for (int w = 0; w < 2; ++w)
+        {
             if (s.lines[w].empty()) s.lines[w] = lines[w];
+            s.closeLines[w] = closeLines[w];
+        }
         if (!placed) return out.unplaced.push_back(s.id);
         out.spots.push_back(s);
     };
@@ -1125,7 +1183,7 @@ File parse(const std::string& text) {
         }
         const size_t eq = l.find('=');
         const std::string key = trim(l.substr(0, eq)), val = eq == std::string::npos ? "" : trim(l.substr(eq + 1));
-        const bool ok = eq != std::string::npos && (open ? setting(s, key, val) : global(out, lines, choices, key, val));
+        const bool ok = eq != std::string::npos && (open ? setting(s, key, val) : global(out, lines, closeLines, choices, key, val));
         if (!ok) out.bad.push_back(open ? "[" + s.id + "] " + l : l);
         if (ok && open && key == "at") placed = !val.empty();
         if (!ok && open && (key == "at" || key.rfind("pieces", 0) == 0)) spoiled = true;

@@ -64,11 +64,12 @@ class Psin:
             p += 16
         at = a16(8 + 16 * len(s.blocks))
         s.bdata = []
+        end = at
         for t, n in s.blocks:
             s.bdata.append(bytearray(d[at:at + n]))
-            at = a16(at + n)
+            end = at + n; at = a16(end)
         psin = s.sec(b'PSIN')
-        assert at == psin[2], (at, psin[2])
+        assert end <= psin[2] <= at, (at, psin[2])  # another mod's packer may leave out the filler after the last block; build() writes it again
         lrsc = s.sec(b'LRSC')
         s.root_ref = u64(d, lrsc[1] + 0x18)
         # the loader takes its counts from LRSC (+0x40 structs, +0x44 blocks), not from the table

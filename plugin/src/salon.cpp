@@ -11,6 +11,7 @@
 
 #include "config.h"
 #include "feet.h"
+#include "floorhere.h"
 #include "mousezoom.h"
 #include "handview.h"
 #include "pagecall.h"
@@ -37,7 +38,6 @@ constexpr uint64_t kChairModel = 0xC219AE313022EC1Dull;
 
 constexpr uint32_t kHeader = 0x69294698u  , kStoreLucia = 0x67EE52E1u, kStoreJason = 0x55FFE2D6u;
 constexpr uint32_t kNoStylist = 16;
-constexpr float kFloorBelowCentre = 1.0325f;
 constexpr int kPollFrames = 600, kIdleFrames = 30;
 constexpr uint64_t kStartTimeoutMs = 15000, kPageTimeoutMs = 30000  , kCloseTimeoutMs = 10000;
 
@@ -278,15 +278,17 @@ void putChair() {
 }
 void readPlace(const Ped& p) {
     const Vector3 c = ENTITY::GET_ENTITY_COORDS(p, FALSE);
+
+    const bool same = std::fabs(c.x - g_pos[0]) + std::fabs(c.y - g_pos[1]) + std::fabs(c.z - g_pos[2]) < 0.05f;
+    if (!same) g_at[2] = floorhere::under(p, c, room::inside()).z;
     g_pos[0] = g_at[0] = c.x;
     g_pos[1] = g_at[1] = c.y;
     g_pos[2] = c.z;
-    g_at[2] = c.z - kFloorBelowCentre;
     g_head = ENTITY::GET_ENTITY_HEADING(p);
 }
 void takeSeat() {
     for (int i = 0; i < 3; ++i) g_pos[i] = g_at[i] = g_seat.at[i];
-    g_pos[2] += kFloorBelowCentre;
+    g_pos[2] += floorrule::kPlaced;
     g_head = g_seat.heading;
     g_chair = g_seat.chair;
     rememberChair();

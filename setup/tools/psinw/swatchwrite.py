@@ -9,6 +9,8 @@
 worked out from the piece's own data (tilerecipe.py). ids.tsv: one id per line, a second column = take the look of that piece instead;
 'all' = every tile with that picture. --data: the folder of recipe\tiles (steps.txt = which steps are on, see STEPS in
 tilerecipe.py; no file or an empty one = the plain rule of the trial); --game: what the steps learn from; --price: the outfits' pieces. A piece whose data gives no tile keeps the picture and is counted. No other entry changes.
+--cuts=made: pictures cut at install lie in cuts.ttpf beside <out.zmt>; print_cuts.tsv says which tile gets which. Also a finished tile
+(a tattoo) gets its own in place of the picture it has; a cut that is not in the store changes nothing.
 
 Why: the wardrobe's square tile of a piece is a "dynamic art" swatch looked up BY ITEM ID in
 data.rpf/data/dynamic_art/shop_swatches.zmt. An added id
@@ -259,8 +261,10 @@ def recipe(a):
     hand = {int(x[0], 16): 0xFF000000 | int(x[1][4:6] + x[1][2:4] + x[1][:2], 16) for x in lines(folder, 'hand_tiles.tsv')}
     own = {int(x[0], 16): (x[1], [0xFF000000 | int(v[4:6] + v[2:4] + v[:2], 16) for v in x[2:]]) for x in lines(folder, 'colour_tiles.tsv')}
     abgr = lambda v: 0xFF000000 | int(v[4:6] + v[2:4] + v[:2], 16)
-    own_pic = {int(x[0], 16): (abgr(x[1]), int(x[2], 16), [abgr(v) for v in x[3].split(',') if v != '-'], x[4]) for x in lines(folder, 'picture_tiles.tsv') if len(x) < 6 or opt.get('cuts') == 'made'}      # sixth column: a picture cut at install
-    cut_of = {int(x[0], 16): (int(x[1], 16), name64(x[2])) for x in lines(folder, 'print_cuts.tsv')} if opt.get('cuts') == 'made' else {}; moved = []      # one logo cut out of the sheet, in the middle of the tile
+    if opt.get('cuts') == 'made': import ttpfbig; f, *_, there, _ = ttpfbig.head(os.path.join(os.path.dirname(os.path.abspath(a[1])), 'cuts.ttpf')); f.close(); there = set(there)
+    else: there = set()
+    own_pic = {int(x[0], 16): (abgr(x[1]), int(x[2], 16), [abgr(v) for v in x[3].split(',') if v != '-'], x[4]) for x in lines(folder, 'picture_tiles.tsv') if len(x) < 6 or int(x[2], 16) in there}      # sixth column: a picture cut at install
+    cut_of = {int(x[0], 16): (int(x[1], 16), name64(x[2])) for x in lines(folder, 'print_cuts.tsv') if name64(x[2]) in there}; moved = []; drawn = {}      # one logo cut out of the sheet, in the middle of the tile
     for i, s in todo:
         t = 'on the keep list' if i in skip else rc.pictured(i, *own_pic[i]) if i in own_pic else rc.coloured(i, *own[i]) if i in own else rc.tile(s)
         if isinstance(t, str): why.setdefault(t, []).append(i); continue
@@ -268,6 +272,11 @@ def recipe(a):
         if i in hand: t = (hand[i], t[1]); rc.how = 'colour by hand'
         if i in cut_of and t[1] and u64(t[1], 32) == cut_of[i][0]: t = (t[0], t[1][:32] + struct.pack('<Q', cut_of[i][1]) + t[1][40:]); moved.append(i)      # only the picture; ground, fabric, inks, flags stay
         sw.set_recipe(i, *t); done[i] = t; how.setdefault(rc.how, []).append(i)
+    for i in sorted(set(cut_of) & set(before) - {i for i, _ in todo}):      # finished already (a tattoo): the picture in its own layer record
+        x = sw.p.ref(u64(before[i], 0x18))
+        if x and x[0] == sw.lbi and u64(sw.p.bdata[x[0]], x[1] + 0x20) == cut_of[i][0]: drawn[x[1] + 0x20] = struct.pack('<Q', cut_of[i][1]); moved.append(i)
+    lay0 = bytearray(lay0)
+    for o, v in drawn.items(): sw.p.bdata[sw.lbi][o:o + 8] = lay0[o:o + 8] = v
     if x := sorted({i for i in set(hand) - set(done) if i not in before or picture(i)}): sys.exit('hand_tiles.tsv: no own tile for ' + ' '.join(f'{i:08X}' for i in x) + '; nothing written')
     if x := sorted({i for i in set(logo) - set(done) if i not in before or picture(i)}): sys.exit('print_tiles.tsv: no own tile for ' + ' '.join(f'{i:08X}' for i in x) + '; nothing written')
     if 'outfits' in steps and opt.get('price'):
@@ -284,7 +293,7 @@ def recipe(a):
         with open(opt['log'], 'w', encoding='utf-8') as f:
             f.writelines(f'{i:08X}\t{k}\n' for d, on in ((how, 1), ({'WS: ' + k: v for k, v in why.items()}, 0)) for k, v in d.items() for i in v)
     data = sw.build(); q = Swatches(data)
-    # read back: the same map but for the entries asked for, the old layer records untouched, every new tile as worked out
+    # read back: the same map but for the entries asked for, the old layer records untouched (but for the pictures of drawn), every new tile as worked out
     ql = q.p.bdata[q.lbi]
     assert q.keys == set(before) and len(q.rows) * GRP == len(map0) and bytes(ql[:len(lay0)]) == lay0
     assert len(ql) == len(lay0) + LSZ * sum(l is not None for _, l in done.values()), 'layer records'

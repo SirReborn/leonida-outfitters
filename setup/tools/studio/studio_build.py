@@ -43,11 +43,13 @@ class Build:
         for i, (entry, b, virt) in enumerate(items):
             with open(os.path.join(s.tmp, f'{i}.bin'), 'wb') as f: f.write(b)
             a.append(f'{entry}={i}.bin={virt}')
-        s.run(s.wssign, 'make', s.levels, inner, out, *a, what=f'{out} could not be written'); p = os.path.join(s.tmp, out)
-        if fix:
-            with open(p, 'rb') as f: d = bytearray(f.read())
-            fix(Toc(bytes(d)), d)
-            with open(p, 'wb') as f: f.write(d)
+        s.run(s.wssign, 'make', s.levels, inner, out, *a, what=f'{out} could not be written')
+        if fix: s.change(out, fix)
+    def change(s, out, fix):
+        p = os.path.join(s.tmp, out)
+        with open(p, 'rb') as f: d = bytearray(f.read())
+        fix(Toc(bytes(d)), d)
+        with open(p, 'wb') as f: f.write(d)
 
 def make(b, bright, say):
     room, shell = data('room.json'), data('shell.json'); models = {m: (d, int(f, 16)) for m, d, f in data('models.tsv')}; key = lambda n: f'{name64(n):016x}'
@@ -55,7 +57,7 @@ def make(b, bright, say):
     say('the shell'); old, virt = b.read(PATTERN); name = b.stock[PATTERN][0].split('/'); entry = name[2][:-4]
     new = shellmodel.build(shell, b.read(shell['frame'] + '.zdr'), {p['material']: b.read(p['material'] + '.zdr') for p in shell['parts']}, virt)
     b.archive('two.rpf', name[1][:-4], [(entry, old, virt), (f'{key(shell["name"])}:{entry}', new, virt)])      # the pattern can only leave in a step of its own
-    b.run(b.vicerpf, 'edit', '--exe', b.exe, '--rm', entry + '.zdr', '-o', ARCHIVES[0], 'two.rpf', what='the shell could not be written')
+    b.run(b.vicerpf, 'edit', '--exe', b.exe, '--rm', entry + '.zdr', '-o', ARCHIVES[0], 'two.rpf', what='the shell could not be written'); b.change(ARCHIVES[0], shellmodel.own_row(new))
     say('the solid walls'); zbn, zmt = R.collision(room, b.read(SOLID + '.zbn')[0]), R.inside_mesh(room, b.read(SOLID + '.zmt')[0])
     b.archive(ARCHIVES[1], key(INSIDE), [(key(SOLID) + '@6', zbn, len(zbn)), (key(SOLID) + '@11', zmt, len(zmt))], R.solid_rows(room, zbn))
     say('the furniture'); d = R.definition(room, shell, models, b.definition, FRAME, bright); b.archive(ARCHIVES[2], key(INSIDE + '_metadata'), [(key('int_igm_1') + '@74', d, len(d))], R.definition_row(room))

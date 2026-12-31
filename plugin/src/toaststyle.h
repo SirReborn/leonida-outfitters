@@ -61,7 +61,7 @@ inline int (*logoTexture)(const char* key, float wantPx, int* gotPx) = nullptr;
 constexpr float LOGO = 1.15f;
 constexpr float LOGO_GAP = 0.24f;
 struct ModName { const char* name; const char* key; };
-constexpr ModName kModNames[] = {{"Wardrobe Studio", "wardrobestudio"}};
+constexpr ModName kModNames[] = {{"Wardrobe Studio", "wardrobestudio"}, {"Leonida Outfitters", "leonidaoutfitters"}};
 constexpr char kLogoMark = '\x01';
 
 inline std::string withLogo(const std::string& msg) {
@@ -145,6 +145,54 @@ inline std::vector<Piece> pieces(const std::string& body, float aspect, int weig
     return out;
 }
 
+inline bool hasMarks(const std::string& msg) { return msg.find("**") != std::string::npos || msg.find("[[") != std::string::npos; }
+inline std::string plainText(const std::string& msg) {
+    std::string s;
+    for (size_t i = 0; i < msg.size();) {
+        if (msg.compare(i, 2, "**") == 0) { i += 2; continue; }
+        if (msg.compare(i, 2, "[[") == 0) {
+            const size_t e = msg.find("]]", i);
+            if (e != std::string::npos) { i = e + 2; if (i < msg.size() && msg[i] == ' ') ++i; continue; }
+        }
+        s += msg[i] == '\n' ? ' ' : msg[i];
+        ++i;
+    }
+    return s;
+}
+inline std::vector<Piece> markedPieces(const std::string& msg) {
+    int pxW = 0, pxH = 0;
+    getOverlaySize(&pxW, &pxH);
+    std::vector<Piece> out;
+    std::string t;
+    int weight = BODY_WEIGHT;
+    auto flush = [&] {
+        if (!t.empty()) out.push_back({t, false, measureText(t.c_str(), TS, font(), weight, 5), TS, weight});
+        t.clear();
+    };
+    for (size_t i = 0; i < msg.size();) {
+        if (msg.compare(i, 2, "**") == 0) { flush(); weight = weight == BODY_WEIGHT ? LEAD_WEIGHT : BODY_WEIGHT; i += 2; continue; }
+        const size_t e = msg.compare(i, 2, "[[") == 0 ? msg.find("]]", i) : std::string::npos;
+        if (e != std::string::npos) {
+            flush();
+            const std::string key = msg.substr(i + 2, e - i - 2);
+            i = e + 2;
+            int got = 0;
+            const int tex = logoTexture && pxW > 0 ? logoTexture(key.c_str(), TS * LOGO * pxH, &got) : -1;
+            if (tex >= 0 && got > 0) {
+                Piece p{std::string(), false, float(got) / float(pxW), TS};
+                p.tex = tex, p.px = got;
+                out.push_back(p);
+            } else if (i < msg.size() && msg[i] == ' ') ++i;
+            else if (!out.empty() && out.back().text == " ") out.pop_back();
+            continue;
+        }
+        if (msg[i] == '\n') { flush(); out.push_back({"\n", false, 0.f, TS}); ++i; continue; }
+        t += msg[i++];
+    }
+    flush();
+    return out;
+}
+
 inline std::string plainOf(const std::vector<Piece>& ps) {
     std::string s;
     for (const auto& p : ps) s += p.text;
@@ -220,16 +268,16 @@ constexpr float VPAD = (H - LH) * 0.5f;
 
 struct Line { std::vector<Piece> parts; float w = 0.f; bool cut = false; };
 
-inline std::vector<Line> wrapLines(const std::string& body, float firstIndent, float inner, float aspect) {
+inline std::vector<Line> wrapLines(const std::vector<Piece>& parts, float firstIndent, float inner) {
     std::vector<Piece> toks;
-    for (const Piece& p : pieces(body, aspect)) {
-        if (p.key || p.tex >= 0) { toks.push_back(p); continue; }
+    for (const Piece& p : parts) {
+        if (p.key || p.tex >= 0 || p.text == "\n") { toks.push_back(p); continue; }
         size_t i = 0;
         while (i < p.text.size()) {
             size_t sp = p.text.find(' ', i);
             const size_t end = sp == std::string::npos ? p.text.size() : sp + 1;
-            Piece w{p.text.substr(i, end - i), false, 0.f, TS};
-            w.w = measureText(w.text.c_str(), TS, font(), BODY_WEIGHT, 5);
+            Piece w{p.text.substr(i, end - i), false, 0.f, TS, p.weight};
+            w.w = measureText(w.text.c_str(), TS, font(), p.weight, 5);
             toks.push_back(w);
             i = end;
         }
@@ -238,6 +286,10 @@ inline std::vector<Line> wrapLines(const std::string& body, float firstIndent, f
     float x = firstIndent;
     for (size_t k = 0; k < toks.size(); ++k) {
         const Piece& t = toks[k];
+        if (t.text == "\n") {
+            if (int(lines.size()) < MAX_LINES) lines.emplace_back(), x = 0.f;
+            continue;
+        }
 
         if (x + t.w > inner && !lines.back().parts.empty() && t.tex < 0) {
             if (int(lines.size()) == MAX_LINES) {
@@ -266,17 +318,18 @@ inline Layout layout(const std::string& text) {
     int pxW = 0, pxH = 0;
     getOverlaySize(&pxW, &pxH);
     const float aspect = pxW > 0 && pxH > 0 ? float(pxH) / float(pxW) : 9.f / 16.f;
-    const std::string msg = withLogo(text);
+    const bool marks = hasMarks(text);
+    const std::string msg = marks ? text : withLogo(text);
     Layout L;
     std::string body = msg;
-    if (const size_t p = msg.find(": "); p != std::string::npos && p <= 32) {
+    if (const size_t p = marks ? std::string::npos : msg.find(": "); p != std::string::npos && p <= 32) {
         L.lead = msg.substr(0, p + 1);
         body = msg.substr(p + 1);
     }
     L.leadParts = pieces(L.lead, aspect, LEAD_WEIGHT, false);
     for (const auto& p : L.leadParts) L.leadW += p.w;
     const float inner = W_MAX - 2 * PAD;
-    L.lines = wrapLines(body, L.leadW, inner, aspect);
+    L.lines = wrapLines(marks ? markedPieces(text) : pieces(body, aspect), L.leadW, inner);
     float widest = 0.f;
     for (size_t i = 0; i < L.lines.size(); ++i) widest = std::max(widest, L.lines[i].w + (i == 0 ? L.leadW : 0.f));
     L.w = std::clamp(widest + 2 * PAD, W_MIN, W_MAX);

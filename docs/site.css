@@ -1,0 +1,100 @@
+html{scroll-behavior:smooth;font-size:clamp(17px,.42vw + 11.5px,22px)}
+body{font-size:1rem}a{color:var(--pale)}:focus-visible{outline:3px solid #fff7e2;outline-offset:5px}
+.wrap{width:min(1640px,88vw);margin:auto}section{padding:5rem 0 5.5rem}
+.green{background:#1b5541}.next{padding-top:1rem}.deep{background:#0e3427}
+h2{font:800 clamp(2.3rem,3.6vw,3.6rem)/1 var(--slab);word-spacing:-.08em;color:var(--pale);margin:0}.lead{font-size:1.2rem;margin-top:.7rem}
+.top{border-bottom:2px solid #c39a58;position:relative;z-index:3}.top .wrap{display:flex;align-items:center;gap:1.8rem;padding:.8rem 0}
+.logo{display:flex;align-items:center;gap:.8rem;font:800 1.45rem var(--slab);word-spacing:-.08em;text-decoration:none;white-space:nowrap}.logo img{width:3.7rem;height:3.7rem}.logo .name{width:auto;height:3.1rem}
+nav{display:flex;gap:1.8rem;margin-left:auto}nav a{font-weight:600;text-decoration:none;color:var(--stone)}nav a:hover{color:var(--pale);text-decoration:underline;text-underline-offset:6px}
+/* buttons: flat brass, no shine, no edge, no shadow (user, 12-28: the first ones looked like a 2010 website) */
+.btn{font:700 1.1rem/1 var(--sans);word-spacing:0;padding:1.05rem 1.75rem;border-radius:4px;background:#dcbc7a;color:#0b2a20;box-shadow:none;transition:background .15s,color .15s}.btn:hover{background:#f3dfae}.btn:active{background:#c9a562}
+.btn.alt{background:none;color:var(--pale);box-shadow:inset 0 0 0 1.5px #dcbc7a}.btn.alt:hover{background:#dcbc7a;color:#0b2a20}.btn.small{font-size:1rem;padding:.8rem 1.25rem}
+/* shop window: five arches standing on the marble, name plates hung on its edge */
+.window{padding:3.2rem 0 0;position:relative;z-index:2}.looks{display:grid;grid-template-columns:repeat(5,1fr);width:min(92vw,2600px);gap:clamp(18px,3.4vw,96px)}
+.look{display:block;text-decoration:none}.look .arch>span>img{transition:transform .5s cubic-bezier(.2,.7,.2,1)}.look:hover .arch>span>img{transform:scale(1.045)}
+.look{position:relative}.plate{width:84%;height:auto;position:absolute;left:8%;top:calc(100% - clamp(.8rem,1.15vw,2rem));z-index:1;filter:drop-shadow(0 8px 8px #000a)}
+/* the wall's foot: the same green molding as round the arches, at the same size, behind them */
+.window::after{content:"";position:absolute;z-index:-1;left:0;right:0;bottom:0;height:clamp(9px,.78vw,22px);background:url(img/trim.png) 0 0/16px 100% repeat-x;box-shadow:0 5px 12px #000b}
+.front{padding:calc(4.2rem + 3vw) 0 5rem;text-align:center}
+.signbox{position:relative;width:min(56rem,100%);margin:auto}.signbox h1 img{width:100%;height:auto;filter:drop-shadow(0 18px 22px #000)}
+.gator{position:absolute;width:38%;right:-21%;bottom:-6%;transform:rotate(-24deg);filter:drop-shadow(0 14px 10px #000c)}
+.what{font-size:1.4rem;line-height:1.4;max-width:33rem;margin:3.4rem auto 1.8rem;position:relative}.front .wrap{position:relative;isolation:isolate}.front .wrap::after{content:'';position:absolute;z-index:-1;left:50%;bottom:-3rem;width:min(60rem,100vw);height:19rem;transform:translateX(-50%);background:radial-gradient(closest-side,#0c0d0df5 45%,#0c0d0d00)}.go{display:flex;gap:1.1rem;justify-content:center;flex-wrap:wrap}
+.counts{display:grid;grid-template-columns:repeat(3,1fr);gap:2.6rem;text-align:center}.counts .panel{padding:2.4rem 1.8rem 2.6rem}.seal{display:block;width:6.4rem;height:auto;margin:0 auto 1rem;filter:drop-shadow(0 6px 7px #0009)}.counts h3{font-size:1.7rem}.counts b{display:block;font:800 clamp(2.6rem,4.4vw,4.4rem)/1.1 var(--sans);letter-spacing:-.02em;color:var(--pale)}.counts p{max-width:17rem;margin:auto;line-height:1.4}
+/* the versions: two display cases on marble (the arches' molding), an engraved emblem on top, the name plate over the foot */
+/* the numbers' wall ends in the green molding, the title sign hangs over that seam and opens the next wall */
+.seam{text-align:center;position:relative;padding-top:0;scroll-margin-top:3.5rem}.seam::before{content:"";position:absolute;left:0;right:0;top:0;height:clamp(9px,.78vw,22px);background:url(img/trim.png) 0 0/16px 100% repeat-x;box-shadow:0 6px 16px #0009}.brassed::before{display:none}
+.seam>h2,.seam>.wrap>h2{position:relative;z-index:3;line-height:0}.hung{display:block;width:calc(min(93vw,42rem)*var(--u)/10.5);height:auto;margin:auto;transform:translateY(-42%);filter:drop-shadow(0 9px 9px #000a)}#versions .lead{margin-top:-.4rem}.doors{display:grid;grid-template-columns:1fr 1fr;gap:2.6rem;margin-top:5rem;text-align:left}
+.show{position:relative;filter:drop-shadow(0 16px 18px #0006)}.show>.crest{position:absolute;z-index:3;width:6.4rem;height:auto;left:50%;top:-3.7rem;margin-left:-3.2rem;filter:drop-shadow(0 6px 7px #0009)}
+.case{position:relative;aspect-ratio:1600/981}.case>span{position:absolute;inset:8.6% 5.2%;overflow:hidden}.case>span img{width:100%;height:100%;object-fit:cover}.case>span::after{content:"";position:absolute;inset:0;box-shadow:inset 0 14px 22px #0009,inset 7px 0 12px #0005,inset -7px 0 12px #0005}.case::after{content:"";position:absolute;inset:0;background:url(img/case.webp) 0 0/100% 100%}
+.show h3,.both h3{line-height:0}.plate2{display:block;margin:auto;height:auto;filter:drop-shadow(0 6px 6px #000a)}.show h3{position:relative;z-index:2;margin:-1.9rem 0 -2.2rem;text-align:center}.show .plate2{width:72%}
+.show{display:flex;flex-direction:column}.show .in{flex:1;padding:3.7rem 2.4rem 2.5rem}.sub{color:var(--pale);font:800 1.55rem/1.2 var(--slab);word-spacing:-.06em;text-align:center}
+.show ul{list-style:none;margin-top:1.6rem;display:grid;gap:1rem}.show li{display:flex;align-items:center;gap:1.1rem;font-size:1.12rem;line-height:1.4}.show li img{flex:none;width:3.5rem;height:auto}
+.both{margin-top:5rem;display:flex;gap:2.4rem;align-items:center;justify-content:space-between;padding:0 2.6rem 2.3rem;box-shadow:0 16px 26px #0005}.both>.crest{flex:none;width:6.4rem;height:auto;margin-top:2.3rem}.both h3{margin:-1.9rem 0 2.3rem}.both>div{flex:1;align-self:flex-start}.both .plate2{width:65%}.both p{max-width:42rem;margin:auto;font-size:1.15rem;line-height:1.5}
+.show .in,.both{border-bottom:3px solid #c9a562}.show+.show .in{background-position:0 0,85% 70%}.show li,.both p{text-wrap:balance}
+.get{margin-top:3rem}
+#lookbook{padding-bottom:6rem}#lookbook .book{margin-top:2.6rem;text-align:left}.book{display:grid;grid-template-columns:minmax(0,27fr) minmax(0,60fr);gap:3.4rem;align-items:center}.cover{height:auto;transform:rotate(-2deg);box-shadow:0 26px 40px #000}
+.page{display:grid;grid-template-columns:5fr 6fr;background:var(--stone);color:#0b2a20;box-shadow:0 26px 40px #000;height:min(46rem,44vw);position:relative}.page::before{content:"";position:absolute;left:45.45%;top:0;bottom:0;width:50px;margin-left:-25px;background:linear-gradient(90deg,#0000,#0004 50%,#0000)}
+.page>img{width:100%;height:100%;object-fit:cover;object-position:50% 0;min-height:0}.txt{padding:2.2rem 2.4rem 1.8rem;display:flex;flex-direction:column}.folio{display:flex;align-items:center;gap:.8rem}.folio img{width:3.2rem;height:auto}.txt small{font:700 1rem var(--sans);color:#6b522a}.txt h3{margin-top:auto;font-size:clamp(2.3rem,3.6vw,4rem);line-height:.92;color:#144435}.txt p{margin-top:.8rem;font-size:1.12rem}.txt .find{font-weight:600;font-size:1.05rem;display:flex;align-items:center;gap:.7rem}.find img{width:2.6rem;height:auto}
+.turn{display:flex;gap:.6rem;margin-top:1.2rem}.turn button{width:3rem;height:2.8rem;border:2px solid #144435;border-radius:5px;background:none;color:#144435;font:700 1.2rem var(--sans);cursor:pointer}.turn button:hover{background:#144435;color:var(--pale)}
+@media(max-width:900px){nav{display:none}.top .wrap{justify-content:space-between}.doors,.book{grid-template-columns:1fr}.cover{max-width:320px;margin:auto}.page{height:auto;min-height:30rem}.gator{right:-5%}}
+@media(max-width:640px){section{padding:3.2rem 0 3.6rem}.top .wrap{width:92vw}.logo{font-size:1.15rem}.logo img{width:3rem;height:3rem}.logo .name{width:auto;height:2.5rem}.window{padding:1.8rem 0 0}.looks{display:flex;width:auto;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 6vw 2.6rem;margin-bottom:-2.6rem;position:relative;z-index:2;scrollbar-width:none}.look{flex:0 0 58vw;scroll-snap-align:center}.front{padding:5rem 0 3.4rem}.gator{width:36%;right:-3%;bottom:-24%}.what{font-size:1.2rem;margin-top:3.6rem}.counts{grid-template-columns:1fr;gap:2.2rem}.page{grid-template-columns:1fr}.page::before{display:none}.page>img{height:24rem}.txt h3{margin-top:1rem}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+/* where the marble floor ends: a thin brass line and its soft shadow on the green */
+.step{height:3px;background:linear-gradient(#ecd092,#b08a4c);position:relative;z-index:2}.step::after{content:"";position:absolute;left:0;right:0;top:100%;height:2.25rem;background:linear-gradient(#04140e99,#04140e40 35%,#04140e00);pointer-events:none}
+
+@media(max-width:900px){.window{display:flow-root}.looks{padding-bottom:3rem;margin-bottom:-3rem}}
+@media(max-width:900px){.doors{gap:6rem}.show .in{padding:3rem 1.4rem 2rem}.show .plate2{width:80%}.show h3{margin:-1.4rem 0 -1.6rem}.both{flex-wrap:wrap;justify-content:center;gap:1.2rem;padding:0 1.4rem 2rem}.both>div{order:-1;flex:1 0 100%}.both>.crest{width:4.6rem;margin:0}.both .plate2{width:100%}.both h3{margin:-1.1rem 0 1.3rem}}
+
+/* numbers from GitHub (site.js), in the header beside the menu */
+.nums{display:flex;gap:1.3rem}.nums a{display:flex;align-items:center;gap:.4rem;color:inherit;text-decoration:none}.nums a:hover b{color:#dcbc7a}.nums b{font-weight:600}.nums svg,.nums img{width:1.1rem;height:1.1rem;fill:#dcbc7a;flex:none}@media(max-width:1180px){.nums{display:none}}
+/* salon: three cases as wide as the arches' row */
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:3.4vw;width:min(92vw,2600px);margin:4.4rem auto 0}.trio .plate2{width:46%}.trio figcaption{position:relative;z-index:2;margin-top:-1.5rem}#salon{padding-bottom:5rem}
+/* install: marble slabs, engraved numbers */
+.steps{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:2.2rem;margin-top:4.6rem}.steps li{position:relative;padding:4.2rem 1.7rem 2.2rem;border-bottom:3px solid #c9a562;box-shadow:0 16px 26px #0005}.steps .crest{position:absolute;width:6.4rem;height:auto;left:50%;top:-3.2rem;margin-left:-3.2rem;filter:drop-shadow(0 6px 7px #0009)}.steps h3{font-size:1.6rem;margin-bottom:.6rem}.steps p{text-wrap:balance}
+.need{margin-top:5rem;padding:0 2.2rem 2.2rem;border-bottom:3px solid #c9a562;box-shadow:0 16px 26px #0005}.need h3{line-height:0}.need .plate2{width:min(70%,18rem);position:relative;top:-1.6rem}.need ul{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:2rem;text-align:left}.need li{display:flex;align-items:center;gap:1.1rem;line-height:1.4;font-size:1.12rem;text-wrap:balance}.need li img{flex:none;width:3.5rem;height:auto}
+/* the end is the start again: a wall, a marble floor, the sign on its edge */
+footer{text-align:center}.den{padding:5rem 6vw 5.5rem;position:relative}.den::before,.den::after{content:"";position:absolute;left:0;right:0;height:clamp(9px,.78vw,22px);background:url(img/trim.png) 0 0/16px 100% repeat-x;box-shadow:0 5px 14px #000b}.den::before{top:0}.den::after{bottom:0}.den>img{display:block;width:min(62rem,88vw);height:auto;margin:auto;filter:drop-shadow(0 26px 18px #000b)}
+.floor{padding:0 6vw 3rem;position:relative;z-index:1}.feed{display:block;width:min(92vw,44rem);height:auto;margin:auto;transform:translateY(-34%);filter:drop-shadow(0 10px 10px #000b)}.floor .logo{justify-content:center;width:max-content;margin:.6rem auto 1.6rem}.fine{font-size:.95rem;line-height:1.5;max-width:58rem;margin:auto;color:#fffaf0;text-wrap:balance}
+.steps li:nth-child(2){background-position:0 0,75% 60%}.steps li:nth-child(3){background-position:0 0,10% 85%}.steps li:nth-child(4){background-position:0 0,60% 5%}
+#lookbook .wrap{width:min(1980px,88vw)}.fine{position:relative;isolation:isolate}.fine::before{content:"";position:absolute;z-index:-1;inset:-3rem -6rem;background:radial-gradient(closest-side,#0c0d0df2 55%,#0c0d0d00)}footer{overflow:hidden}
+@media(max-width:1100px){.steps{grid-template-columns:1fr 1fr;row-gap:5.6rem}.need ul{grid-template-columns:1fr;max-width:30rem;margin:auto}}
+@media(max-width:900px){.trio{grid-template-columns:1fr;gap:6rem;width:88vw}#lookbook .book{margin-top:1.6rem}}
+@media(max-width:640px){.steps{grid-template-columns:1fr}.den{padding:3.4rem 6vw 4rem}.need{padding:0 1.4rem 1.8rem}}
+
+/* the alligator beside the sign may leave the screen, the page must not follow it */
+.front{overflow-x:clip}
+
+.trio figcaption p{margin-top:1rem;font-size:1.15rem;line-height:1.4;text-align:center;text-wrap:balance}
+
+.sub,.lead{text-wrap:balance}
+
+/* next update: the store, made by us, our rides, the details (src/middle.py) */
+.counts{grid-template-columns:repeat(4,1fr);gap:1.8rem}.counts .panel{padding-inline:1.2rem}.counts b{font-size:clamp(2.4rem,3.5vw,4rem)}
+.wide{width:min(78rem,90vw);margin:3.6rem auto 0}.wide figcaption{margin-top:1.3rem;font-size:1.15rem;line-height:1.45}.wide p,.counts p{text-wrap:balance}.wide .sub{margin-bottom:.35rem}.wide+.trio{margin-top:3.6rem}#store .trio{row-gap:3.4rem}#store .plate2{width:52%}#rides .wide{margin-top:4.6rem}.trio.plain figcaption{margin-top:0}
+.shelf{margin-top:2rem;width:min(92vw,2600px);margin-left:50%;transform:translateX(-50%)}.shelf+.shelf{margin-top:5.6rem}.goods{display:grid;grid-template-columns:repeat(5,1fr) .62fr;align-items:end;position:relative;z-index:2;padding:0 1.5%}.goods img{width:100%;height:auto}.hats .goods img{width:116%;margin-left:-8%}.boots .goods{padding:0 3%;gap:3%}.more{font:800 1.35rem/1 var(--slab);color:#dcbc7a;text-align:center;text-shadow:0 2px 3px #0009}.more b{display:block;font-size:clamp(2.6rem,3.6vw,4.4rem);line-height:1;margin-bottom:.25rem}.more .ph{display:none}.goods .more{padding-bottom:5.4rem}.tray .more{align-self:center}
+.ledge{margin-top:-4.6rem;padding:5.8rem 1rem 2.8rem;border-bottom:3px solid #c9a562;box-shadow:0 18px 26px #0008;position:relative}.ledge p{font-size:1.25rem}.ledge .plate2{width:min(17rem,60%);position:absolute;left:0;right:0;bottom:-1.6rem}
+#made .nails,#made .watch{margin-top:8.6rem;text-align:center;position:relative}#made .nails{margin-inline:0;left:50%;transform:translateX(-50%)}#made .watch{width:min(46rem,90vw);margin-inline:auto}#made .show.nails .plate2{width:min(17rem,46%)}.tray{display:grid;grid-template-columns:repeat(4,1fr);gap:1.5rem 1.7rem;padding:4rem 2.4rem 3.6rem;background:#1b5541;border:9px solid #c9a562;outline:2px solid #6d5426;outline-offset:-9px;box-shadow:inset 0 16px 26px #0009,inset 10px 0 16px #0004,inset -10px 0 16px #0004,0 18px 26px #0008}.tray img{width:100%;height:auto;display:block}#made .in{padding-bottom:2.2rem}#made .in p+p{margin-top:.5rem;text-wrap:balance}#made .show .plate2{width:46%}
+.pair{display:grid;grid-template-columns:1.12fr 1fr;gap:2.6rem;align-items:stretch;margin-top:1.4rem}.list{border-bottom:3px solid #c9a562;box-shadow:0 16px 26px #0005;padding:1.6rem 2.2rem;display:grid;align-items:center;text-align:left}.list ul{list-style:none;display:grid;gap:1rem}.list li{display:flex;align-items:center;gap:1.1rem;font-size:1.12rem;line-height:1.35;text-wrap:balance}.list li img{flex:none;width:3.5rem;height:auto}
+@media(max-width:1100px){.counts{grid-template-columns:1fr 1fr}}@media(max-width:900px){.pair{grid-template-columns:1fr}.wide+.trio{margin-top:4rem}#store .trio{gap:3.4rem}.trio.plain{gap:2.6rem}#made .show .plate2{width:60%}}
+@media(max-width:640px){.tray{grid-template-columns:1fr 1fr;gap:1.1rem .8rem;padding:3.2rem .8rem 2.6rem;border-width:6px;outline-offset:-6px}#made .show.nails .plate2{width:60%}.counts{grid-template-columns:1fr}.goods,.boots .goods{grid-template-columns:1fr 1fr;padding:0 4%!important;gap:1.2rem 6%}.more .dt{display:none}.more .ph{display:block}.goods .more{padding-bottom:2.4rem;align-self:end}.goods img:nth-child(n+4){display:none}.ledge{margin-top:-1.8rem;padding-top:2.8rem}.ledge p{font-size:1.1rem;text-wrap:balance}.list{padding:1.4rem 1.2rem}.wide{width:90vw}}
+/* /next */
+
+/* our own brands (src/brands.py) */
+.brands>div{position:relative;isolation:isolate}.brands>div::before{content:"";position:absolute;z-index:-1;inset:-1.4rem -3rem;background:#0c0d0d;opacity:.72;filter:blur(18px)}
+.brands{position:relative;z-index:1;width:min(84rem,100%);margin:3.4rem auto 4.6rem;padding-top:2.4rem;border-top:3px solid #c9a562}.brands>p{font:800 1.35rem/1 var(--slab);color:var(--pale);text-align:center;margin-bottom:2.4rem}.brands>div{display:grid;grid-template-columns:repeat(4,1fr);gap:0 4.5rem;align-items:end;justify-items:center}.brands img{height:auto;display:block}
+@media(max-width:640px){.brands{margin:2.4rem auto 3.6rem}.brands>div{grid-template-columns:1fr 1fr;gap:2.4rem 2.2rem}}
+/* /brands */
+
+/* join us (src/join_us.py) */
+#join{padding-bottom:4.4rem}#join .disc{display:block;width:7rem;height:auto;margin:.2rem auto 1.2rem}#join p{max-width:34rem;margin-inline:auto;font-size:1.2rem;line-height:1.45;text-wrap:balance}#join .get{margin-top:1.8rem}#join .small{margin-top:1rem;font-size:1rem;opacity:.85}
+/* /join */
+
+/* photos */
+/* the bar stays at the top, Download always in reach; the menu never breaks: first the numbers go, then the menu */
+.top{position:sticky;top:0;z-index:20;box-shadow:0 8px 18px #0008}.top .wrap{width:min(1980px,94vw);gap:1.5rem;padding:.55rem 0}.top a,.top .btn{white-space:nowrap}.top .logo,.top .btn,.nums{flex:none}nav{gap:1.5rem}.seam{scroll-margin-top:7.4rem}#versions{scroll-margin-top:7.4rem}
+.top .join{margin-right:-.6rem}@media(max-width:1640px){.nums{display:none}}@media(max-width:1200px){nav{display:none}.top .join{margin-left:auto}}@media(max-width:640px){.top .join{display:none}}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:2.6rem;margin-top:4rem}.two figcaption,#details .wide figcaption{text-align:center;margin-top:1.3rem;font-size:1.15rem;line-height:1.45}
+#salon .two{margin-top:3.6rem}
+@media(max-width:900px){.two{grid-template-columns:1fr;gap:4rem}}
+/* /photos */

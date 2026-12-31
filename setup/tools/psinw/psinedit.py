@@ -42,10 +42,32 @@ def ref_fields(p):
     return out
 
 
+def refs_to(p, bi):
+    """The fields of ref_fields(p) that point into block bi. A whole column is read at once: insert() asks for every insertion."""
+    out, want = [], bi + 1
+    for fb, (t, n) in enumerate(p.blocks):
+        if t == 7:
+            st, offs = 8, (0,)
+        elif t <= 0xFF or t not in p.structs:
+            continue
+        else:
+            st, offs = p.structs[t][0], _ref_offsets(p, t)
+        if n < st or not offs:
+            continue
+        if st % 8 or any(o % 8 for o in offs):
+            out.extend((fb, k + o) for k in range(0, n - st + 1, st) for o in offs if u64(p.bdata[fb], k + o) & 0xFFFFF == want)
+            continue
+        with memoryview(p.bdata[fb]) as raw, raw[:n // st * st] as rows, rows.cast('Q') as q:
+            for o in offs:
+                with q[o // 8::st // 8] as col:
+                    out.extend((fb, i * st + o) for i, r in enumerate(col.tolist()) if r & 0xFFFFF == want)
+    return out
+
+
 def insert(p, bi, at, data, keep=()):
     n = len(data)
     keep = set(keep)
-    for fb, fo in ref_fields(p):
+    for fb, fo in refs_to(p, bi):
         if (fb, fo) in keep:
             continue
         b = p.bdata[fb]

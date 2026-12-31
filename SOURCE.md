@@ -10,6 +10,8 @@ in these files:
 | File | What it does |
 |---|---|
 | `setup/easy.py` | The questions you see: folders, build, install, uninstall |
+| `setup/window.py`, `setup/window/`, `setup/words.py` | The installer's window: a page on your own PC, shown by the browser that comes with Windows |
+| `setup/addons.py` | The add-ons you can pick |
 | `setup/look.py` | How the installer looks: colors, choices, progress bar |
 | `setup/setup.py` | Checks your game version, builds the files, backs up, installs, puts everything back |
 | `setup/tools/psinw/` | Writes our pieces, sections, names and prices into copies of the game's lists |
@@ -19,10 +21,13 @@ in these files:
 | `setup/tools/studio/` | Builds the studio of the pause menu pages as a real room from your own copy of the game, and adds it to the copies of two game lists |
 | `setup/tools/piclist/picture_list.py` | Writes the list that tells the game about our contact lenses and nail designs |
 | `setup/tools/onepass/ours.py` | Makes the store sign, the bags and the studio room at the same time, so that the big files are written once |
+| `setup/tools/leonidastore/`, `setup/tools/leonidacars/` | Make our own store and its two vehicles from your own copy of the game |
+| `setup/tools/npcbags/`, `setup/tools/watchmodels/`, `setup/tools/watchpaint/`, `setup/tools/holsterguns/` | Make our hats, boots, buckles and watches, and the pistols that sit right in the holsters |
 | `setup/icons.py` | Makes the three pictures of the choice box from your own copy of the game |
 | `setup/supported.json` | SHA-256 of the game files the setup reads, to check your game version |
 
-The setup scripts have no network code. `vicerpf.exe` is a general tool for the game's archives: it also has a window, small web
+The setup scripts send nothing to the internet. The window is served to your own PC only (127.0.0.1, with a random key), and its server button opens our invite in your browser.
+The plugin asks GitHub once per game start which release is the newest (`plugin/src/updatecheck.cpp`). To turn that off, set `check = 0` under `[Updates]` in WardrobeStudio.ini. `vicerpf.exe` is a general tool for the game's archives: it also has a window, small web
 servers for your own PC and a download of a public name list. The setup uses none of these.
 
 ## What the mod is made of
@@ -56,12 +61,15 @@ servers for your own PC and a download of a public name list. The setup uses non
   yourself does not take old tattoos off.
 - **Three more lists of pieces**, for the same reason: `plugin/src/salonslots.inc` (which brows, lashes and body hair move to their own
   slot), `plugin/src/wearkinds.inc` (which kind of clothes each group is, for the setting `wear_anything`) and `plugin/src/eyerows.inc` (the numbers of the contact lenses). Empty ones are here in their place.
-- The data files of the setup's tools for the bags, the store sign and the studio room (`.json`, `.tsv`), and the programs in `setup/tools`. They are in the zip.
+- **The bytes of the clothes page on the weapon wheel** (`plugin/src/sectionbytes.inc`), because some are the game's own script. The ones here are zeros, so a plugin you build
+  yourself does not have that page.
+- **The installer's pictures and fonts, and Python's NumPy and Pillow** (`setup/tools/leonidastore/pkg`). They are in the zip.
+- The data files of the setup's tools for the store, the vehicles, the hats and boots, the watches, the holsters, the bags, the store sign and the studio room (`.json`, `.tsv`), and the programs in `setup/tools`. They are in the zip.
 - Most comments in `plugin/src`.
 - Game files. There are none here or in the zip.
 
 ## Check the download
-- The release page shows the SHA-256 of the zip. In PowerShell: `Get-FileHash leonida-outfitters-2.3.3.zip`
+- The release page shows the SHA-256 of the zip. In PowerShell: `Get-FileHash leonida-outfitters-2.4.0.zip`
 - `SHA256SUMS.txt` in the zip lists every file. The installer scripts there are the same files as here.
 
 ## Build it yourself

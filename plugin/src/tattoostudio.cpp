@@ -5,6 +5,7 @@
 #include <atomic>
 
 #include "config.h"
+#include "homewardrobe.h"
 #include "nativeshop.h"
 #include "pagecall.h"
 #include "salon.h"
@@ -200,7 +201,7 @@ void tick() {
     if (g_state == kIdle || g_state == kWait) {
         if (!cfg::tattooReplace || ws::now() - g_polledAt < kPollMs) return;
         g_polledAt = ws::now();
-        const bool ours = nativeshop::busy() || salon::busy() || tattoopage::busy();
+        const bool ours = nativeshop::busy() || homewardrobe::busy() || salon::busy() || tattoopage::busy();
         if (ours) return void(g_state = kWait);
         if (!menuUp()) return void(g_state = kIdle);
         if (g_state == kIdle) seek();

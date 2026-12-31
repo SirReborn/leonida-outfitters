@@ -4,6 +4,7 @@
 #include <cstdlib>
 
 #include "common.h"
+#include "homewardrobe.h"
 #include "nativeshop.h"
 #include "salon.h"
 #include "studio.h"
@@ -37,7 +38,7 @@ void load() {
     ws::log("calls: held since before the plugin was loaded again: let go");
 }
 void tick() {
-    const Change c = g_hold.tick(studio::away() || nativeshop::busy() || salon::busy() || tattoopage::busy(), ws::now(), kGame);
+    const Change c = g_hold.tick(studio::away() || nativeshop::busy() || homewardrobe::busy() || salon::busy() || tattoopage::busy(), ws::now(), kGame);
     if (c == Change::None) return;
     remember(g_hold.id());
     switch (c) {

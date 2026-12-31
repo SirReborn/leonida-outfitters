@@ -1,0 +1,11 @@
+const $=s=>document.getElementById(s);
+const L=[['02-uniforms','County Issue','Pressed green, gold star, hat brim low. Aviators on, even under clouds.','Uniforms','Jason as a county sheriff, smoking by his patrol car'],['10-workwear','Clocked In','Khaki, a name tag and a broom. The parrot house needs sweeping.','Workwear','Jason as a zookeeper, sweeping'],['03-costumes','Eight Seconds','Black vest, red neckerchief, silver buckle. Dressed for the rodeo ring.','Costumes','Jason as a rodeo cowboy, dodging the bull'],['04-characters','After Hours','Fishnet, stars and a denim mini, under the lights at Nine1Nine.','Characters','Lucia in a club look, dancing on stage'],['05-street','Boulevard Hours','Orange crop top, cut-offs, white sneakers. A cocktail to go.','Street','Lucia walking with a cocktail'],['06-gangs','House Rules','Vest, gaiter, shades. Arms crossed in the junkyard.','Gangs','Jason in a vest and neck gaiter'],['07-beach','Low Tide','Sun hat, knit top, red sarong. Straight to the sand.','Beach & Swim','Lucia sunbathing in a sun hat and red sarong']];
+let i=0;const show=d=>{i=(i+d+L.length)%L.length;const[s,h,p,k,a]=L[i];$('li').src=`img/${s}.jpg`;$('li').alt=a;$('no').textContent=`Look ${i+1} of ${L.length}`;$('lh').textContent=h;$('lp').textContent=p;$('lk').textContent=`Outfits › ${k}`};
+$('prev').onclick=()=>show(-1);$('next').onclick=()=>show(1);show(0);
+document.querySelectorAll('.look').forEach(a=>a.addEventListener('click',()=>show(+a.dataset.i-i)));
+
+/* the bar at the top: numbers from GitHub, kept for an hour; when GitHub does not answer, the numbers in the page stay */
+(async()=>{const put=d=>{$('stars').textContent=d.s.toLocaleString('en-US');$('loads').textContent=d.d.toLocaleString('en-US');$('ver').textContent=d.v};let c=null;try{c=JSON.parse(localStorage.getItem('lo-numbers'))}catch{}
+if(c&&Date.now()-c.t<36e5)return put(c);
+try{const g=async u=>{const r=await fetch('https://api.github.com/repos/SirReborn/leonida-outfitters'+u);if(!r.ok)throw 0;return r.json()};const[a,b]=await Promise.all([g(''),g('/releases?per_page=100')]);const v=b.find(r=>!r.prerelease&&!r.draft);
+const d={s:a.stargazers_count,d:b.reduce((n,r)=>n+r.assets.reduce((m,x)=>m+x.download_count,0),0),v:v.tag_name.replace(/^v/,''),t:Date.now()};put(d);try{localStorage.setItem('lo-numbers',JSON.stringify(d))}catch{}}catch{if(c)put(c)}})();

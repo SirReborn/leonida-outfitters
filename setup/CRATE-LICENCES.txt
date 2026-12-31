@@ -1,4 +1,4 @@
-CRATE LICENCES - Wardrobe Studio Setup
+CRATE LICENCES - Leonida Outfitters Setup
 
 Rust code inside the two programs of the download, and the licences it comes under.
 [Tnnn] after a crate points to the text in "Licence texts"; each identical text is
@@ -1648,7 +1648,7 @@ vicerpf-core 0.3.3
   texts: T150
 
 wssign 0.1.0
-  licence: Wardrobe Studio's own code
+  licence: Leonida Outfitters's own code
   authors / copyright: none stated in the crate
   texts: none in the crate folder (see "Crates without a licence file")
 

@@ -4,5 +4,8 @@
 
 namespace wornkits {
 void tick();
+using WheelAnswer = void (*)(const Ped& ped, unsigned long long array);
+void onWheel(WheelAnswer to);
+bool on();
 void onUnload(bool processExit);
 }

@@ -1,0 +1,42 @@
+/* Leonida Outfitters, green and brass (2026-12-28). Shared by the website, the README pictures, the showcase pictures and the cover. */
+@font-face{font-family:Rokkitt;src:url(fonts/Rokkitt.ttf);font-weight:100 900}
+@font-face{font-family:Figtree;src:url(fonts/Figtree.ttf);font-weight:300 900}
+:root{--ink:#071c15;--deep:#0b2a20;--bottle:#144435;--wall:#23614a;--lit:#2f7a5d;--brass:#d6b06c;--pale:#f3dfae;--stone:#efe9dc;--quiet:#b5c9bd;
+--metal:linear-gradient(180deg,#fbeec4 0,#dcb974 22%,#a9834a 52%,#8a6735 58%,#d9b670 88%,#f3dfae 100%);
+--slab:Rokkitt,Rockwell,serif;--sans:Figtree,system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--deep);color:var(--stone);font:400 18px/1.55 var(--sans)}
+img{display:block;max-width:100%}
+h1,h2,h3,p,ul,ol,figure{margin:0;padding:0}
+h3,.slab{font-family:var(--slab);font-weight:800;line-height:1.05;letter-spacing:.005em;word-spacing:-.1em;color:var(--pale)}
+h3,.slab{text-wrap:balance}
+/* materials */
+.hide{background:linear-gradient(180deg,#fff1,#0003),#14402f url(img/hide.jpg) center/620px}
+.wall{background:radial-gradient(120% 90% at 50% 0,#347f62 0,#23614a 45%,#174a38 100%)}
+.rail{height:26px;background:url(img/marble.jpg) 0 40%/760px auto;border:solid;border-width:4px 0;border-image:var(--metal) 1;box-shadow:0 8px 18px #0007;position:relative;z-index:2}
+/* a panel of hide in a brass fillet and a lacquered frame */
+.panel{position:relative;padding:34px 30px;border:3px solid;border-image:var(--metal) 1;box-shadow:0 0 0 7px #0c3527,0 0 0 8px #2c6b52,0 14px 26px 6px #0006,inset 0 8px 18px #0009}
+.stitch::after{content:"";position:absolute;inset:9px;border:2px dashed #d6b06c80;border-radius:4px;pointer-events:none}
+/* arched niche with a brass edge */
+.niche{position:relative;display:block;padding:5px;border-radius:999px 999px 0 0;background:linear-gradient(100deg,#8a6735,#f3dfae 22%,#b48d50 50%,#fbeec4 74%,#8a6735);box-shadow:0 10px 22px #0007}
+.niche>img{width:100%;height:100%;object-fit:cover;border-radius:999px 999px 0 0}
+.niche::after{content:"";position:absolute;inset:5px;border-radius:999px 999px 0 0;box-shadow:inset 0 10px 24px #000a,inset 0 0 0 2px #0b2a20}
+/* round emblem */
+.em{flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:#0d3025;border:3px solid #d6b06c;box-shadow:inset 0 3px 7px #000b,0 3px 6px #0006}
+.em img{width:66%}
+/* brass plate button */
+.btn{display:inline-flex;align-items:center;gap:12px;padding:14px 26px 12px;border-radius:5px;background:linear-gradient(180deg,#f7e6b5,#dcb974 45%,#c39a58 100%);box-shadow:inset 0 1px #fff8,inset 0 -2px #7c613288,0 4px 0 #6b4f25,0 9px 16px #0006;color:#0b2a20;font:800 23px/1.1 var(--slab);word-spacing:-.08em;text-decoration:none}
+.btn img{width:26px}
+.btn.alt{background:#0d3025;color:var(--pale);box-shadow:inset 0 0 0 2px var(--brass),0 4px 0 #061811}
+/* framed photo with an engraved label under it */
+.pic{display:flex;flex-direction:column;border-radius:5px;overflow:hidden;background:#101111;box-shadow:0 10px 22px #0006}
+.pic img{width:100%;flex:1;min-height:0;object-fit:cover}
+.pic figcaption{padding:11px 16px 9px;word-spacing:-.08em;font:700 20px/1.15 var(--slab);color:var(--pale);background:#101111;text-align:center}
+/* round 2 (2026-12-28): marble as large calm surfaces, text never on hide, arches with depth */
+.marble{background:linear-gradient(#0c0d0d8c,#0c0d0d8c),#0e0f0f url(img/marble.jpg) center/1500px}
+.marble.calm{background:linear-gradient(#0d0e0ed1,#0d0e0ed1),#0e0f0f url(img/marble.jpg) 30% 20%/1500px}
+.arch{position:relative;display:block;aspect-ratio:900/1240;filter:drop-shadow(0 14px 16px #0006)}
+.arch>span{position:absolute;left:15%;right:15%;top:10.8%;bottom:0;border-radius:50% 50% 0 0/28% 28% 0 0;overflow:hidden}
+.arch>span>img{width:100%;height:100%;object-fit:cover;object-position:50% 0}
+.arch>span::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 16px 26px #000a,inset 9px 0 16px #0006,inset -9px 0 16px #0006}
+.arch::after{content:"";position:absolute;inset:0;background:url(img/niche.webp) 0 0/100% 100%}

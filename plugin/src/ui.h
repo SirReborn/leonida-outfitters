@@ -8,6 +8,7 @@
 namespace ui {
 void onKey(DWORD key, WORD repeats, BYTE scanCode, BOOL isExtended, BOOL isWithAlt, BOOL wasDownBefore, BOOL isUpNow);
 void tick();
+void toastFor(const std::string& msg, uint64_t ms);
 void toast(const std::string& msg);
 
 void progress(const std::string& text, float done, const std::string& widest);

@@ -1,4 +1,4 @@
-"""merge.py: Wardrobe Studio beside a mod that changes data.rpf, common.rpf or (Immersive version) script.rpf too.
+"""merge.py: Leonida Outfitters beside a mod that changes data.rpf, common.rpf or (Immersive version) script.rpf too.
 
 The loader uses one mods\\rpf\\data.rpf (and one common.rpf), so two mods that both bring one need one file with both
 in it. Two ways another mod can have done it, both found here:
@@ -34,11 +34,15 @@ MERGE_GB = 3.5        # disk space of a whole build that merges (measured: 2.9; 
 PAUSE, CONFIG, TILES = '7586dd004de05e68.rpf/5e9d2ab23d800c3a.zmt', '2a226ee66a346dc0.zmt', '6ab81b1b19b674e2.zmt'
 DLCLIST = 'data/levels/americas/dlclist.xml'
 DLCLIST_HASH = 'f9b450189b045f17'       # how an archive without names lists it (name64)
-# what step pack adds after the merge (store_sign, bag_models, npc_bags, studio_room): small archives of ours in data.rpf, and one line for each in the game's lists in common.rpf
+# what step pack adds after the merge (store_sign, bag_models, npc_bags, watch_models, studio_room): small archives of ours in data.rpf, and one line for each in the game's lists in common.rpf
+GAME_LIST = 'data/ai/vehiclemodelsets_custom'      # the game has this one too, we add two sets to it: ours to change, but no sign of an earlier install of ours
 MARKS = {'data.rpf': ('data/ws_store_sign.rpf', 'data/ws_store_desk.rpf', 'data/ws_store_desk_metadata.rpf', 'data/ws_bags.rpf',
-                      'data/ws_npc_bags.rpf', 'data/ws_npc_bag_models', 'data/ws_npc_bag_models.zmt', 'data/ws_npc_bag_maps', 'data/ws_npc_bag_maps.zmt',
-                      'data/leonida_studio_shell.rpf', 'data/leonida_studio_models.rpf', 'data/leonida_studio_defs.rpf', 'data/leonida_studio_maps.rpf'),
-         'common.rpf': ('data/levels/americas/area.meta', 'data/levels/americas/interiors.meta', 'changesets/ccs_core_metaped.meta', 'changesets/ccs_core_metaped_nonrpf.meta')}
+                      'data/ws_npc_bags.rpf', 'data/ws_hat_shapes.rpf', 'data/ws_hat_shape_files.rpf', 'data/ws_npc_bag_models', 'data/ws_npc_bag_models.zmt', 'data/ws_npc_bag_maps', 'data/ws_npc_bag_maps.zmt',
+                      'data/ws_watches.rpf', 'data/ws_watches_2.rpf', 'data/ws_watch_models', 'data/ws_watch_models.zmt',
+                      'data/leonida_studio_shell.rpf', 'data/leonida_studio_models.rpf', 'data/leonida_studio_defs.rpf', 'data/leonida_studio_maps.rpf',
+                      *(f'data/leonida_effete_{x}.rpf' for x in ('room_shell', 'room_stills', 'room_water', 'room_sky', 'room_models', 'room_defs', 'room_maps', 'models', 'maps', 'occl', 'far', 'nav', 'nav_swaps', 'people')),
+                      *(f'data/leonida_vehicle_{x}.rpf' for x in ('badge_r', 'badges', 'plate_paragon', 'meta')), 'data/leonida_store_cars.rpf', GAME_LIST),
+         'common.rpf': ('changesets/ccs_core_vehicle.meta', 'data/levels/americas/navmesh.meta', 'data/levels/americas/americas.meta', 'data/levels/americas/area.meta', 'data/levels/americas/interiors.meta', 'changesets/ccs_core_metaped.meta', 'changesets/ccs_core_metaped_nonrpf.meta', 'changesets/ccs_core_anim_early.meta')}
 SCENES = 'abca4118fff70722.rpf'         # in script.rpf: levels/americas/script/parseddata_final.rpf, one entry per store
 ENTRIES = {'data.rpf': {'pause': PAUSE, 'gameconfig': CONFIG, 'swatches': TILES}, 'common.rpf': {'dlclist': DLCLIST}, 'script.rpf': {'scenes': SCENES}}
 INPUT = {'pause': 'pause_xml', 'gameconfig': 'gameconfig_zmt', 'swatches': 'swatches_zmt'}       # its name in supported.json
@@ -432,7 +436,7 @@ def decide(name, reason, ours=True):
     """Ask about one thing that cannot be merged: (question, answer). ours=False: our version cannot be made, because it
     is made from the game's own and that one is changed."""
     q = {'name': name, 'what': TITLES[name], 'why': reason, 'theirs': LOSS_THEIRS[name],
-         'ours': LOSS_OURS[name] + ' as long as Wardrobe Studio is installed (Uninstall puts its file back)' if ours else None}
+         'ours': LOSS_OURS[name] + ' as long as Leonida Outfitters is installed (Uninstall puts its file back)' if ours else None}
     S.log(f'  CANNOT MERGE {q["what"]}: {reason}')
     a = ASK(q) if ASK else 'stop'
     if a == 'ours' and not ours: S.log('    ours is not possible here'); a = 'stop'
@@ -657,6 +661,12 @@ def take(c, name, out):
 def our_list(): return os.path.join(S.RECIPE, 'common', *DLCLIST.split('/'))
 
 
+def holster_guns(c):
+    """[[path in data.rpf, file]]: the pistol models that step pack set right (setup.holster_guns), made from the data.rpf that is built on."""
+    if not os.path.exists(c.B('holster_guns.json')): return []
+    with open(c.B('holster_guns.json'), encoding='utf-8') as f: return json.load(f)
+
+
 def files(c, pl, arch):
     """[(name, path in the archive, file)] to put into the base, by the plan of this archive."""
     own = {'pause': c.B('pause_menu_main.xml'), 'gameconfig': c.B('gameconfig_final.zmt'), 'swatches': c.B('swatches_final.zmt'),
@@ -665,11 +675,22 @@ def files(c, pl, arch):
     if st.get('pause') == 'ours' and (pl['pause']['want']['vise'] or pl['pause']['want']['own']): st['pause'] = 'kept'
     if arch == 'script.rpf':
         return [('scenes', f'{SCENES}/{e}.zmt', os.path.join(c.B('stores'), 'scenes_out', n + '.zmt')) for n, e in scene_list(c).items()] if st['scenes'] != 'theirs' else []
-    return [(n, ent + ('.xml' if n == 'pause' else ''), own[n] if st[n] == 'ours' or n == 'swatches' else planned(c, n))
-            for n, ent in ENTRIES[arch].items() if st[n] in ('ours', 'merged')]
+    put_in = [(n, ent + ('.xml' if n == 'pause' else ''), own[n] if st[n] == 'ours' or n == 'swatches' else planned(c, n))
+              for n, ent in ENTRIES[arch].items() if st[n] in ('ours', 'merged')]
+    return put_in + [('pistols', e, f) for e, f in holster_guns(c)] if put_in and arch == 'data.rpf' else put_in
 
 
 def base_dir(c, a): return c.game if a.get('whole') == 'ours' or a['base'] == 'changed' else os.path.join(c.work, 'base')
+
+
+def in_order(c, arch, tgt):
+    """Some tools put a new file at the end of an archive's table. The game searches the table in order and would find neither that file nor ours after it, so the rows are sorted; every file in it stays as it is."""
+    new = tgt + '.ws-new'
+    r = S.start([os.path.join(os.path.dirname(S.VICERPF), 'rpfsort.exe'), tgt, new], capture_output=True, text=True, encoding='utf-8', errors='replace', env={**os.environ, 'GAME_EXE': c.g['exe']})
+    if r.returncode == 0 and os.path.exists(new): os.replace(new, tgt); S.log(f'  {arch}: the other mod\'s table was out of order, put in order ({r.stdout.strip()})')
+    elif r.returncode:
+        if os.path.exists(new): os.remove(new)
+        S.log(f'  {arch}: its table could not be looked at ({(r.stderr.strip().splitlines() or ["no message"])[0]})')
 
 
 def pack(c, pl, arch, tgt):
@@ -684,6 +705,7 @@ def pack(c, pl, arch, tgt):
         p = os.path.join(src, arch, *rel.split('/')); os.makedirs(os.path.dirname(p), exist_ok=True); shutil.copyfile(f, p)
     S.vicerpf(c.g['exe'], 'mod', 'pack', '-o', out, base_dir(c, pl[arch]), src, out=c.L('pack'))
     shutil.move(os.path.join(out, arch), tgt)
+    in_order(c, arch, tgt)
     for d in (src, out): shutil.rmtree(d, ignore_errors=True)
 
 
@@ -704,7 +726,7 @@ def marks_there(c, arch, base):
     """True when their file has our marks already (our own file of an earlier install, changed later by another mod or without a record):
     an entry of MARKS there that the game does not have, or has with other contents."""
     exe = c.g['exe']
-    if arch == 'data.rpf': return any(mark_of(arch, d) for d in digest(exe, base, os.path.join(c.work, 'digest')))
+    if arch == 'data.rpf': return any(mark_of(arch, d) not in (None, GAME_LIST) for d in digest(exe, base, os.path.join(c.work, 'digest')))
     h = tool('scenewrite').name64; return any(t and t != cat(exe, f"{c.g[ARCHIVE_INPUT[arch]]}/{h(m):016x}") for m in MARKS[arch] for t in [cat(exe, f'{base}/{h(m):016x}')])
 
 
@@ -749,8 +771,9 @@ def verify(c, pl, arch, path, marks=0):
             S.log(f'  pause menu first 4 KiB differ from the game\'s: {"yes" if ok4 else "NO"}'); bad += [] if ok4 else ['pause menu']
         else:
             same = cat(exe, f'{path}/{rel}') == read(f)
-        if name != 'scenes' or not same: S.log(f'  read back {name} ({a["entries"][name]}): {"= planned" if same else "DIFFERENT"}')
+        if name not in ('scenes', 'pistols') or not same: S.log(f'  read back {name} ({a["entries"].get(name, "ours")}): {"= planned" if same else "DIFFERENT"}')
         bad += [] if same else [name]
+    if arch == 'data.rpf': S.log(f'  read back pistols in holsters: {sum(n == "pistols" for n, _, _ in put_in)} models')
     if arch == 'script.rpf': S.log(f'  read back scenes ({a["entries"]["scenes"]}): {len(put_in)} stores')
     n, t = problems(exe, path)
     n0 = problems(exe, base)[0] if n else 0      # a fault their own file has already is not ours to judge

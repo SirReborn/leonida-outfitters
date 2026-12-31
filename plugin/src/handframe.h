@@ -6,6 +6,13 @@
 
 namespace handframe {
 constexpr uint32_t kRingLeft = 0xCCE30BF2u, kWristLeft = 0x5515A3F7u;
+constexpr uint32_t kRingRight = 0xCD068C35u, kWristRight = 0xD9DB2D7Cu;
+constexpr bool isLeft(uint32_t view) { return view == kRingLeft || view == kWristLeft; }
+constexpr bool isRing(uint32_t view) { return view == kRingLeft || view == kRingRight; }
+constexpr bool isHand(uint32_t view) { return isLeft(view) || isRing(view) || view == kWristRight; }
+
+enum Where { kNowhere = 0, kOurStore = 1, kEverywhere = 2 };
+constexpr bool corrects(int setting, bool pageOfOurStore) { return setting >= kEverywhere || (setting == kOurStore && pageOfOurStore); }
 constexpr float kHerPitch = -0.785f, kHerDist = 0.25f;
 struct V3 { float x = 0, y = 0, z = 0; };
 inline float dot(const V3& a, const V3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
@@ -25,7 +32,7 @@ inline Place placeOf(const Seen& s) {
     return p;
 }
 
-inline float wanted(uint32_t view) { return view == kRingLeft ? 0.13f : 0.10f; }
+inline float wanted(uint32_t view) { return isRing(view) ? 0.13f : 0.10f; }
 constexpr float kLeave = 0.07f;
 
 inline float raiseFor(const Place& p, float pitch, float want) {

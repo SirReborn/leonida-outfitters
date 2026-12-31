@@ -300,7 +300,7 @@ const char* makeOwn(uint8_t* settings) {
         if (icons != 2) return "icon";
         budget = 1500;
         at = findLabel(r.child, 0, budget, e);
-        if (!at || !setText(at, e, "PM_INDX_SET", "Wardrobe Studio")) return "label";
+        if (!at || !setText(at, e, "PM_INDX_SET", "Leonida Outfitters")) return "label";
         setName(at, "RawText");
         if (const char* bad = makeEvent(r.child)) return bad;
         int links = 0;
@@ -501,7 +501,7 @@ vise_status_t askForRow(const vise_host_api_v1* host) {
     constexpr uint32_t kTopLevel = 1u;
     vise_pause_entry_desc_v1 row{};
     row.size = sizeof row;
-    row.label = VIEW("Wardrobe Studio");
+    row.label = VIEW("Leonida Outfitters");
     row.on_select = onSelect;
     row.flags = kTopLevel;
     const vise_status_t first = host->register_pause_entry(host->ctx, &row, &g_row);

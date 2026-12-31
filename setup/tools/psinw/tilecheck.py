@@ -3,7 +3,7 @@
     python -I tilecheck.py <shop.zmt> <price.zmt> <exceptions.tsv> <shop type hex> [<shop type hex> ...]
 
 Members = the Bundles record of each outfit key listed in a grid of the page. exceptions.tsv: "<id> <page type> <reason>", tab
-separated, '#' = comment; an exception that is not needed any more is reported too. Last line: TILES OK / TILES MISSING."""
+separated, '#' = comment; an exception that is not needed any more is reported too, and is no fault. Last line: TILES OK / TILES MISSING."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from storewrite import Shop
@@ -32,4 +32,4 @@ for t in (int(x, 16) for x in sys.argv[4:]):
 for (m, t), ks in sorted(missing.items()): print(f'{m:08X} has no tile on page {t:08X}: worn by {len(ks)} outfits, e.g. {ks[0]:08X}')
 for m, t in sorted(set(ok) - used): print(f'exception not needed: {m:08X} on {t:08X}')
 print(f'{n_out} outfits, {n_mem} members, {len(used)} exceptions used, {len(missing)} without a tile')
-print('TILES OK' if n_out and not missing and len(used) == len(ok) else 'TILES MISSING')
+print('TILES OK' if n_out and not missing else 'TILES MISSING')      # an exception that is not needed is only told: the game's own clothes can bring the tile

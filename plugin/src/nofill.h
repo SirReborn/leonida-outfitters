@@ -4,5 +4,8 @@
 namespace nofill {
 void tick();
 void tookOff();
+
+void offAtWheel(int lead, unsigned kit, unsigned covers);
+void onAtWheel(int lead, unsigned kit);
 void onUnload(bool processExit);
 }

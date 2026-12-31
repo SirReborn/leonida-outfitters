@@ -150,6 +150,48 @@ bool ready(std::string* why) {
 }
 }  // namespace
 
+// A vehicle from its 64-bit model key; comes out invisible, heading in radians.
+bool vehicle(uint64_t key, Vector3 pos, float heading, Vehicle* out, std::string* why) {
+    std::string w;
+    if (!why) why = &w;
+    if (!ready(why)) return false;
+    uint64_t prog = currentProgram();
+    if (!prog) { *why = "no script program found on any TLS slot"; return false; }
+    uint32_t token = tokenFor(prog, 0xB160382E3F59FF92ull);
+    if (!token) { *why = "this script program has no vehicle task type"; return false; }
+    // ViceHook's block (spawn.cpp): model +0x00, -1 at +0x1C, position +0x20, heading +0x30, flags 0x10100 +0x38,
+    // -1.0f at +0x54, then the cancel token (0) and the type token.
+    uint64_t cells[14] = {key, 0, 0, 0xFFFFFFFF00000000ull};
+    memcpy(&cells[4], &pos, 12);
+    memcpy(&cells[6], &heading, 4);
+    cells[7] = 0x10100;
+    cells[10] = 0xBF80000000000000ull;
+    cells[13] = token;
+    nativeInit(0xE964952958DEF7B3ull);
+    for (uint64_t c : cells) nativePush64(c);
+    uint64_t task = nativeCall()[0];
+    return finish(task, out, "vehicle", why);
+}
+
+// A ped from its 64-bit model key. The cells are the game's own calls: model, position, heading, true, false, true, (unread), per-call u64
+// (0 works), -15793149, true, two cells {0, managed object} (0, 0 work), type token.
+bool ped(uint64_t key, Vector3 pos, float heading, Ped* out, std::string* why) {
+    std::string w;
+    if (!why) why = &w;
+    if (!ready(why)) return false;
+    uint64_t prog = currentProgram();
+    if (!prog) { *why = "no script program found on any TLS slot"; return false; }
+    uint32_t token = tokenFor(prog, 0x50C400F33D4A0D55ull);  // the ped task type
+    if (!token) { *why = "this script program has no ped task type"; return false; }
+    uint64_t cells[14] = {key, 0, 0, 0, 1, 0, 1, 0, 0, static_cast<uint32_t>(-15793149), 1, 0, 0, token};
+    memcpy(&cells[1], &pos, 16);
+    memcpy(&cells[3], &heading, 4);
+    nativeInit(0x84FAC91ED5FE7B56ull);  // VI_CREATE_PED_ASYNC
+    for (uint64_t c : cells) nativePush64(c);
+    uint64_t task = nativeCall()[0];
+    return finish(task, out, "ped", why);
+}
+
 // An object (prop) from its 64-bit model key, the way ViceHook's spawnObject does it (vicehook/src/spawn.cpp, objects
 // created in game 2026-12-01): model, position, false, true, (unread), false, false, 0, cancel token, type token.
 bool object(uint64_t key, Vector3 pos, Object* out, std::string* why) {

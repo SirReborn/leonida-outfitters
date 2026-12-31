@@ -4,6 +4,8 @@
 
 #include "takeoff.h"
 #include "underskirt.h"
+#include "undieswatch.h"
+#include "vestmark.h"
 #include "wornwatch.h"
 
 #include <algorithm>
@@ -19,6 +21,7 @@
 #include "common.h"
 #include "config.h"
 #include "nativeshop.h"
+#include "pagecall.h"
 #include "room.h"
 #include "enteredwith.h"
 #include "scriptcode.h"
@@ -411,6 +414,28 @@ unsigned wornStyle(const Ped& p, unsigned item) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     return 0;
 }
+int wornPieces(const Ped& p, WornPiece* out, int most) {
+    if (!ready()) return 0;
+    alignas(16) uint64_t handle[2];
+    memcpy(handle, &p, sizeof handle);
+    int n = 0;
+    __try {
+        const uint64_t ped = reinterpret_cast<uint64_t (*)(const void*)>(g_base + kResolve)(handle);
+        const uint32_t ecs = ped ? *reinterpret_cast<const uint32_t*>(ped + 0x9C) : 0;
+        const uint64_t meta = ecs ? reinterpret_cast<uint64_t (*)(uint32_t)>(g_base + kMetaPed)(ecs) : 0;
+        if (!meta) return 0;
+        const uint32_t count = *reinterpret_cast<const uint32_t*>(meta + 0x160);
+        if (count > 512) return 0;
+        for (uint32_t i = 0; i < count && n < most; i++) {
+            const uint64_t at = *reinterpret_cast<const uint64_t*>(meta + 0x168 + uint64_t(i / 3) * 8) + uint64_t(i % 3) * 0x28;
+            const uint64_t kit = *reinterpret_cast<const uint64_t*>(at), record = *reinterpret_cast<const uint64_t*>(at + 8);
+            const uint32_t item = *reinterpret_cast<const uint32_t*>(kit + 0x50);
+            out[n++] = {item, record && *reinterpret_cast<const uint32_t*>(record) == item ? *reinterpret_cast<const uint32_t*>(record + 4) : 0, *reinterpret_cast<const uint32_t*>(kit + 0x54),
+                        record && *reinterpret_cast<const uint32_t*>(record) == item ? *reinterpret_cast<const uint32_t*>(record + 8) : 0};
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    return n;
+}
 unsigned long long wornSum(const Ped& p) {
     alignas(16) uint64_t handle[2];
     memcpy(handle, &p, sizeof handle);
@@ -439,23 +464,92 @@ constexpr int kMostUnmarked = 64;
 using GetItem = void (*)(void*);
 GetItem g_getItem = nullptr;
 std::atomic<VestRecord> g_vestRecord{nullptr};
+std::atomic<ItemRecord> g_itemRecord{nullptr};
 std::atomic<uint32_t> g_unmarked[kMostUnmarked];
 std::atomic<int32_t> g_unmarkedInv{0};
 Ped g_unmarkedPed{};
 thread_local bool t_trueMark = false;
 
+constexpr uint64_t INV_FIND_GUID_AT_SLOT = 0x1CBF7518D855D957ull;
+constexpr uint64_t INV_CHILDREN_IN_SLOT = 0x60C53ABAFCC11B47ull;
+constexpr uint64_t INV_CHILD = 0x4DA0A53541FEDA8Eull;
+constexpr uint64_t ITEM_HAS_TAG = 0xA52A97A900A04A9Full;
+constexpr uint32_t kArmourTag = 0x3D627EF9, kVestCategory = 0xF8BB65BE;
+vestmark::Marks g_marks;
+std::atomic<uint32_t> g_markItem[vestmark::kMost], g_markLevel[vestmark::kMost];
+std::atomic<int32_t> g_markInv{0};
+std::atomic<uint32_t> g_markPressed{0};
+std::atomic<uint64_t> g_markPressedAt{0};
+Ped g_markPed{};
+
+vestmark::Body bodyOf(const Worn* worn, int n, uint32_t item) {
+    vestmark::Body is = n > 0 ? vestmark::kBare : vestmark::kOther;
+    for (int i = 0; i < n; i++) {
+        if (worn[i].item == item) return vestmark::kOnIt;
+        if (worn[i].category == kVestCategory) is = vestmark::kOther;
+    }
+    return is;
+}
+bool markedButOff(uint32_t item) {
+    vestmark::Level level = vestmark::kNone;
+    for (int i = 0; i < vestmark::kMost; i++)
+        if (g_markItem[i].load(std::memory_order_acquire) == item) level = vestmark::Level(g_markLevel[i].load(std::memory_order_relaxed));
+    if (!item || level == vestmark::kNone) return false;
+    const bool pressed = g_markPressed.load() == item && ws::now() - g_markPressedAt.load() < vestmark::kPress;
+    if (level == vestmark::kIfPressed && !pressed) return false;
+    Worn worn[512];
+    return vestmark::notWorn(level, bodyOf(worn, readWorn(g_markPed, worn, 512), item), pressed);
+}
+
+bool tellNotWorn(uint32_t item, bool off) {
+    static thread_local pagecall::Frame f[96];
+    const uint64_t thread = nativeshop::scriptThread();
+    const int n = thread ? pagecall::frames(thread, f, 96) : 0;
+    bool asks = false, press = false;
+    for (int i = 0; i < n; i++) {
+        const uint32_t at = f[i].offset;
+        const bool a = at >= vestmark::kAsks && at < vestmark::kAsksEnd;
+        const bool b = (at >= vestmark::kStore && at < vestmark::kStoreEnd) || (at >= vestmark::kHome && at < vestmark::kHomeEnd);
+        if ((a || b) && pagecall::f32(f[i].program + 0x10) == scriptcode::kShared) asks |= a, press |= b;
+    }
+    if (asks && press) {
+        g_markPressedAt = ws::now();
+        g_markPressed = off ? 0 : item;
+    }
+    return asks && off;
+}
+
 void onGetItem(void* call) {
     perf::game(perf::kHookGetItem, g_getItem, call);
     if (t_trueMark) return;
-    if (const VestRecord to = g_vestRecord.load(std::memory_order_acquire)) {
+    const VestRecord to = g_vestRecord.load(std::memory_order_acquire);
+    const int32_t markInv = g_markInv.load(std::memory_order_acquire);
+    if (to || markInv) {
         uint32_t vest = 0;
-        bool worn = false;
+        bool worn = false, here = false;
         __try {
             auto** c = static_cast<uint64_t**>(call);
             const auto* out = reinterpret_cast<const uint8_t*>(c[0][2]);
             if ((*c[1] & 0xFF) && out && *reinterpret_cast<const uint32_t*>(out + 0x24) == kVestSlot) vest = *reinterpret_cast<const uint32_t*>(out + 0x10), worn = out[0x28] != 0;
+            here = markInv && static_cast<int32_t>(c[0][0]) == markInv;
         } __except (EXCEPTION_EXECUTE_HANDLER) { vest = 0; }
-        if (vest) to(vest, worn);
+        if (vest && worn && here) {
+            const bool off = markedButOff(vest);
+            if (tellNotWorn(vest, off)) {
+                __try { reinterpret_cast<uint8_t*>(static_cast<uint64_t**>(call)[0][2])[0x28] = 0; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+            }
+            worn = !off;
+        }
+        if (vest && to) to(vest, worn);
+    }
+    if (const ItemRecord tell = g_itemRecord.load(std::memory_order_acquire)) {
+        uint32_t item = 0;
+        __try {
+            auto** c = static_cast<uint64_t**>(call);
+            const auto* out = reinterpret_cast<const uint8_t*>(c[0][2]);
+            if ((*c[1] & 0xFF) && out) item = *reinterpret_cast<const uint32_t*>(out + 0x10);
+        } __except (EXCEPTION_EXECUTE_HANDLER) { item = 0; }
+        if (item) tell(item);
     }
     __try {
         auto** c = static_cast<uint64_t**>(call);
@@ -528,6 +622,54 @@ void findUnmarked(const Ped& p, const std::vector<uint32_t>& items) {
     }
 }
 
+void keepVestMarks() {
+    static uint64_t next = 0;
+    const uint64_t now = ws::now();
+    if (now < next) return;
+    next = now + 100;
+    const Ped p = ws::me();
+    if (!ws::exists(p) || !takeoff::hookMarks()) { g_markInv = 0; return; }
+    if (memcmp(&g_markPed, &p, sizeof p) != 0) {
+        g_markInv = 0;
+        g_markPressed = 0;
+        g_marks.begin();
+        g_markPed = p;
+    }
+    static Worn worn[512];
+    const int bodyCount = readWorn(p, worn, 512);
+    if (bodyCount <= 0) return;
+    const int32_t id = vh::invoke<int32_t>(INV_ID_FROM_PED, p);
+    const uint64_t inv = uint64_t(int64_t(id));
+    alignas(16) uint64_t wardrobe[2] = {};
+    uint32_t marked[vestmark::kMost];
+    vestmark::Body body[vestmark::kMost];
+    int n = 0;
+    if (id != -1 && vh::invoke<bool>(INV_FIND_GUID_AT_SLOT, inv, uint64_t(4), reinterpret_cast<uint64_t>(wardrobe))) {
+        const int owned = vh::invoke<int32_t>(INV_CHILDREN_IN_SLOT, inv, reinterpret_cast<uint64_t>(wardrobe), uint64_t(kVestSlot));
+        for (int i = 0; i < owned && n < vestmark::kMost; i++) {
+            alignas(16) uint8_t out[0x80] = {};
+            if (!vh::invoke<bool>(INV_CHILD, inv, reinterpret_cast<uint64_t>(wardrobe), uint64_t(kVestSlot), uint64_t(i), reinterpret_cast<uint64_t>(out)) || !out[0x28]) continue;
+            uint32_t item; memcpy(&item, out + 0x10, 4);
+            if (!item || !vh::invoke<bool>(ITEM_HAS_TAG, uint64_t(item), uint64_t(kArmourTag), uint64_t(0))) continue;
+            marked[n] = item;
+            body[n++] = bodyOf(worn, bodyCount, item);
+        }
+    }
+    g_marks.step(now, marked, body, n);
+    static uint32_t told = 0;
+    uint32_t off = 0;
+    for (int i = 0; i < vestmark::kMost; i++) {
+        const auto level = g_marks.level(i, now);
+        g_markItem[i].store(0, std::memory_order_release);
+        g_markLevel[i].store(level, std::memory_order_release);
+        g_markItem[i].store(g_marks.v[i].item, std::memory_order_release);
+        if (level == vestmark::kOff) off = g_marks.v[i].item;
+    }
+    g_markInv.store(n ? id : 0, std::memory_order_release);
+    if (off && off != told) ws::log("vest: %08X is off, the game left its mark: the pages show it as not worn", off);
+    told = off;
+}
+
 std::vector<uint32_t> g_pageWorn, g_fresh;
 bool g_pageOn = false;
 
@@ -556,6 +698,12 @@ void logWorn() {
     const int n = readWorn(p, worn, 512);
     std::vector<uint32_t> items;
     for (int i = 0; i < n; i++) items.push_back(worn[i].item);
+    static undieswatch::Watch under;
+    static std::string whose;
+    if (name != whose || items.empty()) under.reset(), whose = name;
+    else if (undieswatch::Look before, now = undieswatch::lookOf(worn, n); under.step(now, before))
+        ws::log("underwear: %08X -> %08X, skirt or dress %08X -> %08X%s", before.undies, now.undies, before.over, now.over,
+                undieswatch::swapped(before, now) ? "  <- the game's black one came with it" : "");
     if (cfg::takeOffAny) findUnmarked(p, items);
 
     const bool busy = nativeshop::busy();
@@ -614,6 +762,7 @@ void tick() {
         if (found) next = ws::now() + 1000;
     }
     keepVestOff(nativeshop::busy());
+    if (cfg::takeOffAny) keepVestMarks();
     logWorn();
 }
 
@@ -627,7 +776,11 @@ int wornKits(const Ped& p, unsigned* out, int most) {
 
 void onVestRecord(VestRecord to) { g_vestRecord.store(to, std::memory_order_release); }
 
+void onItemRecord(ItemRecord to) { g_itemRecord.store(to, std::memory_order_release); }
+
 void trueMarks(bool on) { t_trueMark = on; }
+
+bool vestOff(unsigned vest) { return markedButOff(vest); }
 
 bool hookMarks() {
     static std::atomic<bool> tried{false};
@@ -647,9 +800,12 @@ void pageOpens() {
     if (cfg::ownWorn) autoadd::wearing(g_pageWorn.data(), n, "the page opens");
 }
 
+bool headsIn() { return g_headsTold == 1; }
 void onUnload(bool processExit) {
     if (processExit) return;
     g_vestRecord = nullptr;
+    g_itemRecord = nullptr;
+    g_markInv = 0;
     g_unmarkedInv = 0;
     if (overhook::g_keep && g_getItem) MH_DisableHook(reinterpret_cast<uint8_t*>(g_base + kGetItem));
     if (g_savedJump.on || g_savedPush.on)

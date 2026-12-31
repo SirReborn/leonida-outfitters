@@ -17,6 +17,12 @@ bool borrow(const char* text);
 
 using Listener = void (*)(uint32_t app, const uint32_t* message);
 bool listen(Listener to);
+
+bool wheelWord(bool on);
+void wheelThree(bool three);
+unsigned wheelWordAsked(bool items);
+
+bool rows(bool on);
 bool held();
 void giveBack();
 uint32_t label();

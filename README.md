@@ -1,118 +1,41 @@
 <p align="center">
-  <b>English</b> | <a href="README.tr.md">Türkçe</a>
+  <b>English</b> | More languages coming soon<br><br>
+  <img src="https://img.shields.io/github/v/release/SirReborn/leonida-outfitters?style=for-the-badge&labelColor=0d3025&color=8f6e34&label=version&cacheSeconds=300" height="24" alt="Version">
+  <img src="https://img.shields.io/github/downloads/SirReborn/leonida-outfitters/total?style=for-the-badge&labelColor=0d3025&color=8f6e34&label=downloads&cacheSeconds=300" height="24" alt="Downloads">
+  <a href="https://fluxer.gg/KaE30ODQ"><img src="https://img.shields.io/badge/join_our_server-on_Fluxer-8f6e34?style=for-the-badge&labelColor=0d3025" height="24" alt="Join our server on Fluxer"></a>
 </p>
 
-<p align="center">
-  <img src="docs/images/readme/banner.jpg" width="100%" alt="Leonida Outfitters. Behind the name, five looks side by side: a county sheriff, a zookeeper with a broom, Lucia at the beach, a rodeo cowboy and a gang member.">
-</p>
-
-<p align="center"><b>New name.</b> Formerly Wardrobe Studio.</p>
-
-<p align="center">
-  A story mode mod for GTA VI.<br>Wear what the NPCs wear, with new hair, nails, piercings and tattoos.
-</p>
-
-<p align="center">
-  <a href="#pick-your-version"><img src="docs/images/readme/button-pick.png" width="266" alt="Pick your version"></a>
-  &nbsp;
-  <a href="#install"><img src="docs/images/readme/button-install.png" width="250" alt="How to install"></a>
-</p>
-
-
-<p align="center">
-  <img src="https://img.shields.io/github/v/release/SirReborn/leonida-outfitters?style=for-the-badge&labelColor=3a3160&color=6a589c&label=version&cacheSeconds=300" height="28" alt="Latest version">
-  <img src="https://img.shields.io/github/downloads/SirReborn/leonida-outfitters/total?style=for-the-badge&labelColor=3a3160&color=6a589c&label=downloads" height="28" alt="Total downloads">
-</p>
-
-<br>
-
-
-<p align="center">
-  <img src="docs/images/readme/cards.png" width="100%" alt="NPC clothes: 24,000+ pieces and 3,100 full outfits. Salon: 2,800+ looks for hair, nails, make-up, contacts and piercings. Tattoo Parlor: 1,500+ tattoos for Jason and Lucia.">
-</p>
-
-<br><br>
-
-<a name="pick-your-version"></a>
-<p><img src="docs/images/readme/head-pick-your-version.png" width="100%" alt="01 Pick your version"></p>
-
-The main release holds all three versions. Pick your preference during the install.
-
-**Had Wardrobe Studio before?** The mod is now called Leonida Outfitters, and what you had is the Wardrobe Studio version.
-
-
-<table>
-<tr>
-<td width="50%" valign="top"><img src="docs/images/readme/version-studio.jpg" width="100%" alt="Wardrobe Studio. A free store in your pause menu. Picture: the Salon in Wardrobe Studio, Lucia with half up twin buns, marked Free"></td>
-<td width="50%" valign="top"><img src="docs/images/readme/version-immersive.jpg" width="100%" alt="Immersive. Bought in stores, found in the world. Picture: Lucia walking past a cafe terrace with a cocktail, in an orange crop top and denim shorts"></td>
-</tr>
-<tr>
-<td valign="top"><i>Just want to browse and customize it all for free?</i></td>
-<td valign="top"><i>So you like to be immersed, huh? Well, you will be.</i></td>
-</tr>
-<tr>
-<td><img src="docs/images/readme/disc-store_clothes.png" width="44" align="left" hspace="10" vspace="8" alt="Clothes emblem"> <b>Every piece and outfit</b><br>You own only what you pick</td>
-<td><img src="docs/images/readme/disc-store_clothes_thrift.png" width="44" align="left" hspace="10" vspace="8" alt="Clothes store emblem"> <b>In the game's stores</b><br>Every branch has its own stock, picked for its area</td>
-</tr>
-<tr>
-<td><img src="docs/images/readme/disc-store_barber.png" width="44" align="left" hspace="10" vspace="8" alt="Barber emblem"> <b>Every salon style and tattoo</b><br>Hair, make-up, nails, contact lenses, piercings, grillz</td>
-<td><img src="docs/images/readme/disc-store_tattoo.png" width="44" align="left" hspace="10" vspace="8" alt="Tattoo emblem"> <b>In salons and tattoo studios</b><br>Hair, make-up, nails, piercings, grillz</td>
-</tr>
-<tr>
-<td><img src="docs/images/readme/disc-store_bargain.png" width="44" align="left" hspace="10" vspace="8" alt="Price tag emblem"> <b>The game's own store menu</b><br>With everything marked Free</td>
-<td><img src="docs/images/readme/disc-cash.png" width="44" align="left" hspace="10" vspace="8" alt="Cash emblem"> <b>For in-game money</b><br>A thrift store asks thrift store prices</td>
-</tr>
-<tr>
-<td><img src="docs/images/readme/disc-map.png" width="44" align="left" hspace="10" vspace="8" alt="Map pin emblem"> <b>Wherever you stand</b><br>Pause and pick Wardrobe Studio</td>
-<td><img src="docs/images/readme/disc-ambient_treasure_chest.png" width="44" align="left" hspace="10" vspace="8" alt="Chest emblem"> <b>Outfits to find</b><br>530 places in the world, more to come</td>
-</tr>
-<tr>
-<td><img src="docs/images/readme/disc-house.png" width="44" align="left" hspace="10" vspace="8" alt="House emblem"> <b>Its own furnished studio</b><br>For Clothes, Salon and Tattoo Parlor</td>
-<td><img src="docs/images/readme/disc-store_mall.png" width="44" align="left" hspace="10" vspace="8" alt="Store emblem"> <b>Our own store</b><br>Leonida Outfitters, on Ocean Beach</td>
-</tr>
-<tr>
-<td colspan="2" valign="top"><img src="docs/images/readme/disc-store_clothes.png" width="44" align="left" hspace="10" vspace="8" alt="Clothes emblem"> <b>Immersive + Pause Menu</b><br>Everything from Immersive, plus the Wardrobe Studio pages in your pause menu, at store prices. For the pieces you just cannot find.</td>
-</tr>
-<tr>
-<td colspan="2" align="center"><a href="../../releases/latest"><img src="docs/images/readme/download-both.png" width="330" alt="Download Leonida Outfitters"></a><br><sub>All three versions in one zip</sub></td>
-</tr>
-</table>
-
-<br>
-
-<a name="add-ons"></a>
-<h3 align="center">Add-ons</h3>
-<p align="center"><b>COMING SOON</b><br>Optional extras for every version. There are none yet.</p>
-
-<br><br>
-
-<a name="install"></a>
-<p><img src="docs/images/readme/head-install.png" width="100%" alt="02 Install"></p>
+<p><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/store-1-phone.webp"><img src="docs/images/readme/gh/store-1.webp" width="100%" align="top" alt="Leonida Outfitters, engraved in brass on green crocodile hide, with a brass alligator on the corner of the sign. Above it three looks in arched niches: uniforms, beach and costumes. A story mode mod for GTA VI. Wear what the NPCs wear, with new hair, nails, piercings and tattoos, and pieces we made ourselves."></picture><a href="https://github.com/SirReborn/leonida-outfitters#pick-your-version"><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/store-pick-phone.webp"><img src="docs/images/readme/gh/store-pick.webp" width="50%" align="top" alt="Pick your version"></picture></a><a href="https://github.com/SirReborn/leonida-outfitters#install"><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/store-install-phone.webp"><img src="docs/images/readme/gh/store-install.webp" width="50%" align="top" alt="How to install"></picture></a><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/store-2-phone.webp"><img src="docs/images/readme/gh/store-2.webp" width="100%" align="top" alt="NPC clothes: 24,000+ pieces and 3,100 full outfits. Salon: 2,800+ looks for hair, nails, make-up, contacts and piercings. Tattoo Parlor: 1,500+ tattoos for Jason and Lucia. Our own: 230 nails, hats, boots, buckles and watches made by us."></picture><a name="pick-your-version"></a><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/store-3-phone.webp"><img src="docs/images/readme/gh/store-3.webp" width="100%" align="top" alt="Pick your version. You will find all three in the installer. Wardrobe Studio, a free store in your pause menu: every piece, outfit, salon style and tattoo; everything marked Free, and you own only what you pick; opens wherever you stand; its own furnished studio. Immersive, bought in stores, found in the world: in the game’s stores, each with its own stock and prices; in salons and tattoo studios too; 530 places in the world with an outfit to find; our own store in Decor District. Immersive + Pause Menu: everything from Immersive, plus the Wardrobe Studio pages in your pause menu, at store prices."></picture><a href="https://github.com/SirReborn/leonida-outfitters/releases/latest"><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/store-download-phone.webp"><img src="docs/images/readme/gh/store-download.webp" width="100%" align="top" alt="Download Leonida Outfitters"></picture></a><a name="the-store"></a><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/the-store-phone.webp"><img src="docs/images/readme/gh/the-store.webp" width="100%" align="top" alt="The store. Thirteen rooms in Decor District: walk in through the front door, every room has its own kind of clothes, and the vault at the back is open."></picture><a name="made-by-us"></a><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/made-by-us-phone.webp"><img src="docs/images/readme/gh/made-by-us.webp" width="100%" align="top" alt="Made by us. 86 cowboy hats in straw and felt, for Jason and Lucia. 23 pairs of cowboy boots, from plain ranch to python and flamingo. Eight belt buckles, each one for both Jason and Lucia. 111 nail designs of our own, with raised gold, pearls and glitter."></picture><a name="our-rides"></a><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/our-rides-phone.webp"><img src="docs/images/readme/gh/our-rides.webp" width="100%" align="top" alt="Our rides. A Paragon and a Sanchez, dressed by the store in stitched green hide and brass. The Paragon is parked outside, the Sanchez stands on the lift in the race room. Our own brands: Stepson, Al Paca, Bunioni and Sham."></picture><a name="add-ons"></a><a name="install"></a><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/install-phone.webp"><img src="docs/images/readme/gh/install.webp" width="100%" align="top" alt="Install. 1: Close the game. Download the zip and extract all of it into a new, empty folder. 2: Run Install.bat. Pick your version and add-ons, then press Install. Nothing in your game changes before that. 3: Let it build. It makes everything from your own copy of the game. With our own store that takes 7 to 20 minutes. 4: Get dressed. Open the pause menu, or walk into a store."></picture></p>
 
 **You need:** GTA VI for Xbox Series on PC, version **1.0.2.1**, and a mod loader:
-[ViceHook](https://github.com/0x000NULL/vicehook) or [VISE 1.0.0](https://github.com/letilav0/VISE/releases/tag/v1.0.0).
+[ViceHook](https://github.com/0x000NULL/vicehook) or [VISE](https://github.com/letilav0/VISE/releases) 1.0.0 or newer.
 
-1. Close the game.
-2. Download the zip from [Releases](../../releases/latest) and extract all of it into a new, empty folder: right-click it, **Extract All**.
-3. Double-click **Install.bat**, choose **Wardrobe Studio**, **Immersive** or **Immersive + Pause Menu**, and follow the steps. It says what it will do and waits for your yes.
-4. When the window says DONE, it names the program it installed for. Start the game with that one and load your story save.
-
-**It worked when** the pause menu has a **Wardrobe Studio** row (Wardrobe Studio), or the game's clothing stores sell our pieces
+**It worked when** the pause menu has a **Leonida Outfitters** row (Wardrobe Studio), or the game's clothing stores sell our pieces
 (Immersive). With Immersive + Pause Menu you get both.
 
 Do not copy the files into place by hand: without the build step nothing shows up in the game.
 Keep the extracted folder: you need it to remove the mod.
 
 <details>
+<summary><b>The four steps in full</b></summary>
+
+1. Close the game.
+2. Download the zip from [Releases](../../releases/latest) and extract all of it into a new, empty folder: right-click it, **Extract All**.
+3. Double-click **Install.bat**, choose **Wardrobe Studio**, **Immersive** or **Immersive + Pause Menu**, and follow the steps. Pick your add-ons, look over your choices and press **Install**. Your game is not changed before that.
+4. When it says your version is ready to play, start the game with the program you chose and load your story save.
+
+</details>
+
+<details>
 <summary><b>Requirements in full, and which mod loader to use</b></summary>
 
 - Windows 10 or 11, 64-bit. Linux with Proton or Wine: see **On Linux** below.
-- About 2.5 GB of free disk space during the install, or 3.5 GB if it merges with another mod. About 590 MB stays in use, plus the backups of the files it replaces.
+- About 6 GB of free disk space during the install with our own store and vehicles, or about 2.5 GB without them. It needs 1 GB more if it merges with another mod. About 590 MB stays in use, plus the backups of the files it replaces.
 - **A mod loader, already installed:** [ViceHook](https://github.com/0x000NULL/vicehook), or the copy that comes with
   Kerosene. Both are a file named `ViceHook.dll` in your `mods` folder, and only one may be there. The loader is not in
   the download. If it is missing, Install.bat opens the right folder so you can put it in.
-- **Or [VISE 1.0.0](https://github.com/letilav0/VISE/releases/tag/v1.0.0).** VISE 0.9.10, 0.9.8, 0.9.1 and 0.8.0 work too. Please do not use 0.9.0:
-  with it, a click on the Wardrobe Studio row in the pause menu may do nothing. Newer versions are not tested yet. The oldest
+- **Or [VISE](https://github.com/letilav0/VISE/releases) 1.0.0 or newer.** Tested up to 1.2.5. VISE 0.9.10, 0.9.8, 0.9.1 and 0.8.0 work too. Please do not use 0.9.0:
+  with it, a click on the Leonida Outfitters row in the pause menu may do nothing. Newer versions are not tested yet. The oldest
   version that works is 0.6.2.
 - When VISE is the loader, our plugin files go into VISE's `plugins` folder. If a real `ViceHook.dll` is also in `mods`, the
   two loaders compete: the files stay in `mods` for ViceHook and VISE adds the row. If the row does nothing with both
@@ -147,14 +70,17 @@ If it stops, send us `Install.log` from the extracted folder, and tell us which 
 <details>
 <summary><b>What the installer asks you</b></summary>
 
-It works in four stages. Each one says what it will do and waits for your yes.
+It is a window with pages. Nothing in your game changes until you press **Install**.
 
-- **Choose:** pick Wardrobe Studio, Immersive or Immersive + Pause Menu.
-- **Folders:** it looks for the programs that can run the game on your PC and shows what it found. Type the number of the one you
+- **Your game:** it looks for the programs that can run the game on your PC and shows what it found. Choose the one you
   play with. If yours is not in the list, choose **Somewhere else, or another program** and point at the `.exe` that
   runs the game. It can have any name. If we have not tested that program, the installer says so and asks first.
-- **Build:** it makes the files in a temporary folder, in one to three minutes (longer on a slow PC). Your game files are only read.
-- **Install:** it lists every file it will add or replace, then puts them in place. Replaced files are backed up.
+- **Your version:** pick Wardrobe Studio, Immersive or Immersive + Pause Menu.
+- **Add-ons:** check or uncheck what you want, with a photo of each. Run Install.bat again to change them later.
+- **Install:** it makes the files from your own game files and puts them in place. With our own store and vehicles this takes 7 to 20
+  minutes, without them one to three (longer on a slow PC). Replaced files are backed up.
+
+You can also choose **Try it without installing** first. It changes nothing.
 
 </details>
 
@@ -210,14 +136,9 @@ Uninstall.bat asks which one you want:
 
 </details>
 
-<br><br>
+<br>
 
-<a name="the-lookbook"></a>
-<p><img src="docs/images/readme/head-the-lookbook.png" width="100%" alt="03 The lookbook"></p>
-
-<p align="center">
-  <img src="docs/images/readme/lookbook.jpg" width="100%" alt="A magazine lies beside an open spread. The cover: Leonida Outfitters, 7 looks inside, The After Hours issue. Uniforms. Workwear. Costumes. Street. Gangs. Beach. The spread: No. 01 · Uniforms. County Issue. Pressed green, gold star, hat brim low. Aviators on, even under clouds. Outfits › Uniforms. Photo: Jason as a county sheriff, smoking by his patrol car. Contents: 01 Uniforms, 02 Workwear, 03 Costumes, 04 Characters, 05 Street, 06 Gangs, 07 Beach & Swim.">
-</p>
+<p><a name="salon-and-tattoos"></a><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/salon-phone.webp"><img src="docs/images/readme/gh/salon.webp" width="100%" align="top" alt="Salon and tattoos. Hair: cuts, colors and beards. Nails: from short to extra long, toenails too. Tattoos: for Jason and Lucia, from small to full back. Makeup: looks, face paint, brows and lashes. Contacts: from brown to purple."></picture><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/the-details-phone.webp"><img src="docs/images/readme/gh/the-details.webp" width="100%" align="top" alt="The details. A clothes page on the weapon wheel: take a piece off and put it back on. Your guns sit in the holsters you wear. Save an outfit on the spot, in our own pages. Hair lies flat under a hat, and is back when the hat comes off. Every watch fits both Jason and Lucia. One room for everything: clothes, the salon and tattoos in one photo studio."></picture><a name="the-lookbook"></a><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/magazine-phone.webp"><img src="docs/images/readme/gh/magazine.webp" width="100%" align="top" alt="The magazine, volume 1, lies beside an open spread. County Issue: pressed green, gold star, hat brim low. Aviators on, even under clouds. Outfits, Uniforms. Photo: Jason as a county sheriff, smoking by his patrol car."></picture><a name="dressed-for-the-part"></a><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/dressed-phone.webp"><img src="docs/images/readme/gh/dressed.webp" width="100%" align="top" alt="Dressed for the part, six photos: firefighters at the station, scrubs at the clinic, mechanic at the garage, rail worker by the tracks, behind the coffee bar, the same uniform as the officers. Reviewed by hand, real names, easy to find, less clipping."></picture></p>
 
 <details>
 <summary><b>Turn the page: six more looks</b></summary>
@@ -240,19 +161,6 @@ Uninstall.bat asks which one you want:
 
 </details>
 
-<br><br>
-
-<a name="dressed-for-the-part"></a>
-<p><img src="docs/images/readme/head-dressed-for-the-part.png" width="100%" alt="04 Dressed for the part"></p>
-
-<p align="center">
-  <img src="docs/images/readme/dressed-for-the-part.jpg" width="100%" alt="Six photos: Firefighters at the station (Jason and Lucia). Scrubs at the clinic (Lucia with a stethoscope). Mechanic at the garage (Jason crouching by a car). Rail worker by the tracks (Jason in a hard hat and orange vest). Behind the coffee bar (Lucia in an apron). The same uniform as the officers (Lucia in the Vice City Police uniform, with two officers).">
-</p>
-
-<p align="center">
-  <img src="docs/images/readme/hand-work.png" width="100%" alt="Reviewed by hand, for both Jason and Lucia. Real names, like Washed Baseball Cap, with the colour. Easy to find: we moved thousands of pieces to the right section. Less clipping: costumes hide the body parts underneath.">
-</p>
-
 <details>
 <summary><b>What we did to the clothes</b></summary>
 
@@ -266,26 +174,6 @@ Uninstall.bat asks which one you want:
 - **Marked:** almost all our tiles have a small pink corner, so you can tell our pieces from the game's own.
 
 </details>
-
-
-<br><br>
-
-<a name="salon-and-tattoos"></a>
-<p><img src="docs/images/readme/head-salon-and-tattoos.png" width="100%" alt="05 Salon and tattoos"></p>
-
-<p align="center">
-  <img src="docs/images/readme/salon-and-tattoos.jpg" width="100%" alt="Hair: the Hair Color page, Lucia with long lilac hair and two braided buns, marked Free. Nails: the Nails page, her hand up close with a small drawing on each long nail, marked Free. Tattoos: the Tattoo Parlor, Jason with a large snake tattoo on his back, marked Free.">
-</p>
-
-
-<br><br>
-
-<a name="in-the-game"></a>
-<p><img src="docs/images/readme/head-in-the-game.png" width="100%" alt="06 In the game"></p>
-
-<p align="center">
-  <img src="docs/images/readme/in-the-game.jpg" width="100%" alt="Wardrobe Studio: One new row in the pause menu (the pause menu with the Wardrobe Studio row highlighted). Clothes, Salon or Tattoo Parlor (a small box over the game with the three choices). What you pick is yours to keep (the safehouse wardrobe on Outfits, Uniforms, Lucia in a police uniform). Immersive: In the game's stores (Lucia tries on sport gloves for $14 at Bargain World). Outfits to find (Jason at the lockers of a fire station, with the prompt Take Outfit). Our own store is on the map (its name, Leonida Outfitters - Ocean Beach, and a short description). Leonida Outfitters, on Ocean Beach (Lucia tries on pink fingerless gloves inside for $32).">
-</p>
 
 <details>
 <summary><b>Buttons and settings</b></summary>
@@ -314,12 +202,15 @@ In `WardrobeStudio.ini`, beside the plugin (close the game first):
 
 </details>
 
-<p><img src="docs/images/photos/21-strip-2.jpg" width="100%" alt="Jason as a biker in a leather vest and bandana, standing by a motorcycle at a roadside bar"></p>
+<br>
 
-<br><br>
+<a name="join-us"></a>
+<p><a href="https://fluxer.gg/KaE30ODQ"><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/join-us-phone.webp"><img src="docs/images/readme/gh/join-us.webp" width="100%" align="top" alt="Join our server. Get support, show us your outfits, and talk with us about the mod. Free, on Fluxer."></picture></a></p>
+
+<br>
 
 <a name="known-limits"></a>
-<p><img src="docs/images/readme/head-known-limits.png" width="100%" alt="07 Known limits"></p>
+<p><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/head-known-limits-phone.webp"><img src="docs/images/readme/gh/head-known-limits.webp" width="100%" align="top" alt="Known limits"></picture></p>
 
 - **One game version, story mode only.** Made for 1.0.2.1. After a game update, remove it until a new release is out.
 - **Some NPC clothes clip or float**, since they were made for other bodies. Preview before you keep one. On the pause menu pages, the
@@ -331,7 +222,7 @@ In `WardrobeStudio.ini`, beside the plugin (close the game first):
 - Bugs we know about and have not fixed yet are in the [changelog](CHANGELOG.md), under **Known issues**.
 
 <details>
-<summary><b>The Wardrobe Studio row only resumes the game</b></summary>
+<summary><b>The Leonida Outfitters row only resumes the game</b></summary>
 
 If you use VISE, look for a `ViceHook.dll` in your `mods` folder. If you copied it there from the folder of the program
 that runs the game, close the game and delete the copy in `mods`. Keep the one beside the program: VISE needs it.
@@ -357,9 +248,9 @@ that runs the game, close the game and delete the copy in `mods`. Keep the one b
 - **Villain Wear:** dress with one of the two mods at a time.
 - **Mods that add their own row to the pause menu, such as GyroVI:** with VISE 0.6.2 or newer all the rows work side by side,
   also with ViceHook installed. If the program you play with adds its own settings row to the pause menu, the other mod's row can
-  still be missing and the Wardrobe Studio row can open that mod instead. Added, updated or removed VISE? Run Install.bat again.
+  still be missing and the Leonida Outfitters row can open that mod instead. Added, updated or removed VISE? Run Install.bat again.
 - **Homestead** adds its own **Homestead** row below Settings, but only while the pause menu has no rows of other mods.
-  When Install.bat finds Homestead, it puts the Wardrobe Studio row under **Pause menu > Game**, below Exit, so both rows show.
+  When Install.bat finds Homestead, it puts the Leonida Outfitters row under **Pause menu > Game**, below Exit, so both rows show.
   Installed Homestead later? Run Install.bat again. If the program you play with adds its own settings row,
   Homestead adds no row: pause and press **H** to open it.
 - **TrueKeys:** if the program you play with has a `bindings.ini` beside it, both change the keyboard. Set `Enabled = 0` in that
@@ -370,10 +261,10 @@ that runs the game, close the game and delete the copy in `mods`. Keep the one b
 
 </details>
 
-<br><br>
+<br>
 
 <a name="report-a-problem"></a>
-<p><img src="docs/images/readme/head-report-a-problem.png" width="100%" alt="08 Report a problem"></p>
+<p><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/head-report-phone.webp"><img src="docs/images/readme/gh/head-report.webp" width="100%" align="top" alt="Report a problem"></picture></p>
 
 [Open an issue](../../issues/new/choose) and pick the form that fits. Say which version you have: Wardrobe Studio, Immersive or Immersive + Pause Menu.
 
@@ -400,16 +291,16 @@ paste**.
 
 Please do not post links to game files or ask where to get the game. Such posts are removed.
 
-<br><br>
+<br>
 
 <a name="credits"></a>
-<p><img src="docs/images/readme/head-credits.png" width="100%" alt="09 Credits"></p>
+<p><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/head-credits-phone.webp"><img src="docs/images/readme/gh/head-credits.webp" width="100%" align="top" alt="Credits"></picture></p>
 
 Leonida Outfitters by SirReborn. Built with the assistance of Claude (Anthropic).
 
 Thanks to **Vari_Ares** for the idea of the pink corner on our tiles.
 
-Turkish translation by **bugycugy**.
+Turkish translation by **bugycugy**. It will be back with the other languages.
 
 <details>
 <summary><b>Built on and with</b></summary>
@@ -422,6 +313,8 @@ Turkish translation by **bugycugy**.
 - **[Kerosene](https://github.com/ACDevkit/Kerosene)** by ACDevkit and the Kerosene contributors (MIT): the code that builds the white room.
 - **[vicerpf](https://github.com/0x000NULL/vicerpf)** by Ethan Aldrich (MIT): the method behind the added game archives.
 - **[Figtree](https://github.com/erikdkennedy/figtree)** by the Figtree Project Authors (SIL OFL 1.1): the font of the messages.
+- The claw marks on our Paragon are from "triple scratches" by Lorc, [game-icons.net](https://game-icons.net)
+  ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); changes were made).
 - Some nail designs are traced from old book plates and free photos, among them scans from the
   [Biodiversity Heritage Library](https://www.biodiversitylibrary.org/) ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/); changes were made).
   Every picture is listed in [setup/THIRD-PARTY.md](setup/THIRD-PARTY.md).
@@ -443,10 +336,10 @@ each folder, what is left out, and how to check the download against it.
 
 </details>
 
-<br><br>
+<br>
 
 <a name="terms"></a>
-<p><img src="docs/images/readme/head-terms.png" width="100%" alt="10 Terms"></p>
+<p><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/head-terms-phone.webp"><img src="docs/images/readme/gh/head-terms.webp" width="100%" align="top" alt="Terms"></picture></p>
 
 Leonida Outfitters is free to use. Its source is available to read, but it is not open source, and the author keeps
 developing it. Please do not re-upload it or release changed versions without permission. See [TERMS.md](TERMS.md). The
@@ -454,3 +347,7 @@ parts by others keep their own licences (above).
 
 Grand Theft Auto, GTA and Rockstar Games are trademarks of Take-Two Interactive Software. This project is not
 affiliated with or endorsed by Rockstar Games or Take-Two Interactive. The small map emblems on this page are from the game.
+
+<br>
+
+<p><picture><source media="(max-width: 600px)" srcset="docs/images/readme/gh/foot-phone.webp"><img src="docs/images/readme/gh/foot.webp" width="100%" align="top" alt="A brass alligator on green hide. The sign below it: Please do not feed the alligator. Our own brands: Stepson, Al Paca, Bunioni and Sham."></picture></p>

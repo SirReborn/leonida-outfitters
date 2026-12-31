@@ -8,17 +8,24 @@ ops.tsv (tab separated, no head line, '#' = comment), one op per line:
     <id> list  <state>,<state>,...          the player wear-state list (kit tag 1C65C1AA) becomes exactly this
     <id> mask  <layer>=<64 hex digits>      every wear state of the asset hides these polygon groups (256 bits) of <layer>
     <id> layer <layer>                      every wear state of the asset gets this KitLayer
-    <id> states <model id>                  an asset with no wear states of its own first gets a copy of this game asset's
+    <id> states <model id>                  an asset with no wear states of its own first gets a copy of this asset's (the game's file first, then ours; from ours only together with 'model')
     <id> statetag <tag>=<value>             every wear state of the asset gets this kit tag with this one value
     <id> palette <hash>                     the asset gets this colour palette (kit field 5ECF9331)
     <id> tint <a>,<b>,<c>                   and these three tints, 0 to 255 (C4D75D79, F4FB3DEC, AB5D2A85)
     <id> preset <hash>                      the asset gets this garment preset (kit field E13EBAF8): fabric and dye of a piece whose picture is the black stand-in
     <id> picture <16 hex digits>            every wear state of the asset gets this picture (state field EAD733FC, name64)
     <id> model <drawable>,<normal>,<material>   the asset's wear states get this model, normal map and material (16 hex digits each)
+    <id> statemodel <state>=<drawable>      with 'model': this one wear state of the asset's own gets another drawable (16 hex digits); several lines allowed
+    <id> statemask <state>:<layer>=<64 hex digits>   as mask, but only while the asset is worn in this one wear state of its own (over what mask gives that state for the same layer); goes with picture
+                                            (the asset then has states of its own); several lines allowed
     <id> settag <tag>=<value>               the asset itself gets this kit tag with this one value
     <id> style <name>=<normal>,<material>   a style of our own for the player: one more wear state <name>, a whole copy of the Base the asset has or takes from its template, with this normal map
                                             (0 = as Base) and material (16 hex digits); the player wear-state list becomes exactly <name>. Whoever asks for Base gets what he got before
+    <id> shape <name>=<drawable>            one more wear state <name>, a copy of the asset's own finished Base, with what its template gives the Base (layer, asks, masks) written in, with this drawable (16 hex digits); several lines
+                                            allowed; put the names on its list yourself. <name> is a name of our own, no wear state of any asset has it
+    <id> shapemask <name>:<layer>=<64 hex digits>   goes with shape: what the piece hides of <layer> in that one state, in place of what the Base hides there (all zero = nothing); several lines allowed
     <id> droptag <tag>                      the asset itself loses this kit tag
+    <id> also <layer>:<zone>=<layer>:<zone>   every wear state of the asset's own that hides the first polygon group (1 to 256) also hides the second one; at least one state must
     <id> ask <state>=<name>                 while the asset is worn in <state>, it asks <name> of everything else that is worn (state member 83698D93)
     <id> answer <state>:<name>=<own state>  worn in <state> and asked for <name>, the asset is shown in <own state> (state extension 07CB5E8D)
     <id> askalso <state>=<name>             as ask, but what the template asks in <state> is written into the asset first, so nothing gets lost
@@ -62,14 +69,23 @@ def ops_of(path):
         elif kind == 'mask':
             k, b = v.split('='); b = bytes.fromhex(b); assert len(b) == 32 and any(b) and int(k, 16) not in d['mask'], i
             d['mask'][int(k, 16)] = b
+        elif kind == 'also': f = [x.split(':') for x in v.split('=')]; f = tuple((int(a, 16), int(z)) for a, z in f); assert len(f) == 2 and all(1 <= z <= 256 for _, z in f) and f not in d.setdefault('also', []), i; d['also'].append(f)
         elif kind == 'layer': d['layer'] = int(v, 16)
         elif kind == 'states': d['states'] = int(v, 16)
         elif kind == 'model': assert 'model' not in d, i; d['model'] = tuple(int(x, 16) for x in v.split(',')); assert len(d['model']) == 3 and all(len(x) == 16 for x in v.split(',')), i
+        elif kind == 'statemodel':
+            k, x = v.split('='); assert len(k) == 8 and len(x) == 16 and int(x, 16) and int(k, 16) not in d.get('statemodel', {}), i; d.setdefault('statemodel', {})[int(k, 16)] = int(x, 16)
+        elif kind == 'statemask':
+            (k, y), x = v.split('=')[0].split(':'), bytes.fromhex(v.split('=')[1]); k, y = int(k, 16), int(y, 16); assert len(x) == 32 and any(x) and y not in d.setdefault('statemask', {}).get(k, {}), i; d['statemask'].setdefault(k, {})[y] = x
         elif kind == 'settag':
             k, x = (int(y, 16) for y in v.split('=')); assert x and k != T_LIST and k not in d.get('settag', {}), i; d.setdefault('settag', {})[k] = x
         elif kind == 'droptag': d.setdefault('droptag', []).append(int(v, 16))
         elif kind == 'style':
             k, x = v.split('='); assert 'style' not in d and len(k) == 8 and [len(y) for y in x.split(',')] == [16, 16], i; d['style'] = (int(k, 16), *(int(y, 16) for y in x.split(','))); assert d['style'][0] and d['style'][2], i
+        elif kind == 'shape':
+            k, x = v.split('='); assert len(k) == 8 and len(x) == 16 and int(x, 16) and int(k, 16) not in d.get('shape', {}), i; d.setdefault('shape', {})[int(k, 16)] = int(x, 16)
+        elif kind == 'shapemask':
+            (k, y), x = v.split('=')[0].split(':'), bytes.fromhex(v.split('=')[1]); k, y = int(k, 16), int(y, 16); assert len(x) == 32 and k in d.get('shape', {}) and y not in d.setdefault('shapemask', {}).get(k, {}), i; d['shapemask'].setdefault(k, {})[y] = x
         elif kind == 'statetag':
             k, x = (int(y, 16) for y in v.split('=')); assert x and k not in d['statetag'], i; d['statetag'][k] = x
         elif kind == 'ask':
@@ -191,6 +207,47 @@ def climbs(p, R, g, G, i, state):
     return False
 
 
+def state_tags(p, S, so):
+    """the tag map of a wear state as {tag: values}"""
+    o = {}
+    for e in entries(p, S, so + STAGS, TAGE, 0x18):
+        n = u32(e, 8); b, at = p.ref(u64(e, 16)); assert p.blocks[b][0] == HASH; o[u32(e, 0)] = list(struct.unpack_from(f'<{n}I', p.bdata[b], at))
+    return o
+
+
+def also(masks, pairs):
+    """op also: {layer: 32 bytes} of one wear state -> the same with the second group hidden wherever the first is"""
+    m = dict(masks)
+    for (a, x), (b, y) in pairs:
+        if a in m and m[a][(x - 1) // 8] >> (x - 1) % 8 & 1: v = bytearray(m.get(b, bytes(32))); v[(y - 1) // 8] |= 1 << (y - 1) % 8; m[b] = bytes(v)
+    return m
+
+
+def shape_fill(p, R, g, G, ops):
+    """op shape: a template's Base gives layer, asks and masks to an own Base that leaves them empty, but to no state of another name: they are written into the shape"""
+    for i, op in ops.items():
+        if not op.get('shape'): continue
+        q, (_, b, o) = (p, R[i]) if i in R else (g, G[i]); tpl = u32(q.bdata[b], o + 4); fill = {'layer': 0, 'ask': [], 'mask': [], 'tag': {}, 'own': {}}
+        for sb, so in states(q, b, o): fill['own'] = state_tags(q, q.bdata[sb], so) if u32(q.bdata[sb], so) == 0x44E21C90 else fill.get('own', {})
+        fill['own'].update({k: [x] for k, x in op['statetag'].items()})
+        while tpl:
+            q, (_, b, o) = (p, R[tpl]) if tpl in R else (g, G[tpl])
+            for sb, so in states(q, b, o):
+                S = q.bdata[sb]
+                if u32(S, so) != 0x44E21C90: continue
+                assert not any(u16(S, so + x + 0x10) for x in (0x28, 0x70, 0x88)), f'{tpl:08X}: its Base holds more than layer, asks, masks and tags, not built for that'
+                fill['tag'] = {**state_tags(q, S, so), **fill['tag']}
+                fill['layer'] = fill['layer'] or u32(S, so + 0x40); fill['ask'] = fill['ask'] or asked(q, S, so); fill['mask'] = fill['mask'] or [bytes(e) for e in entries(q, S, so + 0x58, MASKE, 0x24)]
+            tpl = u32(q.bdata[b], o + 4)
+        op['shape_fill'] = fill
+
+
+def shapes(st, op):
+    """op shape: the new rows, copies of the own Base (its references are shared, as copies of a game asset share theirs)"""
+    base = [x for x in st if u32(x, 0) == 0x44E21C90]; assert len(base) == 1, 'shape: no Base of its own'
+    return [bytearray(struct.pack('<I', k) + bytes(base[0][4:8]) + struct.pack('<Q', m) + bytes(base[0][16:])) for k, m in op['shape'].items()]
+
+
 def state_names(p, R): return {u32(p.bdata[sb], so) for _, b, o in R.values() for sb, so in states(p, b, o)}
 
 
@@ -200,7 +257,10 @@ def build(ours_path, game_path, out_path, ops):
     R, G = records(p), records(g); rb, ro = root_of(p); cp, new = Copier(p, g), New(p); copied = 0
     from_templates(p, R, g, G, ops)
     style_rows(p, R, g, G, ops)
+    shape_fill(p, R, g, G, ops)
     names = {x for op in ops.values() for v in op.get('ask', {}).values() for x in v} | {x for op in ops.values() for k, v in op.get('answer', {}).items() for x in v if (k, x) not in op.get('replies', ())}
+    own = {x for op in ops.values() for x in op.get('shape', {})}
+    if own: taken = own & (names | state_names(p, R) | state_names(g, G)); assert not taken, f'shape names are taken: {sorted(map(hex, taken))}'
     if names:
         real = names & (state_names(p, R) | state_names(g, G)); assert not real, f'names of real wear states asked: {sorted(map(hex, real))}'
     for i, op in ops.items():
@@ -213,8 +273,12 @@ def build(ours_path, game_path, out_path, ops):
         _, b, o = R[i]; B = p.bdata[b]
         if op['states'] is not None:
             assert not states(p, b, o), f'{i:08X}: has wear states of its own'
-            _, gb, go = G[op['states']]; n, ref = u32(g.bdata[gb], go + 12), u64(g.bdata[gb], go + 16); assert n
-            struct.pack_into('<IIQ', B, o + 8, n, n, Copier(p, g).copy(ref, n))   # own Copier: the copy is shared with nothing
+            if op['states'] in G:
+                _, gb, go = G[op['states']]; n, ref = u32(g.bdata[gb], go + 12), u64(g.bdata[gb], go + 16); assert n
+                struct.pack_into('<IIQ', B, o + 8, n, n, Copier(p, g).copy(ref, n))   # own Copier: the copy is shared with nothing
+            else:                                                                     # an asset of our own file: 'model' below gives this one its own rows
+                assert op.get('model') and op['states'] in R, f'{i:08X}: states of {op['states']:08X}, which is not in the game file, need a model of its own'
+                _, gb, go = R[op['states']]; n, ref = u32(p.bdata[gb], go + 12), u64(p.bdata[gb], go + 16); assert n; struct.pack_into('<IIQ', B, o + 8, n, n, ref)
         if op.get('settag') or op.get('droptag'):
             have = entries(p, B, o + 0x28, TAGE, 0x18); assert all(any(u32(e, 0) == k for e in have) for k in op.get('droptag', [])), f'{i:08X}: has no such tag to drop'
             es = [e for e in have if u32(e, 0) not in op.get('settag', {}) and u32(e, 0) not in op.get('droptag', [])]
@@ -225,6 +289,9 @@ def build(ours_path, game_path, out_path, ops):
             r = new.put(STATE, b''.join(bytes(p.bdata[x][y:y + 0xB8]) for x, y in st)); struct.pack_into('<Q', B, o + 16, r)
             for sb, so in states(p, b, o):
                 struct.pack_into('<Q', p.bdata[sb], so + 8, op['model'][0]); struct.pack_into('<QQ', p.bdata[sb], so + 0x18, *op['model'][1:])
+        if op.get('statemodel'):
+            assert op.get('model'), f'{i:08X}: statemodel goes with model'; mine = {u32(p.bdata[sb], so): (sb, so) for sb, so in states(p, b, o)}; assert set(op['statemodel']) <= set(mine), f'{i:08X}: no such wear state of its own'
+            for x, m in op['statemodel'].items(): struct.pack_into('<Q', p.bdata[mine[x][0]], mine[x][1] + 8, m)
         if op.get('style'):
             st = states(p, b, o); r = new.put(STATE, b''.join(bytes(p.bdata[x][y:y + 0xB8]) for x, y in st) + op['style_row']); struct.pack_into('<IIQ', B, o + 8, len(st) + 1, len(st) + 1, r)
         if op['list']:
@@ -239,13 +306,15 @@ def build(ours_path, game_path, out_path, ops):
             st = states(p, b, o); assert st, f'{i:08X}: no wear state of its own'
             if op['picture'] is not None:                                             # two copies of one game asset share their states: this one gets its own
                 r = new.put(STATE, b''.join(bytes(p.bdata[x][y:y + 0xB8]) for x, y in st)); struct.pack_into('<Q', B, o + 16, r); st = states(p, b, o)
+            assert not op.get('statemask') or op['picture'] is not None and set(op['statemask']) <= {u32(p.bdata[x], y) for x, y in st}, f'{i:08X}: statemask goes with picture and with a wear state of its own'
             for sb, so in st:
                 S = p.bdata[sb]
                 if op['layer'] is not None: struct.pack_into('<I', S, so + 0x40, op['layer'])
                 if op['picture'] is not None: struct.pack_into('<Q', S, so + PIC, op['picture'])
-                if op['mask']:
-                    es = [e for e in entries(p, S, so + 0x58, MASKE, 0x24) if u32(e, 0) not in op['mask']]
-                    es = sorted(es + [struct.pack('<I', k) + v for k, v in op['mask'].items()], key=lambda e: u32(e, 0))
+                hide = {**op['mask'], **op.get('statemask', {}).get(u32(S, so), {})}
+                if hide:
+                    es = [e for e in entries(p, S, so + 0x58, MASKE, 0x24) if u32(e, 0) not in hide]
+                    es = sorted(es + [struct.pack('<I', k) + v for k, v in hide.items()], key=lambda e: u32(e, 0))
                     set_map(p, S, so + 0x58, new.put(MASKE, b''.join(es)), len(es))
                 if op['statetag']:
                     es = [e for e in entries(p, S, so + STAGS, TAGE, 0x18) if u32(e, 0) not in op['statetag']]
@@ -276,6 +345,23 @@ def build(ours_path, game_path, out_path, ops):
                     es = [e for e in entries(p, S, so + 0x28, EXTE, 0x10) if u32(e, 0) != T_ANS]
                     es = sorted(es + [struct.pack('<IIQ', T_ANS, 0, new.put(ANSWERS, bytes(obj)))], key=lambda e: u32(e, 0))
                     set_map(p, S, so + 0x28, new.put(EXTE, b''.join(es)), len(es))
+        if op.get('shape'):                                                                # last: the Base is finished now
+            assert op['list'] and set(op['shape']) <= set(op['list']), f'{i:08X}: a shape that is not on the list'
+            st = [bytes(p.bdata[x][y:y + 0xB8]) for x, y in states(p, b, o)]; add = shapes(st, op); f = op['shape_fill']; n = len(st) + len(add)
+            for x in add:
+                if not u32(x, 0x40): struct.pack_into('<I', x, 0x40, f['layer'])
+                if not u32(x, 0x48) and f['ask']: struct.pack_into('<IIQ', x, 0x48, len(f['ask']), len(f['ask']), new.put(HASH, struct.pack(f'<{len(f["ask"])}I', *f['ask'])))
+                if not u16(x, 0x68) and f['mask']: set_map(p, x, 0x58, new.put(MASKE, b''.join(f['mask'])), len(f['mask']))
+                hide = op.get('shapemask', {}).get(u32(x, 0), {})
+                if hide: es = sorted([e for e in entries(p, x, 0x58, MASKE, 0x24) if u32(e, 0) not in hide] + [struct.pack('<I', k) + v for k, v in hide.items()], key=lambda e: u32(e, 0)); set_map(p, x, 0x58, new.put(MASKE, b''.join(es)), len(es))
+                if f['tag']: es = [struct.pack('<IIIIQ', k, 0, len(v), len(v), new.put(HASH, struct.pack(f'<{len(v)}I', *v))) for k, v in sorted({**f['tag'], **f['own']}.items())]; set_map(p, x, STAGS, new.put(TAGE, b''.join(es)), len(es))
+            struct.pack_into('<IIQ', B, o + 8, n, n, new.put(STATE, b''.join(st + add)))
+        if op.get('also'):                                                                 # after everything else: it follows the masks as they are now
+            r = new.put(STATE, b''.join(bytes(p.bdata[x][y:y + 0xB8]) for x, y in states(p, b, o))); struct.pack_into('<Q', B, o + 16, r); hit = 0
+            for sb, so in states(p, b, o):
+                S = p.bdata[sb]; was = {u32(e, 0): bytes(e[4:]) for e in entries(p, S, so + 0x58, MASKE, 0x24)}; now = also(was, op['also'])
+                if now != was: hit += 1; set_map(p, S, so + 0x58, new.put(MASKE, b''.join(struct.pack('<I', k) + now[k] for k in sorted(now))), len(now))
+            assert hit, f'{i:08X}: also: no wear state of its own hides that group'
     open(out_path, 'wb').write(p.build())
     print(f'{len(ops)} assets changed ({copied} copied from the game file first); lists {sum(1 for o in ops.values() if o["list"])}, '
           f'masks {sum(1 for o in ops.values() if o["mask"])}, layers {sum(1 for o in ops.values() if o["layer"] is not None)}, '
@@ -314,8 +400,6 @@ def expect(d, op, model=None):
     if op.get('settag') or op.get('droptag'):
         put_map(raw, kids, 0x28, TAGE, [x for x in kids.get(0x28, (0, []))[1] if u32(x[0], 0) not in op.get('settag', {}) and u32(x[0], 0) not in op.get('droptag', [])]
                 + [(struct.pack('<IIIIQ', k, 0, 1, 1, 0), {8: (HASH, struct.pack('<I', v))}) for k, v in op.get('settag', {}).items()])
-    if op.get('model'):
-        m = op['model']; kids[8] = (kids[8][0], [(bytes(sr[:8]) + struct.pack('<Q', m[0]) + bytes(sr[16:24]) + struct.pack('<QQ', *m[1:]) + bytes(sr[40:]), sk) for sr, sk in kids[8][1]])
     if op.get('style'):
         st = kids[8][1] if 8 in kids else []; struct.pack_into('<II', raw, 8, len(st) + 1, len(st) + 1); kids[8] = (STATE, [*st, (op['style_row'], {})])
     if op['list']:
@@ -323,6 +407,9 @@ def expect(d, op, model=None):
         put_map(raw, kids, 0x28, TAGE, [x for x in kids.get(0x28, (0, []))[1] if u32(x[0], 0) != T_LIST] + [e])
     if model:
         assert 8 not in kids or not kids[8][1]; raw[8:16] = model[0][8:16]; kids[8] = model[1][8]
+    if op.get('model'):
+        m = op['model']; kids[8] = (kids[8][0], [(bytes(sr[:8]) + struct.pack('<Q', m[0]) + bytes(sr[16:24]) + struct.pack('<QQ', *m[1:]) + bytes(sr[40:]), sk) for sr, sk in kids[8][1]])
+    if op.get('statemodel'): kids[8] = (kids[8][0], [(bytes(sr[:8]) + struct.pack('<Q', op['statemodel'].get(u32(sr, 0), u64(sr, 8))) + bytes(sr[16:]), sk) for sr, sk in kids[8][1]])
     if op['palette'] is not None: struct.pack_into('<I', raw, PAL, op['palette'])
     if op['tint'] is not None: raw[TINT:TINT + 3] = op['tint']
     if op['preset'] is not None: struct.pack_into('<I', raw, PRE, op['preset'])
@@ -332,8 +419,9 @@ def expect(d, op, model=None):
             sr, sk = bytearray(sr), dict(sk)
             if op['layer'] is not None: struct.pack_into('<I', sr, 0x40, op['layer'])
             if op['picture'] is not None: struct.pack_into('<Q', sr, PIC, op['picture'])
-            if op['mask']:
-                put_map(sr, sk, 0x58, MASKE, [x for x in sk.get(0x58, (0, []))[1] if u32(x[0], 0) not in op['mask']] + [(struct.pack('<I', k) + v, {}) for k, v in op['mask'].items()])
+            hide = {**op['mask'], **op.get('statemask', {}).get(u32(sr, 0), {})}
+            if hide:
+                put_map(sr, sk, 0x58, MASKE, [x for x in sk.get(0x58, (0, []))[1] if u32(x[0], 0) not in hide] + [(struct.pack('<I', k) + v, {}) for k, v in hide.items()])
             if op['statetag']:
                 put_map(sr, sk, STAGS, TAGE, [x for x in sk.get(STAGS, (0, []))[1] if u32(x[0], 0) not in op['statetag']]
                         + [(struct.pack('<IIIIQ', k, 0, 1, 1, 0), {8: (HASH, struct.pack('<I', v))}) for k, v in op['statetag'].items()])
@@ -354,6 +442,25 @@ def expect(d, op, model=None):
             out.append((bytes(sr), sk))
         if not set(op.get('ask', {})) | set(op.get('answer', {})) <= seen: raise SystemExit('ask / answer on a wear state the asset does not have')
         kids[8] = (kids[8][0], out)
+    if op.get('shape'):
+        st = kids[8][1]; sk = next(y for x, y in st if u32(x, 0) == 0x44E21C90); add = []; f = op['shape_fill']
+        for x in shapes([x for x, _ in st], op):
+            y = dict(sk); n = len(f['ask'])
+            if not u32(x, 0x40): struct.pack_into('<I', x, 0x40, f['layer'])
+            if not u32(x, 0x48) and n: y[0x48] = (HASH, struct.pack(f'<{n}I', *f['ask'])); struct.pack_into('<II', x, 0x48, n, n)
+            if not u16(x, 0x68) and f['mask']: put_map(x, y, 0x58, MASKE, [(e, {}) for e in f['mask']])
+            hide = op.get('shapemask', {}).get(u32(x, 0), {})
+            if hide: put_map(x, y, 0x58, MASKE, [e for e in y.get(0x58, (0, []))[1] if u32(e[0], 0) not in hide] + [(struct.pack('<I', k) + v, {}) for k, v in hide.items()])
+            if f['tag']: put_map(x, y, STAGS, TAGE, [(struct.pack('<IIIIQ', k, 0, len(v), len(v), 0), {8: (HASH, struct.pack(f'<{len(v)}I', *v))}) for k, v in {**f['tag'], **f['own']}.items()])
+            add.append((bytes(x), y))
+        n = len(st) + len(add); struct.pack_into('<II', raw, 8, n, n); kids[8] = (kids[8][0], [*st, *add])
+    if op.get('also'):
+        out = []
+        for sr, sk in kids[8][1]:
+            sr, sk = bytearray(sr), dict(sk); was = {u32(e[0], 0): bytes(e[0][4:]) for e in sk.get(0x58, (0, []))[1]}; now = also(was, op['also'])
+            if now != was: put_map(sr, sk, 0x58, MASKE, [(struct.pack('<I', k) + v, {}) for k, v in now.items()])
+            out.append((bytes(sr), sk))
+        kids[8] = (kids[8][0], out)
     return bytes(raw), kids
 
 
@@ -363,11 +470,12 @@ def check(in_path, out_path, game_path, ops):
     if lsch(a) != lsch(b): errs.append('LSCH differs')
     from_templates(a, A, g, G, ops)
     style_rows(a, A, g, G, ops)
+    shape_fill(a, A, g, G, ops)
     if set(Bx) != set(A) | set(ops): errs.append('asset set differs')
     if list(Bx)[:len(A)] != list(A): errs.append('asset order differs')
     for i in Bx:
         src = decode(a, KIT, *A[i][1:]) if i in A else decode(g, KIT, *G[i][1:])
-        if i in ops: src = expect(src, ops[i], decode(g, KIT, *G[ops[i]['states']][1:]) if ops[i]['states'] is not None else None)
+        if i in ops: src = expect(src, ops[i], None if ops[i]['states'] is None else decode(g, KIT, *G[ops[i]['states']][1:]) if ops[i]['states'] in G else decode(a, KIT, *A[ops[i]['states']][1:]))
         if decode(b, KIT, *Bx[i][1:]) != src: errs.append(f'{i:08X} is not source + op')
     (ab, ao), (bb, bo) = root_of(a), root_of(b)
     d = [o for o in range(0xC0) if a.bdata[ab][ao + o] != b.bdata[bb][bo + o]]

@@ -11,6 +11,7 @@
 #include <cstring>
 
 #include "config.h"
+#include "floorhere.h"
 #include "pagecall.h"
 #include "room.h"
 #include "studio.h"
@@ -41,7 +42,6 @@ constexpr uint64_t kStoolModel = 0x655DF4512E92C0A5ull;
 
 constexpr uint32_t kArea = 0x524FDB02u, kStoreJason = 0xFC297A77u, kStoreLucia = 0x1C9FAF85u;
 constexpr uint32_t kNoClerk = 16;
-constexpr float kFloorBelowCentre = 1.0325f;
 constexpr int kPollFrames = 600, kIdleFrames = 30, kMakeTries = 5;
 constexpr uint64_t kStartTimeoutMs = 15000, kPollTimeoutMs = 30000, kPageTimeoutMs = 30000  ,
                    kCloseTimeoutMs = 15000  ;
@@ -368,10 +368,12 @@ void putProps() {
 }
 void readPlace(const Ped& p) {
     const Vector3 c = ENTITY::GET_ENTITY_COORDS(p, FALSE);
+
+    const bool same = std::fabs(c.x - g_pos[0]) + std::fabs(c.y - g_pos[1]) + std::fabs(c.z - g_pos[2]) < 0.05f;
+    if (!same) g_at[2] = floorhere::under(p, c, room::inside()).z;
     g_pos[0] = g_at[0] = c.x;
     g_pos[1] = g_at[1] = c.y;
     g_pos[2] = c.z;
-    g_at[2] = c.z - kFloorBelowCentre;
     g_head = ENTITY::GET_ENTITY_HEADING(p);
 }
 bool makeProp(Prop& o) {
@@ -422,7 +424,7 @@ bool pinProps() {
 bool takeSeat(const Ped& p) {
     if (!room::lend(room::Place::Tattoo, p, &g_seat)) return false;
     for (int i = 0; i < 3; ++i) g_pos[i] = g_at[i] = g_seat.at[i];
-    g_pos[2] += kFloorBelowCentre;
+    g_pos[2] += floorrule::kPlaced;
     g_head = g_seat.heading;
     mousezoom::walls({true, g_seat.x, g_seat.y, g_head});
     if (g_seat.fromSet) return true;

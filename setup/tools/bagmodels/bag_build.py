@@ -30,7 +30,7 @@ def archive(vicerpf, exe, packs, work):
         if hashlib.sha256(src).hexdigest() != m['sha256']: raise M.Unknown('the bare body is another one')
         skins[who] = M.Skin(src, m['virtual'], M.MAN if who == 'man' else M.WOMAN)
     for m in t['bags']:
-        new = M.rebuild(cat(INNER, m['name']), m['virtual'], M.MAN if m['body'] == 'man' else M.WOMAN, m['stiff'], skins[m['body']], m['sha256'])
+        new = M.rebuild(cat(INNER, m['name']), m['virtual'], M.MAN if m['body'] == 'man' else M.WOMAN, m['stiff'], skins[m['body']], m['sha256'], m.get('chest', False))
         if hashlib.sha256(new).hexdigest() != m['new']: raise M.Unknown(f"{m['name']} came out differently")
         p = os.path.join(work, m['name'] + '.zdd')
         with open(p, 'wb') as f: f.write(new)

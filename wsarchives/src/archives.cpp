@@ -20,6 +20,21 @@
 // Beside the Wardrobe Studio fork of ViceHook (which does all three itself): serving twice is harmless (the second
 // hook sees a path in mods\rpf, not in the game folder), the signature switch is found already off, and the pack
 // groups run once: whichever of the two hooks the group runner first finds the other's jump there and stays off.
+
+// 1. Rebuilt game archives: mods\rpf\<path below the game folder> is opened in place of the game's own file
+//    (mods\rpf\data.rpf for <game>\data.rpf). Hooked at ntdll's NtCreateFile / NtOpenFile, so the opens of any layer
+//    reach it whatever API the layer serves the title's file calls with. Read-only opens only.
+// 2. The game's archive signature check is switched off in memory (a rebuilt archive can't carry Rockstar's
+//    signature). Method from vicerpf's mod loader (tools/modloader, MIT, (c) 2026 Ethan Aldrich): the byte pattern and
+//    the patch.
+// 3. The add-on pack wardrobe000 gets GROUP_STARTUP and GROUP_DEFAULT right before story000's GROUP_DEFAULT, so its
+//    item-database files are read in place of story000's (Xbox 1.0.2.1: the group runner at game+0x2756D90).
+// 4. Once a wardrobe000 item-database catalog is active, story000's copy of it can't replace it (the game's
+//    set-active function at game+0x58A5DF0).
+// 5. Payouts stay the game's own with two copies of the item files (the award binder at game+0x1EB6880).
+// 6. Every unlock gets into the save, also with more than 60,000 entries (the unlock save writer at game+0x2B26290).
+// Nothing happens without files in mods\rpf.
+
 #include <windows.h>
 #include <winternl.h>
 #include <psapi.h>
@@ -40,7 +55,7 @@
 
 namespace {
 
-std::wstring g_mods;  // the folder of this DLL (the mods folder)
+std::wstring g_mods;
 FILE* g_log;
 std::mutex g_logLock;
 
@@ -65,9 +80,9 @@ std::string utf8(const std::wstring& s) {
     return out;
 }
 
-std::vector<std::pair<std::wstring, std::wstring>> g_files;  // {lower "\data.rpf", full Win32 path}
-std::vector<std::wstring> g_roots, g_notRoots;               // NT folder paths known to be / not be the game's
-std::unordered_set<std::wstring> g_seen;                     // .rpf paths already logged
+std::vector<std::pair<std::wstring, std::wstring>> g_files;
+std::vector<std::wstring> g_roots, g_notRoots;
+std::unordered_set<std::wstring> g_seen;
 std::mutex g_lock;
 thread_local bool t_inHook = false;
 
@@ -90,14 +105,10 @@ void listFiles(const std::wstring& dir, const std::wstring& rel) {
     FindClose(h);
 }
 
-// ---- the signature switch -------------------------------------------------------------------------------
-// Mounting an archive runs `check = !(device->flags & 1)` and fails the open when the check is on and the
-// archive's signature (chunk 6) doesn't verify: mov al,[rdx+8]; test al,1; sete dl; jmp <open>.
-// sete dl -> xor dl,dl; nop: the check is always off. Xbox 1.0.2.1: RVA 0x8EC200.
 constexpr uint8_t kSigCheck[] = {0x8A, 0x42, 0x08, 0xA8, 0x01, 0x0F, 0x94, 0xC2, 0xE9};
 constexpr uint8_t kSigCheckOff[] = {0x8A, 0x42, 0x08, 0xA8, 0x01, 0x30, 0xD2, 0x90, 0xE9};
 bool g_patched = false;
-uint8_t* g_sigBase = nullptr;  // the module the signature switch was found in = the game image
+uint8_t* g_sigBase = nullptr;
 
 void patchSignatureCheck(uint8_t* base, const char* name) {
     if (g_patched) return;
@@ -135,7 +146,7 @@ void patchSignatureCheck(uint8_t* base, const char* name) {
                  static_cast<unsigned long long>(hit - base), GetLastError());
             return;
         }
-        static const uint8_t kXorDl[3] = {0x30, 0xD2, 0x90};  // xor dl,dl; nop
+        static const uint8_t kXorDl[3] = {0x30, 0xD2, 0x90};
         memcpy(hit + 5, kXorDl, 3);
         VirtualProtect(hit + 5, 3, old, &old);
         FlushInstructionCache(GetCurrentProcess(), hit + 5, 3);
@@ -147,12 +158,6 @@ void patchSignatureCheck(uint8_t* base, const char* name) {
     }
 }
 
-// ---- add-on pack groups ---------------------------------------------------------------------------------
-// The game runs a changeset group on a pack with 0x2756D90(packMgr, packHash, &groupHash) (Xbox 1.0.2.1).
-// Built-in packs get GROUP_DEFAULT through it at boot, but add-on packs from dlclist only get the boot scan's
-// groups (GROUP_STARTUP), so an add-on's item-database catalog changeset never runs with the game's own.
-// Right before story000 (pack hash 5B5EEFFE) runs GROUP_DEFAULT (lowercase joaat 22AD50C6), our pack wardrobe000
-// (CCFC931A) gets GROUP_STARTUP and GROUP_DEFAULT (hkRunGroup below). Logs the first calls (boot order).
 using RunGroupFn = bool (*)(uint64_t, uint32_t, uint32_t*);
 RunGroupFn g_runGroup;
 int g_groupLogs;
@@ -163,8 +168,6 @@ bool runGroupGuarded(uint64_t mgr, uint32_t pack, uint32_t* group, bool* ok) {
     __try { *ok = g_runGroup(mgr, pack, group); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
-// Our pack's entry in the pack list (count mgr+0xC, entries [mgr+0x10], 0x200 bytes; hash +0x140, flags +0x1F8,
-// state +0x1E0, applied changesets: u16 +0x1F0).
 void logPackState(uint64_t mgr, const char* when) {
     __try {
         uint32_t cnt = *reinterpret_cast<uint32_t*>(mgr + 0xC);
@@ -180,10 +183,6 @@ void logPackState(uint64_t mgr, const char* when) {
     } __except (EXCEPTION_EXECUTE_HANDLER) { logf("packs: wardrobe000 %s: pack list not readable", when); }
 }
 
-// Our pack's item database files are read in place of story000's only when they are registered BEFORE story000
-// runs its own GROUP_DEFAULT; the game's own GROUP_STARTUP pass on an add-on pack comes after that and is too late
-//. So run GROUP_STARTUP (activates the pack) and GROUP_DEFAULT on
-// wardrobe000 right before story000's GROUP_DEFAULT, once per boot.
 bool hkRunGroup(uint64_t mgr, uint32_t pack, uint32_t* group) {
     uint32_t g = group ? *group : 0;
     if (!g_addonRan && pack == 0x5B5EEFFEu && g == 0x22AD50C6u) {
@@ -213,15 +212,13 @@ bool hkRunGroup(uint64_t mgr, uint32_t pack, uint32_t* group) {
 bool g_groupHooked;
 void hookRunGroup(uint8_t* base) {
     if (g_groupHooked) return;
-    // Called for every module of 64 MB or more: a driver DLL loaded before the game image must not use up the one
-    // try (2026-12-14: an NVIDIA DLL did, and the pack was not loaded). Only the module with the signature switch
-    // (g_sigBase) or with the runner's own bytes is the game image; any other module is passed over.
+
     uint8_t* t = base + 0x2756D90;
     __try {
         if (memcmp(t, kRunGroupHead, sizeof kRunGroupHead) != 0) {
-            if (base != g_sigBase) return;  // not the game image: wait for it
+            if (base != g_sigBase) return;
             g_groupHooked = true;
-            // Another module's detour (the fork's) already sits there: that one runs the groups, so they run once.
+
             logf(t[0] == 0xE9 ? "packs: group runner already hooked by another module: not hooked"
                               : "packs: group runner bytes differ (another game build?): not hooked");
             return;
@@ -235,13 +232,6 @@ void hookRunGroup(uint8_t* base) {
     logf("packs: group runner hook %s", st == MH_OK ? "on" : MH_StatusToString(st));
 }
 
-// ---- our catalogs stay active ---------------------------------------------------------------------------
-// The game loads story000's and wardrobe000's copy of each item-database catalog in parallel. Finished loads go to
-// the end of a list, and the game makes them active one at a time from the end of it: the last one made active is
-// the one in use. When both copies of catalog_shop_sp are in the list together, story000's can come last. The shop
-// page then finds none of our categories and opens with no rows. So story000's copy is refused while ours is active.
-//
-// Slot: path +0x42, file in use +0xC50. Finished load: file +0, path +0x22, "take away" flags +0xC24 / +0xC25.
 using SetCatalogFn = bool (*)(uint8_t* slot, uint8_t* load);
 SetCatalogFn g_setCatalog;
 constexpr uint8_t kSetCatalogHead[] = {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x02};
@@ -255,7 +245,7 @@ bool hkSetCatalog(uint8_t* slot, uint8_t* load) {
         strncmp(active, kOurs, sizeof kOurs - 1) == 0 && strncmp(next, kGame, sizeof kGame - 1) == 0 &&
         strcmp(active + sizeof kOurs - 1, next + sizeof kGame - 1) == 0) {
         logf("catalogs: kept %s, refused %s", active, next);
-        return true;  // the load itself went well
+        return true;
     }
     return g_setCatalog(slot, load);
 }
@@ -266,7 +256,7 @@ void hookSetCatalog(uint8_t* base) {
     uint8_t* t = base + 0x58A5DF0;
     __try {
         if (memcmp(t, kSetCatalogHead, sizeof kSetCatalogHead) != 0) {
-            if (base != g_sigBase) return;  // not the game image: wait for it
+            if (base != g_sigBase) return;
             g_catalogHooked = true;
             logf("catalogs: set-active bytes differ (another game build or another hook?): not hooked");
             return;
@@ -280,7 +270,119 @@ void hookSetCatalog(uint8_t* base) {
     logf("catalogs: set-active hook %s", st == MH_OK ? "on" : MH_StatusToString(st));
 }
 
-// The game image is the big one (the title is ~176 MB mapped; its DLLs are small).
+using BindAwardsFn = void (*)(uint8_t* root);
+BindAwardsFn g_bindAwards;
+constexpr uint8_t kBindAwardsHead[] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57,
+                                       0x55, 0x53, 0x48, 0x81, 0xEC, 0xA8, 0x00, 0x00, 0x00};
+
+int emptyAwardLinks(uint8_t* root) {
+    int emptied = 0;
+    __try {
+        uint8_t* awards = *reinterpret_cast<uint8_t**>(root + 0x18);
+        const uint16_t count = *reinterpret_cast<uint16_t*>(root + 0x20);
+        for (uint32_t a = 0; awards && a < count; a++) {
+            uint8_t* award = awards + a * 0x70;
+            uint8_t* rows = *reinterpret_cast<uint8_t**>(award + 0x20);
+            const uint16_t n = *reinterpret_cast<uint16_t*>(award + 0x28);
+            for (uint32_t i = 0; rows && i < n; i++) {
+                uint32_t& links = *reinterpret_cast<uint32_t*>(rows + i * 0x30 + 0x24);
+                if (links) { links = 0; emptied++; }
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+    return emptied;
+}
+
+void hkBindAwards(uint8_t* root) {
+    const int emptied = root ? emptyAwardLinks(root) : 0;
+    g_bindAwards(root);
+    if (emptied < 0) logf("payouts: the award lists could not be read");
+    else logf("payouts: modifiers linked, %d list(s) emptied first", emptied);
+}
+
+bool g_bindHooked;
+void hookBindAwards(uint8_t* base) {
+    if (g_bindHooked) return;
+    uint8_t* t = base + 0x1EB6880;
+    __try {
+        if (memcmp(t, kBindAwardsHead, sizeof kBindAwardsHead) != 0) {
+            if (base != g_sigBase) return;
+            g_bindHooked = true;
+            logf("payouts: binder bytes differ (another game build or another hook?): not hooked");
+            return;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    g_bindHooked = true;
+    MH_STATUS st = MH_Initialize();
+    if (st != MH_OK && st != MH_ERROR_ALREADY_INITIALIZED) { logf("payouts: MinHook did not start"); return; }
+    st = MH_CreateHook(t, reinterpret_cast<void*>(&hkBindAwards), reinterpret_cast<void**>(&g_bindAwards));
+    if (st == MH_OK) st = MH_EnableHook(t);
+    logf("payouts: binder hook %s", st == MH_OK ? "on" : MH_StatusToString(st));
+}
+
+using SaveUnlocksFn = void (*)(uint8_t* table, uint8_t page, uint8_t* ids, uint8_t* flags);
+SaveUnlocksFn g_saveUnlocks;
+constexpr uint32_t kUnlockPage = 15000, kUnlockPages = 4;
+constexpr uint8_t kSaveUnlocksHead[] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x31, 0xF6};
+
+int fillUnlockPage(uint8_t* table, uint8_t page, uint8_t* ids, uint8_t* flags) {
+    __try {
+        const uint32_t size = *reinterpret_cast<uint32_t*>(table);
+        uint8_t* e = *reinterpret_cast<uint8_t**>(table + 8);
+        const uint32_t from = page * kUnlockPage;
+        uint32_t saved = 0, n = 0;
+        for (uint32_t i = 0; e && i < size; i++, e += 0x10) {
+            const uint32_t id = *reinterpret_cast<uint32_t*>(e);
+            if (!id) continue;
+            const uint8_t flag = **reinterpret_cast<uint8_t**>(e + 8);
+            if (flag & 0x80) continue;
+            if (saved >= from && n < kUnlockPage) {
+                reinterpret_cast<uint32_t*>(ids)[n] = id;
+                flags[n++] = flag;
+            }
+            saved++;
+        }
+        *reinterpret_cast<uint32_t*>(ids + kUnlockPage * 4) = n;
+        *reinterpret_cast<uint32_t*>(flags + kUnlockPage) = n;
+        return static_cast<int>(saved);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
+
+void hkSaveUnlocks(uint8_t* table, uint8_t page, uint8_t* ids, uint8_t* flags) {
+    const int saved = table && ids && flags ? fillUnlockPage(table, page, ids, flags) : -1;
+    if (saved < 0) {
+        g_saveUnlocks(table, page, ids, flags);
+        logf("unlocks: page %u: the table could not be read, saved the game's way", page);
+        return;
+    }
+    static int logs;
+    if (page == 0 && logs < 20) {
+        logs++;
+        logf("unlocks: %d to save, room for %u%s", saved, kUnlockPage * kUnlockPages,
+             static_cast<uint32_t>(saved) > kUnlockPage * kUnlockPages ? ": TOO MANY" : "");
+    }
+}
+
+bool g_unlocksHooked;
+void hookSaveUnlocks(uint8_t* base) {
+    if (g_unlocksHooked) return;
+    uint8_t* t = base + 0x2B26290;
+    __try {
+        if (memcmp(t, kSaveUnlocksHead, sizeof kSaveUnlocksHead) != 0) {
+            if (base != g_sigBase) return;
+            g_unlocksHooked = true;
+            logf("unlocks: save writer bytes differ (another game build or another hook?): not hooked");
+            return;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    g_unlocksHooked = true;
+    MH_STATUS st = MH_Initialize();
+    if (st != MH_OK && st != MH_ERROR_ALREADY_INITIALIZED) { logf("unlocks: MinHook did not start"); return; }
+    st = MH_CreateHook(t, reinterpret_cast<void*>(&hkSaveUnlocks), reinterpret_cast<void**>(&g_saveUnlocks));
+    if (st == MH_OK) st = MH_EnableHook(t);
+    logf("unlocks: save writer hook %s", st == MH_OK ? "on" : MH_StatusToString(st));
+}
+
 constexpr ULONG kGameImageMin = 64u << 20;
 
 struct LdrNotifyData { ULONG flags; PCUNICODE_STRING fullName; PCUNICODE_STRING baseName; PVOID base; ULONG size; };
@@ -288,11 +390,13 @@ using LdrNotify = VOID(CALLBACK*)(ULONG reason, const LdrNotifyData* data, PVOID
 using LdrRegister = NTSTATUS(NTAPI*)(ULONG flags, LdrNotify fn, PVOID ctx, PVOID* cookie);
 
 VOID CALLBACK onDll(ULONG reason, const LdrNotifyData* d, PVOID) {
-    if (reason != 1 || !d || d->size < kGameImageMin) return;  // 1 = loaded
+    if (reason != 1 || !d || d->size < kGameImageMin) return;
     std::string name = utf8(std::wstring(d->baseName->Buffer, d->baseName->Length / sizeof(wchar_t)));
     patchSignatureCheck(static_cast<uint8_t*>(d->base), name.c_str());
     hookRunGroup(static_cast<uint8_t*>(d->base));
     hookSetCatalog(static_cast<uint8_t*>(d->base));
+    hookBindAwards(static_cast<uint8_t*>(d->base));
+    hookSaveUnlocks(static_cast<uint8_t*>(d->base));
 }
 
 void patchLoadedImages() {
@@ -307,10 +411,11 @@ void patchLoadedImages() {
         patchSignatureCheck(static_cast<uint8_t*>(mi.lpBaseOfDll), utf8(name).c_str());
         hookRunGroup(static_cast<uint8_t*>(mi.lpBaseOfDll));
         hookSetCatalog(static_cast<uint8_t*>(mi.lpBaseOfDll));
+        hookBindAwards(static_cast<uint8_t*>(mi.lpBaseOfDll));
+        hookSaveUnlocks(static_cast<uint8_t*>(mi.lpBaseOfDll));
     }
 }
 
-// ---- the open redirect ----------------------------------------------------------------------------------
 using NtCreateFileFn = NTSTATUS(NTAPI*)(PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES, PIO_STATUS_BLOCK, PLARGE_INTEGER,
                                         ULONG, ULONG, ULONG, ULONG, PVOID, ULONG);
 using NtOpenFileFn = NTSTATUS(NTAPI*)(PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES, PIO_STATUS_BLOCK, ULONG, ULONG);
@@ -320,7 +425,7 @@ NtOpenFileFn g_ntOpen;
 constexpr ACCESS_MASK kWriteish = FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA | FILE_WRITE_ATTRIBUTES |
                                   DELETE | WRITE_DAC | WRITE_OWNER | GENERIC_WRITE | GENERIC_ALL;
 
-bool isGameRoot(const std::wstring& ntRoot) {  // ntRoot like \??\c:\games\gta 6
+bool isGameRoot(const std::wstring& ntRoot) {
     for (auto& r : g_roots) if (r == ntRoot) return true;
     for (auto& r : g_notRoots) if (r == ntRoot) return false;
     std::wstring w = ntRoot;
@@ -332,7 +437,6 @@ bool isGameRoot(const std::wstring& ntRoot) {  // ntRoot like \??\c:\games\gta 6
     return yes;
 }
 
-// The path for the log: below the game folder when it is in it, else only the file name.
 std::string shown(const std::wstring& p) {
     for (auto& r : g_roots)
         if (p.size() > r.size() && p.compare(0, r.size(), r) == 0) return "<game>" + utf8(p.substr(r.size()));
@@ -340,7 +444,6 @@ std::string shown(const std::wstring& p) {
     return utf8(cut == std::wstring::npos ? p : p.substr(cut + 1));
 }
 
-// The replacement for this open, or null. Logs each .rpf path once.
 const std::wstring* replacementFor(POBJECT_ATTRIBUTES oa, ACCESS_MASK access) {
     if (!oa || !oa->ObjectName || !oa->ObjectName->Buffer || oa->RootDirectory) return nullptr;
     size_t len = oa->ObjectName->Length / sizeof(wchar_t);
@@ -412,12 +515,11 @@ NTSTATUS NTAPI hkNtOpenFile(PHANDLE h, ACCESS_MASK access, POBJECT_ATTRIBUTES oa
     return st;
 }
 
-// DllMain (loader lock held): must run before the title maps and mounts its archives.
 void archivesStart() {
     listFiles(g_mods + L"\\rpf", L"");
     if (g_files.empty()) {
         logf("archives: nothing in rpf, nothing done");
-        return;  // nothing to serve: no hooks, no patch
+        return;
     }
     for (auto& f : g_files) logf("archives: rebuilt rpf%s", utf8(f.first).c_str());
 
@@ -425,7 +527,7 @@ void archivesStart() {
         static PVOID cookie;
         reg(0, onDll, nullptr, &cookie);
     }
-    patchLoadedImages();  // in case the title is already mapped (a late load: its archives may be open already)
+    patchLoadedImages();
 
     MH_STATUS st = MH_Initialize();
     if (st != MH_OK && st != MH_ERROR_ALREADY_INITIALIZED) { logf("archives: MinHook did not start (%s)", MH_StatusToString(st)); return; }
@@ -441,15 +543,14 @@ void archivesStart() {
     logf("archives: %zu rebuilt file(s) served from rpf", g_files.size());
 }
 
-}  // namespace
+}
 
-// For a plugin or a test: 1 when the hooks are on (rebuilt files are served).
 extern "C" __declspec(dllexport) int wsArchivesServing() { return g_ntCreate != nullptr; }
 
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     if (reason != DLL_PROCESS_ATTACH) return TRUE;
     DisableThreadLibraryCalls(module);
-    // Never unloaded: the file-open detours live as long as the game.
+
     HMODULE pinned = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
                        reinterpret_cast<LPCWSTR>(&DllMain), &pinned);

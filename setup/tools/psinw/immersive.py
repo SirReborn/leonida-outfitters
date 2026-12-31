@@ -11,6 +11,7 @@ runs over the shop, price, menu text and add list files, and over the scene file
 Recipe: every folder <recipe dir>/<name> with a store.json, in order of name. store.json "kind":
   own      the store gets lists of its own. goods.tsv: who item price kind rack tab. racks.tsv: rack text. points.tsv: scene pos native_key key who.
            store.json: key, name, store_type / store_id {J, L}, title {label, text} (optional), map [..] (optional).
+           opened_by "plugin" (optional): no scene opens it, the plugin does (the vault boxes, vaultbuy.cpp).
   counter  our pieces on racks of the game's list. plan.tsv: shop_type store item price rack rack_name own_tab.
   tool     a program of its own: not done here (setup.py runs it afterwards).
 goods.tsv: price empty = goods of the game, they keep their price. rack / key = 8 hex digits; tab `-` = the list has no tabs.
@@ -84,10 +85,13 @@ def stores(d):
         p = os.path.join(d, n)
         if ours is not None and n not in ours: continue  # left from an older version
         if not os.path.isfile(os.path.join(p, 'store.json')): continue
-        c = json.loads(rd(p, 'store.json').decode('utf-8')); c['dir'], c['folder'] = p, n
+        q = os.path.join(p, 'new_store'); q = q if os.path.isdir(q) and not os.environ.get('WS_NO_NEW_STORE') else ''      # the shop as it is when our store in Decor District is in
+        c = json.loads(rd(q or p, 'store.json').decode('utf-8')); c['dir'], c['folder'] = p, n
         if c['kind'] == 'own':
-            c['goods'], c['points'] = tsv(os.path.join(p, 'goods.tsv')), tsv(os.path.join(p, 'points.tsv'))
-            c['texts'] = {r['rack']: r['text'] for r in tsv(os.path.join(p, 'racks.tsv'))}
+            new = tsv(os.path.join(q, 'goods.tsv')) if q else []; there = {x['item'] for x in new}      # read once, not for every row
+            c['goods'], c['points'] = [r for r in tsv(os.path.join(p, 'goods.tsv')) if r['item'] not in there] + new, tsv(os.path.join(q or p, 'points.tsv'))
+            c['texts'] = {r['rack']: r['text'] for r in tsv(os.path.join(q or p, 'racks.tsv'))}
+            f = os.path.join(p, 'steal.tsv'); c['steal'] = {(r['who'], int(r['item'], 16)) for r in tsv(f)} if os.path.isfile(f) else set()
         elif c['kind'] == 'counter': c['goods'] = tsv(os.path.join(p, 'plan.tsv'))
         elif c['kind'] != 'tool': stop(n, 'unknown kind', c['kind'])
         out.append(c)
@@ -131,8 +135,14 @@ def own_texts(c):
 
 
 # ------------------------------------------------------------------------------------------------------------ build
+def stolen(c, w, pairs):
+    """The store's own list. The game's steal button (shop script func_05BA6C) looks for a top and a bottom in the stock of the game's clothing list and in the
+    list of the STORE, never in a list of ours: without these it gives nothing. The page does not change: a piece is in stock when it is in either list."""
+    return sorted(x for x in pairs if (w, x[0]) in c['steal'])
+
+
 def new_type(s, c, w, log):
-    """one list (ShopTemplate + default stock, inserted in key order) and one store record without stock of its own"""
+    """one list (ShopTemplate + default stock, inserted in key order) and one store record with the pieces that can be stolen"""
     st, B = joaat(c['store_type'][w]), s.p.bdata
     if any(u32(B[b], o) == st for b, o in s.records(R_TPL, 40) + s.records(R_DEF, 24)): stop(c['folder'], f'list {st:08X} exists already')
     NB, RB, EB, PB = last_block(s.p, T_NODE), last_block(s.p, 7), last_block(s.p, T_ENTRY), last_block(s.p, T_PAIR)
@@ -168,7 +178,10 @@ def new_type(s, c, w, log):
         idx = sum(1 for b, o in recs if u32(B[b], o) < st)
         insert(s.p, recs[0][0], recs[0][1] + idx * size, bytes(rec))
         struct.pack_into('<HH', B[s.rb], s.ro + m + 8, len(recs) + 1, len(recs) + 1)
-    s.new_store(joaat(c['store_id'][w]), st, log)
+    s.new_store(joaat(c['store_id'][w]), st, log); own = stolen(c, w, pairs)
+    if own:
+        b, o = next(x for x in s.records(R_INV, 40) if u32(B[x[0]], x[1]) == joaat(c['store_id'][w]))
+        set_arr(s.p, B[b], o + 8, PB, append(s.p, PB, b''.join(struct.pack('<II', *x) for x in own)), len(own))
     log.append(f"{c['folder']} {w}: list {st:08X}, {len(nodes)} racks, {len(pairs)} goods")
 
 
@@ -284,6 +297,8 @@ def needs(d):
             if m.get('name'): names[f"0x{joaat(m['scene']):08X}"] = m['name']
             if m.get('text'): names[m['text_label']] = m['text']
             if m.get('icon'): icons.append([m['scene'], *m['icon']])
+    for q in new_places(d):      # places the game does not have: our own name label, and their row in the file
+        names[f"0x{joaat(q['place']):08X}"] = q['name']; icons.append(['+' + q['place'], q['like'], q['icon']])
     return {'scenes': {n: n if re.fullmatch('[0-9a-f]{16}', n) else f'{name64(n):016x}' for n in scenes}, 'map_text': names, 'icons': icons, 'tools': [[c['folder'], c['script'], c.get('args', []), c.get('check', [])] for c in all_ if c['kind'] == 'tool']}
 
 
@@ -397,13 +412,54 @@ def places(p):
     return p.bdata[bi[0]]
 
 
+def new_places(d):
+    """recipe/immersive/new_places.json: places on the map the game does not have. Nothing when the file is missing or switched off."""
+    f = os.path.join(d, 'new_places.json')
+    return [q for q in json.loads(rd(f).decode('utf-8')) if q['on']] if os.path.isfile(f) and not os.environ.get('WS_NO_NEW_STORE') else []
+
+
+T_GROUP, T_SPOT, T_ATTR, T_WORDS, T_NUMBERS = 0x26002175, 0xE1D1E45B, 0x60088455, 0x108, 0x109
+
+
+def add_place(p, q):
+    """One more place in the group of the place it is like. Everything goes to the end of its block, no row of the game moves:
+    the group's rows are written once more with ours as the last, and the group points there."""
+    one = lambda t: next(iter(x)) if len(x := [i for i, (u, _) in enumerate(p.blocks) if u == t]) == 1 else stop('an unknown map file')
+    bi = one(T_PLACE); b = p.bdata[bi]; key, like, icon = joaat(q['place']), joaat(q['like']), joaat(q['icon']); rows = range(0, len(b), 0x40)
+    if any(u32(b, o) == key for o in rows): stop('the map has the place', q['place'], 'already')
+    at = [o for o in rows if u32(b, o) == like]
+    if len(at) != 1: stop('the map does not have', q['like'])
+    if not any(u32(b, o + 8) == icon for o in rows): stop('the map has no icon', q['icon'])
+    g = p.bdata[one(T_GROUP)]; mine = []
+    for o in range(0, len(g), 0x70):
+        n, r = u32(g, o + 0x48), p.ref(u64(g, o + 0x50))
+        if n and r and r[0] == bi and r[1] <= at[0] < r[1] + 0x40 * n: mine.append((o, n, r[1]))
+    if len(mine) != 1: stop('the group of', q['like'], 'was not found')
+    def table(t, d_):      # 32 rows {name, value}: row = name & 31, the next free one when it is taken
+        s = [0] * 64
+        for k, v in d_.items():
+            i = k & 31
+            while s[2 * i]: i = (i + 1) & 31
+            s[2 * i:2 * i + 2] = k, v
+        return p.mkref(one(t), append(p, one(t), struct.pack('<64I', *s)))
+    words = {0x6B353DE2: key, **{int(k, 16): int(v, 16) for k, v in q['texts'].items()}}; numbers = {int(k, 16): v for k, v in q['numbers'].items()}
+    attr = append(p, one(T_ATTR), struct.pack('<IIQIIQ', 32, len(words), table(T_WORDS, words), 32, len(numbers), table(T_NUMBERS, numbers)))
+    x, y, z = q['pos']; spot = append(p, one(T_SPOT), struct.pack('<4f4I', x, y, z, x, 0, 0, 0, 0))
+    o, n, first = mine[0]
+    row = struct.pack('<4I4IQIIQQ', key, 0, icon, key, 0, 0, 0, 0, p.mkref(one(T_ATTR), attr), 1, 1, p.mkref(one(T_SPOT), spot), 0)
+    new = append(p, bi, bytes(b[first:first + 0x40 * n]) + row)
+    struct.pack_into('<IIQ', g, o + 0x48, n + 1, n + 1, p.mkref(bi, new))
+
+
 def icons(d, src, out):
     p = Psin(rd(src)); b = places(p); at = range(0, len(b), 0x40)
     for name, old, new in needs(d)['icons']:
+        if name[0] == '+': continue
         o = [o for o in at if u32(b, o) == joaat(name)]
         if len(o) != 1 or u32(b, o[0] + 8) != joaat(old): stop(name, 'is not on the map as', old)
         if not any(u32(b, k + 8) == joaat(new) for k in at): stop('the map has no icon', new)
         struct.pack_into('<I', b, o[0] + 8, joaat(new))
+    for q in new_places(d): add_place(p, q)      # last: it copies the rows, with the icons above in them
     wr(bytes(p.build()), out); print(len(needs(d)['icons']), 'map icons')
 
 
@@ -464,11 +520,11 @@ def check(d, src, out, sc_in, sc_out, cat=None):
             got = {tuple(p): e for p, _, e in t1.get(st, []) if e}
             ok(f"{c['folder']} {w}: every piece in its list, nothing else", got == exp and len({i for i, _ in pairs}) == len(pairs), len(pairs))
             ok(f"{c['folder']} {w}: stock = the lists", sorted(d1.get(st, [])) == sorted(pairs) and [i for i, _ in d1.get(st, [])] == sorted(i for i, _ in pairs))
-            ok(f"{c['folder']} {w}: store", i1.get(joaat(c['store_id'][w])) == (st, [], []))
+            ok(f"{c['folder']} {w}: store", i1.get(joaat(c['store_id'][w])) == (st, stolen(c, w, pairs), []))
     mine, ids = {joaat(c['store_type'][w]) for c in own for w in 'JL'}, {joaat(c['store_id'][w]) for c in own for w in 'JL'}
     ctypes, cstores = {k[0] for k in want}, {int(r['store'], 16) for r in rows}
     if cat:
-        blind = no_view(rd(cat), {k: t1.get(k, []) for k in mine | ctypes}); blind = [x for x in blind if int(x[0], 16) in mine or int(x[2], 16) in {int(r['item'], 16) for r in rows}]
+        blind = no_view(rd(cat), {k: t1.get(k, []) for k in mine | ctypes}); on_sale = {int(r['item'], 16) for r in rows}; blind = [x for x in blind if int(x[0], 16) in mine or int(x[2], 16) in on_sale]
         ok('every glove on sale is seen by the camera', not blind, blind[:6] and (len(blind), blind[:6]))
     ok('no other list or store came or went', set(t1) == set(t0) | mine and set(d1) == set(d0) | mine and set(i1) == set(i0) | ids and not (set(t0) & mine or set(i0) & ids))
     ok('every list there was is unchanged', all(t1[k] == v for k, v in t0.items() if k not in ctypes) and all(d1[k] == v for k, v in d0.items() if k not in ctypes), len(t0))
@@ -519,7 +575,7 @@ def check(d, src, out, sc_in, sc_out, cat=None):
                 empty += [(round(p[0], 1), round(p[1], 1), f'{k:08X}', w) for w in who if k not in has[w]]; open_ |= {(w, k) for w in who}
             ok(f'{name}: no rack is empty for the one who may open it', not empty, empty or (f'({dead} bin the game itself keeps empty)' if dead else ''))
             ok(f'{name}: = the scene of the game with the changes of the recipe', raw == edit_scene(c, name, rd(sc_in, name + '.zmt')))
-        ok(f"{c['folder']}: every list can be opened somewhere", all((w, int(k, 16)) in open_ for w in 'JL' for k in tree(c, w)))
+        if c.get('opened_by') != 'plugin': ok(f"{c['folder']}: every list can be opened somewhere", all((w, int(k, 16)) in open_ for w in 'JL' for k in tree(c, w)))
     print(f'{len(own)} stores, {n} scenes, {len(price)} prices'); print('STORES OK' if not bad else f'{len(bad)} BAD')
     return 1 if bad else 0
 

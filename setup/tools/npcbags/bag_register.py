@@ -25,12 +25,12 @@ def finish(p, blocks, maps):
     struct.pack_into('<Q', p.d, p.sec(b'LRSC')[1] + 0x18, Psin.mkref(len(blocks) - 1, 0)); return p.build()
 def shape(p, want):
     if any(t not in p.structs or p.structs[t][0] != n for t, n in want.items()): raise ValueError('the pattern list has another form')
-def models(pattern, rows):
+def models(pattern, rows, last=0x17):
     p = Psin(pattern); shape(p, {ROOT: 80, 0x100: 64, GROUP: 1040, 0x102: 24}); tags = b''; words = b''; out = {}
     for name, lists in rows:
         at = len(tags)
         for k in sorted(lists, key=lambda x: int(x, 16)): v = [int(x, 16) for x in lists[k]]; tags += struct.pack('<IIIIQ', int(k, 16), 0, len(v), len(v), Psin.mkref(2, len(words))); words += struct.pack('<%dI' % len(v), *v)
-        out[name64(name)] = struct.pack('<QQHHIQQQII', FIRST, Psin.mkref(1, at), len(lists), len(lists), 0, name64(name), name64(name + '+lo'), name64(name + '+hi'), 0, 0x17)
+        out[name64(name)] = struct.pack('<QQHHIQQQII', FIRST, Psin.mkref(1, at), len(lists), len(lists), 0, name64(name), name64(name + '+lo'), name64(name + '+hi'), 0, last)
     n, b = table(out, 64); return finish(p, [(GROUP, b), (0x102, tags), (0x4A, words)], {0: (n, len(out), 0)})
 def maps(pattern, rows):
     p = Psin(pattern); shape(p, {ROOT: 80, 0x100: 96, GROUP: 1552, 0x103: 16}); roles = b''; N = {}; M = {}

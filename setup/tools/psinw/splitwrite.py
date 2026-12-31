@@ -20,9 +20,21 @@ GRID, LIST = 0x89BA4F9A, 0xB9FDE434
 TYPES = {'Jason': 0xC5EC48EB, 'Lucia': 0x424C6125}
 
 
+MORE = False      # --game-page: the lists of the page that holds the game's own clothes too (game_page_split_*)
+
+
+def files(name): return [os.path.join(HERE, name)] + ([os.path.join(HERE, 'game_page_' + name)] if MORE else [])
+
+
+def lines(name): return [l for p in files(name) for l in open(p, encoding='utf-8')]
+
+
+def table(name): return [r for p in files(name) for r in csv.DictReader(open(p, encoding='utf-8'), delimiter='\t', quoting=csv.QUOTE_NONE)]
+
+
 def rule_order():
     out, cur = {}, None
-    for l in open(os.path.join(HERE, 'split_order.txt'), encoding='utf-8'):
+    for l in lines('split_order.txt'):
         l = l.rstrip('\n')
         if l.startswith('@'):
             who, path = l[1:].split(' ', 1); cur = out.setdefault((who, path.strip()), [])
@@ -35,9 +47,9 @@ def rule_order():
 def load(tsv):
     """(who, list) -> {item: new list}; leaf key of each old list from split_lists.tsv"""
     want, leaf = {}, {}
-    for r in csv.DictReader(open(tsv, encoding='utf-8'), delimiter='\t', quoting=csv.QUOTE_NONE):
+    for r in (table('split_pieces.tsv') if MORE else csv.DictReader(open(tsv, encoding='utf-8'), delimiter='\t', quoting=csv.QUOTE_NONE)):
         want.setdefault((r['who'], r['list']), {})[int(r['id'], 16)] = r['new list']
-    for r in csv.DictReader(open(os.path.join(HERE, 'split_lists.tsv'), encoding='utf-8'), delimiter='\t', quoting=csv.QUOTE_NONE):
+    for r in table('split_lists.tsv'):
         p = r['path'].split(' / ', 1)[-1]
         if (r['who'], p) in want: leaf.setdefault((r['who'], p), set()).add(int(r['leaf'], 16))
     assert set(leaf) == set(want) and all(len(v) == 1 for v in leaf.values()), 'list without one leaf key'
@@ -138,7 +150,7 @@ def check(a):
 
 
 if __name__ == '__main__':
-    a = sys.argv[1:]; c = a[:1] == ['--check']; a = a[1:] if c else a
+    a = sys.argv[1:]; MORE = '--game-page' in a; a = [x for x in a if x != '--game-page']; c = a[:1] == ['--check']; a = a[1:] if c else a
     if len(a) < 3: sys.exit(__doc__)
     if len(a) < 4: a.append(os.path.join(HERE, 'split_pieces.tsv'))
     sys.exit(check(a) if c else write(a))

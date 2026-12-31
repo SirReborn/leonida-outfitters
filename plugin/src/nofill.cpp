@@ -86,6 +86,10 @@ std::atomic<uint64_t> g_lead[2];
 std::atomic<uint64_t> g_marked{0};
 std::atomic<bool> g_inUse{false};
 std::atomic<uint32_t> g_bare[2];
+
+struct AtWheel { std::atomic<uint32_t> kit{0}; std::atomic<uint64_t> until{0}; };
+AtWheel g_wheel[2][4];
+constexpr uint64_t kWheelHolds = 30000;
 Lead g_look[2];
 
 struct Differs { std::atomic<uint64_t> what{0}; std::atomic<uint32_t> key{0}; };
@@ -375,6 +379,18 @@ bool look(const Ped& p, int lead, bool begins, uint32_t& missing) {
     return true;
 }
 
+bool wheelWaits(int lead) {
+    const Lead& l = g_look[lead];
+    bool waits = false;
+    for (AtWheel& w : g_wheel[lead]) {
+        uint32_t kit = w.kit.load();
+        if (!kit) continue;
+        if (ws::now() < w.until.load() && std::find(l.ids, l.ids + l.n, kit) != l.ids + l.n) waits = true;
+        else w.kit.compare_exchange_strong(kit, 0);
+    }
+    return waits;
+}
+
 bool follow() {
     static bool seeded[2] = {};
     static uint64_t last = 0, nextLook = 0;
@@ -403,7 +419,7 @@ bool follow() {
     if (name == "Other" || !look(p, lead, !was, missing)) return false;
     if (was) setBare(lead, g_look[lead].choice.load(), "wardrobe left");
     else if (!seeded[lead] && INTERIOR::GET_INTERIOR_FROM_ENTITY(p) != 0) setBare(lead, missing, "first look, indoors");
-    else setBare(lead, g_bare[lead].load() & missing, "dressed again");
+    else if (!wheelWaits(lead)) setBare(lead, g_bare[lead].load() & missing, "dressed again");
     seeded[lead] = true;
     if (was) g_shown[0] = g_shown[1] = -1;
     g_inUse.store(false, std::memory_order_relaxed);
@@ -442,6 +458,18 @@ void tick() {
 
 void tookOff() {
     for (Lead& l : g_look) l.takenAt.store(ws::now(), std::memory_order_relaxed);
+}
+
+void offAtWheel(int lead, unsigned kit, unsigned covers) {
+    if (!cfg::noFiller || !g_base) return;
+    AtWheel* to = g_wheel[lead];
+    for (AtWheel& w : g_wheel[lead]) if (w.kit.load() == kit) { to = &w; break; } else if (!w.kit.load() && to->kit.load()) to = &w;
+    to->until = ws::now() + kWheelHolds;
+    to->kit = kit;
+    g_bare[lead].fetch_or((covers | g_look[lead].now.load()) & kAll);
+}
+void onAtWheel(int lead, unsigned kit) {
+    for (AtWheel& w : g_wheel[lead]) if (w.kit.load() == kit) w.kit = 0;
 }
 
 void onUnload(bool processExit) {

@@ -45,6 +45,7 @@ constexpr int kMaxFails = 4;
 struct alignas(16) Guid { uint64_t a = 0, b = 0; bool null() const { return !a && !b; } };
 struct Piece { uint32_t id; char who; bool game = false; uint64_t tried = 0; int fails = 0; int sent = 0; bool reported = false; };
 std::vector<Piece> g_pieces;
+std::vector<Piece> g_unlisted;
 std::vector<size_t> g_queue, g_found;
 size_t g_scanAt = 0;
 char g_scanWho = 0;
@@ -161,6 +162,7 @@ constexpr uint64_t KIT_EXISTS = 0xE1E167B6AC1CD34Eull;
 
 constexpr uint64_t UNLOCK_VALID = 0xA690DB2A8556E584ull;
 constexpr uint64_t UNLOCK_VISIBLE = 0x8A50F6947A775EB4ull;
+constexpr uint64_t UNLOCK_UNLOCKED = 0x49FBF18A3B499F38ull;
 constexpr uint64_t kUnlockPoolPtr = 0x7BD5E38;
 int g_auditNoUnlock = 0, g_auditHidden = 0;
 
@@ -274,6 +276,50 @@ int unlockOne(uint64_t base, uint32_t id, uint8_t* before, uint8_t bits = kUnloc
     } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
 }
 
+int unlockRead(uint64_t base, uint32_t id, uint8_t* out) {
+    __try {
+        const uint64_t mgr = *reinterpret_cast<const uint64_t*>(base + kUnlockMgrPtr);
+        const uint8_t* flag = mgr ? reinterpret_cast<uint8_t* (*)(uint64_t, uint32_t)>(base + kUnlockFindRva)(mgr, id) : nullptr;
+        if (!flag) return 0;
+        *out = *flag;
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
+
+uint8_t* unlockFind(uint64_t base, uint32_t id) {
+    __try {
+        const uint64_t mgr = *reinterpret_cast<const uint64_t*>(base + kUnlockMgrPtr);
+        return mgr ? reinterpret_cast<uint8_t* (*)(uint64_t, uint32_t)>(base + kUnlockFindRva)(mgr, id) : nullptr;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+
+std::vector<uint32_t> g_outfits;
+size_t g_outfitAt = 0;
+int g_outfitNone = 0, g_outfitHidden = 0, g_outfitSet = 0, g_outfitTold = -1;
+
+bool outfitSlice(uint64_t base) {
+    for (size_t k = 0; k < kUnlockPerTick && g_outfitAt < g_outfits.size(); k++, g_outfitAt++) {
+        const uint32_t id = g_outfits[g_outfitAt];
+        uint8_t flags = 0, before = 0;
+        const int r = unlockRead(base, id, &flags);
+        if (r < 0) { g_unlockState = -1; ws::log("outfits: FAULT (caught) at %08X: off until restart", id); return false; }
+        if (!r) { g_outfitNone++; continue; }
+        if (!(flags & kUnlockVisible)) g_outfitHidden++;
+        if (unlockOne(base, id, &before) == 1) {
+            g_outfitSet++;
+            if (g_outfitSet <= 40) ws::detail("outfits: %08X flags %02X -> unlocked", id, before);
+        }
+    }
+    if (g_outfitAt < g_outfits.size()) return false;
+    const int sum = g_outfitNone * 10000 + g_outfitSet;
+    if (!g_outfits.empty() && (g_outfitSet || sum != g_outfitTold))
+        ws::log("outfits: %d of ours checked: %d without an unlock entry, %d were hidden, %d unlocked now (not written to the save)",
+                (int)g_outfits.size(), g_outfitNone, g_outfitHidden, g_outfitSet);
+    g_outfitTold = g_outfitNone * 10000;
+    g_outfitAt = 0; g_outfitNone = g_outfitHidden = g_outfitSet = 0;
+    return true;
+}
+
 void unlockPass() {
     if (g_unlockState < 0 || (g_unlockAt == 0 && ws::now() < g_unlockNext)) return;
     const uint64_t base = reinterpret_cast<uint64_t>(getGameBase());
@@ -290,6 +336,7 @@ void unlockPass() {
         if (g_unlockLogged < 200) { g_unlockLogged++; ws::detail("unlock: %08X flags %02X -> unlocked", g_pieces[g_unlockAt].id, before); }
     }
     if (g_unlockAt < g_pieces.size()) return;
+    if (!outfitSlice(base)) return;
     if (g_unlockSet) ws::log("unlock: %d locked pieces of our outfits unlocked (not written to the save)", g_unlockSet);
     g_unlockAt = 0, g_unlockSet = 0;
     g_unlockNext = ws::now() + kUnlockEvery;
@@ -323,9 +370,16 @@ void addOne(int32_t inv, Piece& p) {
 
 namespace autoadd {
 void load() {
-    g_pieces.clear(); g_queue.clear(); g_found.clear(); g_scanAt = 0; g_slotsLogged = false;
+    g_pieces.clear(); g_unlisted.clear(); g_queue.clear(); g_found.clear(); g_scanAt = 0; g_slotsLogged = false;
     g_audit.clear(); g_auditAt = 0; g_auditWanted = true; g_auditWho = 0;
     g_unlockAt = 0; g_unlockSet = 0;
+    g_outfits.clear(); g_outfitAt = 0; g_outfitNone = g_outfitHidden = g_outfitSet = 0; g_outfitTold = -1;
+    if (FILE* o = _wfopen((ws::moduleDir() + L"WardrobeStudio_outfits.txt").c_str(), L"r")) {
+        char key[64];
+        while (fgets(key, sizeof key, o)) { unsigned id = 0; if (sscanf(key, "%x", &id) == 1 && id) g_outfits.push_back(id); }
+        fclose(o);
+        ws::log("outfits: %d of ours listed", (int)g_outfits.size());
+    } else ws::log("outfits: no WardrobeStudio_outfits.txt: hidden outfits stay hidden");
     FILE* f = _wfopen((ws::moduleDir() + L"WardrobeStudio_added.txt").c_str(), L"r");
     if (!f) { ws::log("autoadd: no WardrobeStudio_added.txt: nothing to add"); return; }
     char line[128];
@@ -358,7 +412,20 @@ void load() {
     g_ownedLogged = -1; g_ownedLoggedWho = 0;
 }
 
-void wearing(const unsigned* items, int n, const char* why, bool (*priced)(unsigned)) {
+Piece* unlisted(uint32_t item, uint32_t cls) {
+    if (cls == 0x47D7C9DAu || cls == 0x851EBBD3u || cls == 0x3D13303Bu) return nullptr;
+    for (Piece& p : g_unlisted) if (p.id == item) return &p;
+    const uint32_t slot = slotFor(item);
+    if (std::find(std::begin(kWardrobeSlots), std::end(kWardrobeSlots), slot) == std::end(kWardrobeSlots)) return nullptr;
+    g_unlisted.push_back({item, '?', true});
+    return &g_unlisted.back();
+}
+
+bool keptLocked(uint32_t item) {
+    return !vh::invoke<bool>(UNLOCK_VISIBLE, (uint64_t)item, (uint64_t)0) || !vh::invoke<bool>(UNLOCK_UNLOCKED, (uint64_t)item, (uint64_t)0);
+}
+
+static void look(const unsigned* items, int n, const char* why, bool (*priced)(unsigned), bool atWardrobe) {
     const Ped me = ws::me();
     if (g_off || g_pieces.empty() || !g_queue.empty() || !ws::exists(me)) return;
     const std::string who = ws::who(me);
@@ -377,25 +444,44 @@ void wearing(const unsigned* items, int n, const char* why, bool (*priced)(unsig
                 ws::log("own worn: %08X is owned but hidden (flags %02X): made visible, so the outfit can be saved", item, before);
             continue;
         }
-        for (Piece& p : g_pieces) {
-            if (p.id != item) continue;
+        const auto at = std::find_if(g_pieces.begin(), g_pieces.end(), [&](const Piece& p) { return p.id == item; });
+        uint32_t cls; memcpy(&cls, info + 4, 4);
+        if (Piece* const piece = at != g_pieces.end() ? &*at : unlisted(item, cls)) {
+            Piece& p = *piece;
+            if (atWardrobe && at == g_pieces.end() && !broughtalong::is(item) && keptLocked(item)) {
+                static std::unordered_set<uint32_t> told;
+                if (told.size() < 100 && told.insert(item).second)
+                    ws::log("own worn: %08X is worn (%s) but not owned, and NOT given: the game keeps it locked. An outfit with it can't be saved", item, why);
+                continue;
+            }
 
             if (!broughtalong::give(item, p.game, priced)) {
                 static std::unordered_set<uint32_t> told;
                 if (told.size() < 100 && told.insert(item).second)
-                    ws::log("own worn: %08X is worn (%s) but not owned, and NOT given: put on in here, not worn on the way in. An outfit with it can't be saved", item, why);
-                break;
+                    ws::log("own worn: %08X is worn (%s) but not owned, and NOT given: put on in here, not worn on the way in. Opening a wardrobe of the game gives it", item, why);
+                continue;
             }
             if ((p.who == w || p.who == '?') && p.sent < 2 && p.fails < kMaxFails && t - p.tried > 10000) {
                 addOne(inv, p);
                 g_addedInRun = 0;
                 ws::log("own worn: %08X is worn but was not owned (%s): added to the wardrobe", item, why);
             }
-            break;
         }
     }
 }
 
+void wearing(const unsigned* items, int n, const char* why, bool (*priced)(unsigned)) { look(items, n, why, priced, false); }
+void atWardrobe(const unsigned* items, int n) { look(items, n, "a wardrobe opens", nullptr, true); }
+
+unsigned char* unlockFlag(unsigned item) {
+    const uint64_t base = reinterpret_cast<uint64_t>(getGameBase());
+    if (g_unlockState < 0 || !base || getGameVersion() != ws::kGameBuild || (!g_unlockState && !unlockCodeOk(base))) return nullptr;
+    return unlockFind(base, item);
+}
+bool owned(unsigned item) {
+    const int32_t inv = vh::invoke<int32_t>(INV_ID_FROM_PED, ws::me());
+    return inv != -1 && inv != 0 && count(inv, item) > 0;
+}
 bool running() { return !g_queue.empty() && g_run.total > 0; }
 bool clothesLoaded() {
     static bool yes = false;
@@ -458,9 +544,9 @@ void tick() {
                 const std::string all = thousands(r.total);
                 std::string wide = all;
                 for (char& c : wide) if (c >= '0' && c <= '9') c = '8';
-                ui::progress(ws::fmt("Wardrobe Studio: Adding wardrobe pieces %s / %s", thousands(r.done).c_str(), all.c_str()),
+                ui::progress(ws::fmt("Leonida Outfitters: Adding pieces %s / %s", thousands(r.done).c_str(), all.c_str()),
                              float(r.done) / float(r.total),
-                             ws::fmt("Wardrobe Studio: Adding wardrobe pieces %s / %s", wide.c_str(), all.c_str()));
+                             ws::fmt("Leonida Outfitters: Adding pieces %s / %s", wide.c_str(), all.c_str()));
             }
             return;
         }
@@ -472,7 +558,7 @@ void tick() {
                 g_off ? " (stopped: a fault)" : "");
         if (g_addedInRun) {
             ws::log("autoadd: %d pieces sent to %s's wardrobe", g_addedInRun, who.c_str());
-            ws::notify("Wardrobe Studio: %s new pieces in your wardrobe", thousands(g_addedInRun).c_str());
+            ws::notify("Leonida Outfitters: %s new pieces in your wardrobe", thousands(g_addedInRun).c_str());
             g_addedInRun = 0;
         }
         g_run = Run{};

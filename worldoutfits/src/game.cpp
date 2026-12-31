@@ -452,7 +452,7 @@ struct Natives final : spots::Game {
         if (!vh::invoke<bool>(ITEM_INFO, uint64_t(item), ptr(info), uint64_t(0))) return false;
         uint32_t cls;
         memcpy(&cls, info + 4, 4);
-        return cls == 0x2610E645u || cls == 0x33F2E126u || cls == 0xAE8A68C5u;  // fingernails, toenails, grillz
+        return cls == 0x2610E645u || cls == 0x33F2E126u || cls == 0xAE8A68C5u;
     }
     void give(const std::vector<uint32_t>& pieces) override {
         const int32_t inv = inventory();
@@ -819,6 +819,9 @@ struct Natives final : spots::Game {
         if (PLAYER::GET_PLAYER_WANTED_LEVEL(p) > 0) return "you are wanted";
         return g_menuOpen && g_menuOpen() ? "a menu is open" : nullptr;
     }
+    bool talking() override { return !speechFault && AUDIO::_IS_ANY_CONVERSATION_PLAYING(FALSE); }
+    void hush() override { AUDIO::STOP_CURRENT_PLAYING_AMBIENT_SPEECH(me(), 0); }
+    bool speaking() override { return !speechFault && AUDIO::IS_ANY_SPEECH_PLAYING(me()); }
     bool speak(const spots::Line& line) override {
 
         alignas(16) static uint8_t b[0x60];

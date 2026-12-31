@@ -104,11 +104,11 @@ def copy(out, src, ref, count=1):
     return t, o
 
 class Toc:
-    """rows of an archive's table in clear: [{column: (place in the file, size)}]"""
+    """rows of an archive's table in clear: [{column: (place in the file, size)}]; names: (place, how many) of the list of picture names"""
     def __init__(s, d):
         s.d = d; end, = struct.unpack_from('<I', d, 8); na, = struct.unpack_from('<H', d, 0x1A); nb, = struct.unpack_from('<I', d, 0x1C); nc, nt, ne = struct.unpack_from('<HHI', d, 0x20); iw = d[0x2C]
         s.chunks = [struct.unpack_from('<H', d, 0x40 + 8 * i)[0] for i in range(na)]; need(1 not in s.chunks and d[0x2E] >> 1 == 0, 'the table of a new archive is not in clear')
-        b = 0x40 + (na * 8 + 15) // 16 * 16; c = (b + nb + 15) // 16 * 16; cols = [struct.unpack_from('<QIIHHI', d, c + 24 * i) for i in range(nc)]; D = c + 24 * nc; m = nc - nt; E = (D + iw * ne * m + 7) // 8 * 8; T = (end + iw * ne * nt + 7) // 8 * 8; s.rows = []
+        b = 0x40 + (na * 8 + 15) // 16 * 16; s.names = next(((b + o + 8, *struct.unpack_from('<I', d, b + o)) for t, _, o in (struct.unpack_from('<HHI', d, 0x40 + 8 * i) for i in range(na)) if t == 4), None); c = (b + nb + 15) // 16 * 16; cols = [struct.unpack_from('<QIIHHI', d, c + 24 * i) for i in range(nc)]; D = c + 24 * nc; m = nc - nt; E = (D + iw * ne * m + 7) // 8 * 8; T = (end + iw * ne * nt + 7) // 8 * 8; s.rows = []
         for e in range(ne):
             r = {}
             for k, (h, _, o, st, _, _) in enumerate(cols):

@@ -8,6 +8,7 @@
 #include "third_party/minhook/include/MinHook.h"
 #include "overhook.h"
 
+#include "clotheswheel.h"
 #include "nativeshop.h"
 #include "scriptcode.h"
 #include "takeoff.h"
@@ -17,23 +18,28 @@ namespace {
 constexpr uint64_t kNative = 0x3E85540;
 constexpr uint8_t kNativeGame[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x38, 0x83, 0x79, 0x10, 0x00};
 constexpr uint32_t kCalls[] = {0x5E381D, 0x5E4B3B};
+constexpr uint32_t kFilter = 0x7E47FE;
+constexpr uint32_t kUndies = 0x768BC00A, kPants = 0x1D4C528A, kShorts = 0x917311A8;
 constexpr int kMost = 512;
 struct Kit { uint32_t kit, style, category, flags; };
 using NativeFn = void (*)(void*);
 NativeFn g_game = nullptr;
 overhook::Slot g_hook{0x21657BA953693A3Bull, "worn pieces for the page"};
 std::atomic<bool> g_off{false};
+std::atomic<WheelAnswer> g_wheel{nullptr};
 std::atomic<int> g_changed{0};
 std::atomic<uint32_t> g_last[3]{};
 
-bool oursAsks(uint64_t thread) {
+std::atomic<uint32_t> g_under{0};
+
+uint32_t callOf(uint64_t thread) {
     const uint64_t frame = thread ? *reinterpret_cast<const uint64_t*>(thread + 0x48) : 0;
-    if (frame < 0x10000) return false;
+    if (frame < 0x10000) return 0;
     const uint64_t at = *reinterpret_cast<const uint64_t*>(frame), program = *reinterpret_cast<const uint64_t*>(frame + 8);
-    if (program < 0x10000 || *reinterpret_cast<const uint32_t*>(program + 0x10) != scriptcode::kShared) return false;
+    if (program < 0x10000 || *reinterpret_cast<const uint32_t*>(program + 0x10) != scriptcode::kShared) return 0;
     const uint64_t code = *reinterpret_cast<const uint64_t*>(program + 0xE8);
-    for (const uint32_t c : kCalls) if (at == code + c) return true;
-    return false;
+    for (const uint32_t c : kCalls) if (at == code + c) return c;
+    return at == code + kFilter ? kFilter : 0;
 }
 void chosen(const Ped& ped, uint64_t array) {
     if (!array) return;
@@ -48,16 +54,40 @@ void chosen(const Ped& ped, uint64_t array) {
         ++g_changed;
     }
 }
+void withoutUnderwear(uint64_t array) {
+    if (!array) return;
+    const uint32_t n = *reinterpret_cast<const uint32_t*>(array + 8);
+    if (n > uint32_t(kMost) || *reinterpret_cast<const uint32_t*>(array + 0x10) != sizeof(Kit)) return;
+    auto* k = reinterpret_cast<Kit*>(array + 0x28);
+    bool over = false;
+    for (uint32_t i = 0; i < n; ++i) over |= k[i].category == kPants || k[i].category == kShorts;
+    if (!over) return;
+    for (uint32_t i = 0; i < n; ++i)
+        if (k[i].category == kUndies && k[i].kit) g_under = k[i].kit, k[i].kit = 0;
+}
 void onNative(void* call) {
     Ped ped{};
-    bool ours = false;
+    bool ours = false, filter = false;
+    WheelAnswer wheel = nullptr;
     __try {
         if (!g_off.load(std::memory_order_relaxed)) {
-            ours = oursAsks(nativeshop::scriptThread());
-            if (ours) memcpy(&ped, static_cast<uint64_t**>(call)[0], sizeof ped);
+            const uint64_t thread = nativeshop::scriptThread();
+            const uint32_t at = callOf(thread);
+            filter = at == kFilter && nativeshop::styleChosen();
+            ours = at && at != kFilter;
+            if (const WheelAnswer to = g_wheel.load(std::memory_order_acquire); to && !ours && clotheswheel::standsAt(thread, clotheswheel::kAsks)) wheel = to;
+            if (ours || wheel) memcpy(&ped, static_cast<uint64_t**>(call)[0], sizeof ped);
         }
-    } __except (EXCEPTION_EXECUTE_HANDLER) { ours = false; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { ours = filter = false, wheel = nullptr; }
     perf::game(perf::kHookWornPieces, g_game, call);
+    if (wheel) {
+        __try { wheel(ped, static_cast<uint64_t**>(call)[1][0]); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        return;
+    }
+    if (filter) {
+        __try { withoutUnderwear(static_cast<uint64_t**>(call)[1][0]); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        return;
+    }
     if (!ours) return;
     __try { chosen(ped, static_cast<uint64_t**>(call)[1][0]); } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
@@ -87,12 +117,17 @@ void tick() {
         if (getGameVersion() == ws::kGameBuild) hook();
         return;
     }
+    static uint32_t underTold = 0;
+    if (const uint32_t u = g_under.load(); u != underTold) underTold = u, ws::log("wear style: underwear %08X under the trousers no longer holds a style back", u);
     static int told = 0;
     const int n = g_changed.load();
     if (n == told) return;
     if (told < 40) ws::log("worn pieces for the page: %d handed on in the chosen style, last %08X: %08X, not %08X", n - told, g_last[0].load(), g_last[2].load(), g_last[1].load());
     told = n;
 }
+
+void onWheel(WheelAnswer to) { g_wheel.store(to, std::memory_order_release); }
+bool on() { return g_hook.enabled && overhook::works(g_hook); }
 
 void onUnload(bool processExit) {
     if (processExit || !g_hook.enabled) return;

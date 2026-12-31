@@ -54,7 +54,13 @@ def kinds(raw):
     return {k: u32(raw_, at) for k, raw_ in w.pairs(ITEM_MAP).items()}
 
 
-def places(s): return [(t, tuple(path), i) for t in PAGES for b, o, _, path in s.nodes(t) for i in s.entries(b, o)]
+def not_ours(out_tsv):
+    "the game's own clothes the page lists as well (shop/game_page.tsv): they have the game's price and no say in the middle prices of ours"
+    p = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(out_tsv))), 'shop', 'game_page.tsv')
+    return {int(l.split()[0], 16) for l in open(p, encoding='utf-8') if l.strip() and l[0] != '#'} if os.path.isfile(p) else set()
+
+
+def places(s, but=()): return [(t, tuple(path), i) for t in PAGES for b, o, _, path in s.nodes(t) for i in s.entries(b, o) if i not in but]
 
 
 def _own_looks(out_tsv):
@@ -74,7 +80,7 @@ def todo(c, native, P, out_tsv): return {i for _, _, i in P if c.of(i) == [(COST
 
 def plan(src, native, cat, out_tsv):
     """{item: (dollars, rule)} of everything on our pages that is still free and not a gift of the game"""
-    c, n, P, K, O = Costs(rd(src, 'price.zmt')), Costs(rd(native)), places(Shop(rd(src, 'shop.zmt'))), kinds(rd(cat)), outfits(out_tsv)
+    c, n, P, K, O = Costs(rd(src, 'price.zmt')), Costs(rd(native)), places(Shop(rd(src, 'shop.zmt')), not_ours(out_tsv)), kinds(rd(cat)), outfits(out_tsv)
     want = todo(c, n, P, out_tsv); have = {}
     for _, _, i in P:
         if i not in O and i not in have and c.usd(i): have[i] = c.usd(i)
@@ -132,7 +138,7 @@ def check(src, native, cat, out_tsv, out):
     bad = 0
     def ok(what, cond, x=''):
         nonlocal bad; bad += not cond; print('ok  ' if cond else 'BAD ', what, x)
-    res = plan(src, native, cat, out_tsv); a, b, n = Costs(rd(src, 'price.zmt')), Costs(rd(out, 'price.zmt')), Costs(rd(native)); P = places(Shop(rd(src, 'shop.zmt'))); O = outfits(out_tsv)
+    res = plan(src, native, cat, out_tsv); a, b, n = Costs(rd(src, 'price.zmt')), Costs(rd(out, 'price.zmt')), Costs(rd(native)); P = places(Shop(rd(src, 'shop.zmt')), not_ours(out_tsv)); O = outfits(out_tsv)
     left = todo(b, n, P, out_tsv); ok('nothing of ours is free on our pages, but the characters\' own looks', not left, [f'{i:08X}' for i in sorted(left)[:5]])
     key = lambda l: tuple(l.split('\t')[:2]); la, lb = ({key(l): l for l in Price(rd(d, 'price.zmt')).dump()} for d in (src, out))
     diff = {k for k in la.keys() | lb.keys() if la.get(k) != lb.get(k)}; name = next(k[0] for k in la if k[0].startswith('BundleAcquireCosts'))

@@ -21,6 +21,8 @@
 #include "tattoostudio.h"
 #include "vestfill.h"
 #include "vestpress.h"
+#include "wheelbutton.h"
+#include "wheelstyle.h"
 
 namespace vest {
 namespace {
@@ -81,13 +83,23 @@ uint64_t g_lastWorn = 0;
 vestfill::PutOn g_putOn;
 uint64_t g_pageAt = 0;
 
+scriptcode::Patch g_wheel{0x6F30C, 4, {0x4C, 0x0E, 0xA1, 0x51}, {}, false, scriptcode::kGamemodes};
+constexpr uint8_t kWheelVests[4] = {0x4C, 0xD1, 0x1C, 0x51};
+struct Torso { uint32_t item = 0; bool real = false; };
+Torso g_lastTorso[2];
+wheelstyle::Kept g_kept[2];
+bool g_keptRead = false;
+int g_styledTold = 0;
+uint32_t g_wheelTold = 0;
+bool g_wheelBad = false;
+
 bool kitHasTag(uint32_t item) {
     __try {
         return reinterpret_cast<bool (*)(uint32_t, uint32_t, uint32_t)>(g_base + kKitHasTag)(item, kPedAppearance, kVestTag);
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
-uint32_t wornVest(const Ped& p) {
+uint32_t wornVest(const Ped& p, Torso* torso = nullptr) {
     static_assert(sizeof(Ped) == 16);
     alignas(16) uint64_t handle[2];
     memcpy(handle, &p, sizeof handle);
@@ -103,7 +115,10 @@ uint32_t wornVest(const Ped& p) {
             const uint64_t block = *reinterpret_cast<const uint64_t*>(meta + 0x168 + uint64_t(i / 3) * 8);
             const uint64_t kit = *reinterpret_cast<const uint64_t*>(block + uint64_t(i % 3) * 0x28);
             const uint32_t item = *reinterpret_cast<const uint32_t*>(kit + 0x50);
-            if (*reinterpret_cast<const uint32_t*>(kit + 0x54) == kVestCategory && kitHasTag(item)) return item;
+            if (*reinterpret_cast<const uint32_t*>(kit + 0x54) != kVestCategory) continue;
+            const bool real = kitHasTag(item);
+            if (torso) *torso = {item, real};
+            if (real) return item;
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     return 0;
@@ -317,11 +332,11 @@ void keepFor(const Ped* p) {
     g_keepPed.store(ped, std::memory_order_release);
 }
 
-Seen look(const Ped& p) {
+Seen look(const Ped& p, Torso* torso) {
     Seen s;
     const uint64_t inv = (uint64_t)(int64_t)vh::invoke<int32_t>(INV_ID_FROM_PED, p);
     Guid wardrobe;
-    s.vest = wornVest(p);
+    s.vest = wornVest(p, torso);
     if (vh::invoke<bool>(INV_FIND_GUID_AT_SLOT, inv, (uint64_t)4, reinterpret_cast<uint64_t>(&wardrobe)))
         s.owned = vh::invoke<int32_t>(INV_CHILDREN_IN_SLOT, inv, reinterpret_cast<uint64_t>(&wardrobe), (uint64_t)kSlotArmour);
     s.interior = INTERIOR::GET_INTERIOR_FROM_ENTITY(p);
@@ -351,7 +366,7 @@ int marked(const Ped& p, uint32_t vest) {
     takeoff::trueMarks(true);
     const int is = autoadd::markedWorn(vh::invoke<int32_t>(INV_ID_FROM_PED, p), vest, &slot);
     takeoff::trueMarks(false);
-    return is;
+    return is == 1 && takeoff::vestOff(vest) ? 0 : is;
 }
 
 std::atomic<uint64_t> g_pressed{0};
@@ -387,6 +402,97 @@ void tellPress(const Ped& p, uint64_t now, const Seen& s, float a, float before)
     }
 }
 
+std::wstring keptFile() { return ws::moduleDir() + L"WardrobeStudio_vest.txt"; }
+void keptRead() {
+    if (g_keptRead) return;
+    g_keptRead = true;
+    FILE* f = _wfsopen(keptFile().c_str(), L"r", _SH_DENYNO);
+    if (!f) return;
+    wheelstyle::read(f, g_kept);
+    fclose(f);
+    for (int i = 0; i < 2; ++i) if (g_kept[i].item) g_lastTorso[i] = {g_kept[i].item, true};
+}
+void keep(int who, const wheelstyle::Kept& now) {
+    if (g_kept[who] == now) return;
+    g_kept[who] = now;
+    FILE* f = _wfsopen(keptFile().c_str(), L"w", _SH_DENYNO);
+    if (!f) return;
+    wheelstyle::write(f, g_kept);
+    fclose(f);
+}
+void wheelBack() {
+    nativeshop::wheelStyle(0, 0);
+    if (g_wheel.on) scriptcode::restoreOurs(scriptcode::gamemodes(), g_wheel);
+}
+
+wheelbutton::Is g_button = wheelbutton::Is::gone;
+bool g_buttonStuck = false;
+void buttonBack() {
+    if (g_button == wheelbutton::Is::gone) return;
+    const uint64_t program = scriptcode::gamemodes();
+    if (program && !wheelbutton::back(program) && !g_buttonStuck) {
+        g_buttonStuck = true;
+        ws::log("vest: the wear state button on the wheel could NOT be taken out whole: another mod's bytes, left alone");
+    }
+    g_button = wheelbutton::Is::gone;
+}
+void buttonRule(const Ped& p, uint64_t now) {
+    const std::string name = ws::who(p);
+    if (name != "Jason" && name != "Lucia") { buttonBack(); return; }
+    static uint64_t next = 0;
+    if (now < next) return;
+    next = now + 1000;
+    using Is = wheelbutton::Is;
+    const Is is = wheelbutton::step(scriptcode::gamemodes());
+    if (is == Is::gone) return;
+    if (is == Is::in) { if (g_button != Is::putIn) g_button = is; return; }
+    if (is != g_button)
+        ws::log("vest: wear state button on the wheel: %s", is == Is::putIn ? "in" : is == Is::foreign ? "the script is NOT as expected, left alone" : "could NOT be written, left out");
+    g_button = is;
+}
+
+void wheelRule(const Ped& p, const Torso& torso) {
+    const std::string name = ws::who(p);
+    if (name != "Jason" && name != "Lucia") { wheelBack(); return; }
+    const int who = name == "Lucia";
+    keptRead();
+    Torso& last = g_lastTorso[who];
+    if (torso.item) last = torso;
+    if (const int n = nativeshop::wheelStyled(); n != g_styledTold) {
+        g_styledTold = n;
+        ws::log("vest: the wheel put %08X on in the wear style it had (%08X), on the body now %08X", last.item, nativeshop::wheelSaid(), takeoff::wornStyle(p, last.item));
+    }
+    if (torso.item && torso.real) {
+        static uint32_t toldItem = 0, toldStyle = 0;
+        const uint32_t on = takeoff::wornStyle(p, torso.item);
+        if (on && (torso.item != toldItem || on != toldStyle))
+            ws::log("vest: on the body %08X in wear state %08X (remembered %08X), %llu ms", torso.item, on, g_kept[who].item == torso.item ? g_kept[who].style : 0u, static_cast<unsigned long long>(ws::now()));
+        if (on) toldItem = torso.item, toldStyle = on;
+    } else if (!torso.item) {
+        static uint32_t toldOff = 0;
+        if (g_kept[who].style != toldOff) ws::log("vest: off, wear state remembered for the wheel: %08X", g_kept[who].style);
+        toldOff = g_kept[who].style;
+    }
+    if (torso.item && !torso.real) keep(who, {});
+    if (torso.item && torso.real) {
+        const uint32_t style = takeoff::wornStyle(p, torso.item);
+        if (style) keep(who, {torso.item, style});
+        else if (g_kept[who].item != torso.item) keep(who, {torso.item, 0});
+    }
+    if (!last.real || PED::_0xF377EDDFD1720842(p, 1) <= 0 || marked(p, last.item) < 0) { wheelBack(); return; }
+    const uint64_t program = scriptcode::gamemodes();
+    if (!program) return;
+    const bool in = scriptcode::isGame(program, g_wheel) ? scriptcode::put(program, g_wheel, kWheelVests) : g_wheel.on;
+    if (g_kept[who].item == last.item) nativeshop::wheelStyle(last.item, g_kept[who].style);
+    if (in) {
+        if (g_wheelTold != last.item) ws::log("vest: the wheel offers the vest worn last (%08X)", last.item);
+        g_wheelTold = last.item;
+    } else if (!g_wheelBad) {
+        g_wheelBad = true;
+        ws::log("vest: the wheel's script is NOT as expected, left alone: it offers the first owned vest");
+    }
+}
+
 void allowFill(uint64_t now) {
     g_fillFrom = now + kSettle;
     g_fillUntil = now + kFillWindow;
@@ -413,7 +519,7 @@ void early() {
 }
 
 void tick() {
-    if (!cfg::keepVest || !ready()) { keepFor(nullptr); return; }
+    if (!cfg::keepVest || !ready()) { keepFor(nullptr); wheelBack(); buttonBack(); return; }
     takeoff::onVestRecord(&onVestRecord);
     static uint64_t nextTest = 0;
     if (g_copyWorn && ws::now() >= nextTest) {
@@ -432,6 +538,7 @@ void tick() {
     _UNNAMED::_0xA695E3A53E47CFC5(p, kEmptyVestEvent);
 
     const uint64_t now = ws::now();
+    buttonRule(p, now);
     const bool dead = ENTITY::IS_ENTITY_DEAD(p);
     if (!g_havePed || memcmp(&p, &g_ped, sizeof p) != 0) {
         ws::log("vest: new player character (%s)", ws::who(p).c_str());
@@ -453,7 +560,9 @@ void tick() {
     if (dead || now < g_nextLook) return;
     g_nextLook = now + kLookEvery;
 
-    const Seen s = look(p);
+    Torso torso;
+    const Seen s = look(p, &torso);
+    wheelRule(p, torso);
     const float a = armour(p);
     tellStopped(a);
     tellPress(p, now, s, a, g_armour);
@@ -497,6 +606,8 @@ void tick() {
 void onUnload(bool processExit) {
     if (processExit) return;
     takeoff::onVestRecord(nullptr);
+    wheelBack();
+    buttonBack();
     g_keepPed = 0;
     if (g_offHook.enabled) {
         if (overhook::covered(g_offHook)) {

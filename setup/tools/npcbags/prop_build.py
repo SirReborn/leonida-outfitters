@@ -13,8 +13,19 @@ INNER, ENTRY, LISTS = '93159f61256ff5ae', 'data/ws_npc_bags', ('data/ws_npc_bag_
 META = (('changesets/ccs_core_metaped.meta', b'<filename>$(target)/packs/base/models/metapeds_b.rpf</filename>', [(ENTRY + '.rpf', None)]),
         ('changesets/ccs_core_metaped_nonrpf.meta', b'<filename>$(target)/packs/base/models/metapeds_b</filename>', [(x, 'METAPED_ASSETS') for x in LISTS]))
 LOW = getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0)
-def run(*a, exe):
-    r = subprocess.run([str(x) for x in a], capture_output=True, creationflags=LOW, env={**os.environ, 'GAME_EXE': exe})
+def shapes(vicerpf, exe, game, work, text, say):
+    """hats of ours hold the hair under them (hat_shapes.py): text(list name) -> the list as it is now. -> ([[entry, archive]], list name, new list, entries it adds: archives, map, a file for each own shape) or None"""
+    try:
+        import hat_shapes as S
+        with open(os.path.join(HERE, 'hats.json'), encoding='utf-8') as f: names = set(json.load(f)['hats'])
+        none = names - {x[0] for x in S.table()}
+        if none: say(f'  hair under hats: no shape for {", ".join(sorted(none))}')
+        got = S.archives(run, vicerpf, WSSIGN, exe, game, work, names)
+        if got: t = S.listed(text(S.META[0]), [x[0] for x in got]); say(f'  hair under hats: {len(S.table(names))} hat models hold it'); return got, S.META[0], t, len(got) + 1 + sum(1 for x in S.table(names) if x[2])
+    except (ImportError, RuntimeError, OSError, ValueError, KeyError) as e: say(f'  hair under hats: left out ({e})')
+    return None
+def run(*a, exe, cwd=None):
+    r = subprocess.run([str(x) for x in a], capture_output=True, creationflags=LOW, cwd=cwd, env={**os.environ, 'GAME_EXE': exe})
     if r.returncode: raise RuntimeError((r.stderr or r.stdout).decode('utf8', 'replace').strip()[-600:])
     return r.stdout
 def listed(old, before, add):
@@ -40,7 +51,12 @@ def make(vicerpf, exe, game, work, say, only=None):
                 args.append(f'{h}:{pat[s]}={p}={shells[s][1]}')
         m = r['maps']; maps.append((int(m['1e77bf4c'], 16), name64(f'ws_bag_{k}_muv_m'), {0x179EB44A: int(m['c6f46e79'], 16), 0x4CF41EF4: int(m['739e3d0d'], 16)})); made.append(k)
     if not made: raise B.Unknown('no bag could be made')
-    out = os.path.join(work, 'ws_npc_bags.rpf'); run(WSSIGN, 'make', f'{game}/packs.rpf', INNER, out, *args, exe=exe); files = []
+    if os.path.isfile(os.path.join(HERE, 'hats.json')): import hat_add; hat_add.into(cat, work, args, models, say)      # hats modelled by us: same archive, same list
+    if os.path.isfile(os.path.join(HERE, 'boots.json')): import boot_add; boot_add.into(cat, work, args, models, say)    # boots modelled by us: same archive, same list
+    out = os.path.join(work, 'ws_npc_bags.rpf'); full = os.path.abspath(work) + os.sep      # one line for all models: bare names, the tool runs in the folder. Windows takes 32,767 characters
+    for i, x in enumerate(args):      # short file names: the line holds one entry for each model file, Windows takes 32,767 characters
+        h, p = x.split('=', 1); p, v = p.rsplit('=', 1); q = os.path.join(work, '%x' % i); os.replace(p, q); args[i] = f'{h}={q}={v}'
+    run(WSSIGN, 'make', os.path.abspath(f'{game}/packs.rpf'), INNER, os.path.abspath(out), *(a.replace('=' + work + os.sep, '=').replace('=' + full, '=') for a in args), exe=exe, cwd=full); files = []
     for name, d in zip(LISTS, (R.models(cat(f"packs.rpf/{J['patterns']['models']}.zmt"), models), R.maps(cat(f"packs.rpf/{J['patterns']['maps']}.zmt"), maps))):
         p = os.path.join(work, 'lists', *(name + '.zmt').split('/')); os.makedirs(os.path.dirname(p), exist_ok=True); files.append(p)
         with open(p, 'wb') as f: f.write(d)
@@ -54,14 +70,18 @@ def into(vicerpf, exe, game, data, common, work, say=print, only=None):
             want[h] = listed(t, before, add); p = os.path.join(lists, *name.split('/')); os.makedirs(os.path.dirname(p), exist_ok=True)
             with open(p, 'wb') as f: f.write(want[h])
         rpf, files, made, n = make(vicerpf, exe, game, work, say, only)
+        hold = shapes(vicerpf, exe, game, os.path.join(work, 'shapes'), lambda x: run(vicerpf, 'cat', '--exe', exe, f'{common}/{name64(x):016x}', exe=exe), say)
+        if hold:
+            want['%016x' % name64(hold[1])] = hold[2]; more += 1
+            with open(os.path.join(lists, *hold[1].split('/')), 'wb') as f: f.write(hold[2])
         run(vicerpf, 'repack', '--exe', exe, '--out', c2, common, lists, exe=exe)
         for h, t in want.items():
             if run(vicerpf, 'cat', '--exe', exe, f'{c2}/{h}', exe=exe) != t: raise RuntimeError('a list reads back differently')
-        run(WSSIGN, 'add', data, d2, f'{ENTRY}={rpf}', *(f'{n}.zmt={p}' for n, p in zip(LISTS, files)), exe=exe)      # checks itself: rows where the game's search finds them, all other entries byte for byte the same
+        run(WSSIGN, 'add', data, d2, f'{ENTRY}={rpf}', *(f'{n}.zmt={p}' for n, p in zip(LISTS, files)), *(f'{e}={p}' for e, p in (hold[0] if hold else [])), exe=exe)      # checks itself: rows where the game's search finds them, all other entries byte for byte the same
     except (B.Unknown, RuntimeError, OSError, ValueError, KeyError, AssertionError) as e:
         say(f'  bags of the street: left out ({e})'); shutil.rmtree(work, ignore_errors=True); return {'data': 0, 'common': 0, 'bags': []}
     os.replace(d2, data); os.replace(c2, common); shutil.rmtree(work, ignore_errors=True); say(f'  bags of the street: {len(made)} bags, {n} models')
-    return {'data': 3 + n, 'common': more, 'bags': made}
+    return {'data': 3 + n + (hold[3] if hold else 0), 'common': more, 'bags': made}
 if __name__ == '__main__':      # prop_build.py <vicerpf> <exe> <game> <data.rpf> <common.rpf> <work folder> <result.json>: own process, so that no other psin.py or bag module is in the way
     if len(sys.argv) != 8: sys.exit(__doc__)
     done = into(*sys.argv[1:7])

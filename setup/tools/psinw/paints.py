@@ -3,7 +3,7 @@
     python -I paints.py write <game decoration_presets.zmt> <paints.tsv> <out.zmt>
     python -I paints.py check <game decoration_presets.zmt> <paints.tsv> <out.zmt>     reads both files back; exit 1 = not as the list says
 
-paints.tsv: our name <tab> the game's paint it is taken from <tab> numbers of the layers that stay, with spaces.   id of a paint = joaat(our name)
+paints.tsv: our name <tab> the game's paint it is taken from <tab> numbers of the layers that stay, with spaces (* = all) <tab> the worn part it is painted on (nothing = as in the game).   id of a paint = joaat(our name)
 Why a file of its own: the game's store of paints (exe 0x8F02DD8, file type DECORATION_PRESETS_FILE = 0x1E4) ADDS the rows of every such file to the
 ones it has, sorts them and drops doubles (0x56E4C60). So our pack brings a small file and the game's own stays as it is. NEVER take that file
 back while the game runs: the store's unload (0x25CB170) empties the whole list, the game's paints too.
@@ -24,8 +24,8 @@ def joaat(s):
 def wanted(path):
     out = []
     for l in open(path, encoding='utf-8'):
-        if l.strip() and l[0] != '#': n, src, lay = l.rstrip('\n').split('\t')[:3]; out.append((joaat(n), int(src, 16), [int(x) for x in lay.split()]))
-    if not out or len({k for k, _, _ in out}) != len(out): sys.exit('BAD: the list is empty or names a paint twice')
+        if l.strip() and l[0] != '#': n, src, lay, part = (l.rstrip('\n').split('\t') + [''])[:4]; out.append((joaat(n), int(src, 16), None if lay == '*' else [int(x) for x in lay.split()], int(part or '0', 16)))
+    if not out or len({x[0] for x in out}) != len(out): sys.exit('BAD: the list is empty or names a paint twice')
     return out
 
 
@@ -49,14 +49,14 @@ def parts(p, at):
 def make(p, want):
     "(rows, layers, links) as they must stand in our file; the references in the rows are filled in by write()"
     P, out = rows(p), []
-    for k, src, use in want:
+    for k, src, use, part in want:
         if k in P: sys.exit(f'BAD: the game has a paint {k:08X} itself')
         if src not in P: sys.exit(f'BAD: the game has no paint {src:08X}')
-        (tl, lay), (tk, link) = parts(p, P[src]); b, o = P[src]; assert len(lay) == len(link) and max(use) < len(lay), f'{src:08X}: other layers'
+        (tl, lay), (tk, link) = parts(p, P[src]); b, o = P[src]; use = list(range(len(lay))) if use is None else use; assert len(lay) == len(link) and max(use) < len(lay), f'{src:08X}: other layers'
         L, K = [lay[i] for i in use], [link[i][:8] + struct.pack('<Q', j) + link[i][16:] for j, i in enumerate(use)]
         assert all(u32(link[i], 8) == i for i in use), f'{src:08X}: the layers are not numbered as expected'
         assert not any(x[0x110:0x120].strip(b'\0') for x in L) and not any(x[16:].strip(b'\0') for x in K), f'{src:08X}: a layer has a list of its own'
-        r = bytearray(p.bdata[b][o:o + REC]); struct.pack_into('<I', r, 4, k); assert u64(r, 0xC0) == 0; out.append((k, r, L, K, tl, tk))
+        r = bytearray(p.bdata[b][o:o + REC]); struct.pack_into('<I', r, 4, k); part and struct.pack_into('<I', r, 0x6C, part); assert u64(r, 0xC0) == 0; out.append((k, r, L, K, tl, tk))
     return sorted(out, key=lambda x: x[0])
 
 

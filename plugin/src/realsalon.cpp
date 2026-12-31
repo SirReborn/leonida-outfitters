@@ -12,6 +12,7 @@
 #include "config.h"
 #include "feet.h"
 #include "handview.h"
+#include "homewardrobe.h"
 #include "nativeshop.h"
 #include "pagecall.h"
 #include "salon.h"
@@ -219,7 +220,7 @@ void tick() {
     if (g_state == kIdle || g_state == kWait) {
         if (!cfg::realSalonViews || now - g_polledAt < kPollMs) return;
         g_polledAt = now;
-        if (nativeshop::busy() || salon::busy() || tattoopage::busy()) {
+        if (nativeshop::busy() || homewardrobe::busy() || salon::busy() || tattoopage::busy()) {
             if (g_state == kIdle) ws::detail("real salon: a page of our own is up: nothing to do");
             return void(g_state = kWait);
         }

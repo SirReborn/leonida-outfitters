@@ -3,6 +3,7 @@
 #include "common.h"
 
 namespace cfg {
+extern bool updateCheck;
 extern bool nativeShopTeleport;
 
 extern bool pages;
@@ -15,7 +16,7 @@ extern bool mouseZoom;
 extern bool zoomPresets;
 extern bool realSalonViews;
 extern bool viewAgain;
-extern bool leftHandView;
+extern int leftHandView;
 extern bool turnKeysBlock;
 
 extern bool turnKeysGuard;
@@ -32,11 +33,20 @@ extern bool hideBody;
 extern bool ownLashes;
 extern bool salonWords;
 extern bool noFiller;
+extern bool savedOutfits;
+extern bool storeGoods;
+extern int storeCircles;
+extern bool vaultWatches;
+extern bool storeStaff;
+extern bool storeVehicles;
+extern bool storeStaffReports;
 extern bool takeOffAll;
 extern bool mannequinHeads;
 extern bool helmetsStay;
 extern bool ownWorn;
 extern bool wearAnything;
+extern int clothesWheel;
+extern int shoulderHolster;
 extern bool ringCamera;
 extern bool tattooReplace;
 extern bool keepSaved;

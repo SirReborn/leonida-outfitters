@@ -43,7 +43,9 @@ struct Toast {
     uint64_t until;
     LONG64 key;
     uint64_t born;
+    int slots = 1;
 };
+inline LONG64 slotKey(LONG64 key, int j) { return key | (LONG64(j) << 48); }
 std::mutex g_toastLock;
 
 std::deque<Toast> g_toasts;
@@ -107,19 +109,20 @@ void drawToasts() {
     const bool shared = toastboard::board() != nullptr;
     const auto places = toastboard::places(toastboard::WardrobeStudio);
     int local = 0;
-    for (auto it = g_toasts.rbegin(); it != g_toasts.rend(); ++it, ++local) {
+    for (auto it = g_toasts.rbegin(); it != g_toasts.rend(); local += it->slots, ++it) {
         int place = shared ? -1 : local;
         for (const auto& p : places)
-            if (p.first == it->key) { place = p.second; break; }
+            for (int j = 0; j < it->slots; ++j)
+                if (p.first == slotKey(it->key, j) && (place < 0 || !shared || p.second < place)) place = p.second;
         if (place < 0) continue;
         const uint64_t left = it->until - t, age = t - it->born;
         const float in = age < TOAST_IN_MS ? float(age) / float(TOAST_IN_MS) : 1.f;
         const float ease = 1.f - (1.f - in) * (1.f - in);
         const float fade = std::min(ease, left < TOAST_FADE_MS ? float(left) / float(TOAST_FADE_MS) : 1.f);
-        toaststyle::draw(it->text, place, ease, fade);
+        toaststyle::drawWrapped(it->text, place, ease, fade);
     }
     if (pgLive) {
-        int place = shared ? -1 : int(g_toasts.size());
+        int place = shared ? -1 : local;
         for (const auto& p : places)
             if (p.first == kProgressKey) { place = p.second; break; }
         if (place < 0) return;
@@ -277,23 +280,25 @@ void pagePrompt(const char* words, const char* key) {
     drawPrompt(promptRight(s, W, H), promptMiddle(s, H) - std::round(PROMPT_ABOVE * s), s, W, H, words, key, 0, 1.f);
 }
 
-void toast(const std::string& msg) {
+void toast(const std::string& msg) { toastFor(msg, TOAST_MS); }
+void toastFor(const std::string& msg, uint64_t ms) {
     if (msg.empty()) return;
     toaststyle::logoTexture = &logoTexture;
     std::lock_guard<std::mutex> lock(g_toastLock);
     static const bool boardCleared = (toastboard::clearOwner(toastboard::WardrobeStudio), true);
     (void)boardCleared;
     if (!g_toasts.empty() && g_toasts.back().text == msg) {
-        g_toasts.back().until = ws::now() + TOAST_MS;
-        toastboard::refresh(toastboard::WardrobeStudio, g_toasts.back().key, LONG64(TOAST_MS));
+        g_toasts.back().until = ws::now() + ms;
+        for (int j = 0; j < g_toasts.back().slots; ++j) toastboard::refresh(toastboard::WardrobeStudio, slotKey(g_toasts.back().key, j), LONG64(ms));
         return;
     }
     while (int(g_toasts.size()) >= TOAST_MAX) {
-        toastboard::drop(toastboard::WardrobeStudio, g_toasts.front().key);
+        for (int j = 0; j < g_toasts.front().slots; ++j) toastboard::drop(toastboard::WardrobeStudio, slotKey(g_toasts.front().key, j));
         g_toasts.pop_front();
     }
-    g_toasts.push_back({msg, ws::now() + TOAST_MS, ++g_toastKey, ws::now()});
-    toastboard::add(toastboard::WardrobeStudio, g_toastKey, LONG64(TOAST_MS));
+    const int slots = std::clamp(toaststyle::slotsFor(msg), 1, 4);
+    g_toasts.push_back({msg, ws::now() + ms, ++g_toastKey, ws::now(), slots});
+    for (int j = 0; j < slots; ++j) toastboard::add(toastboard::WardrobeStudio, slotKey(g_toastKey, j), LONG64(ms));
 }
 
 void progress(const std::string& text, float done, const std::string& widest) {

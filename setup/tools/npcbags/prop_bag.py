@@ -28,7 +28,7 @@ def dot(a, b): return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 # ---- the packed directions of a point ----
 def unoct(a, b, top):
     x, y = a / top * 2 - 1, b / top * 2 - 1; z = 1 - abs(x) - abs(y)
-    if z < 0: x, y = x + math.copysign(z, x), y + math.copysign(z, y)
+    if z < 0: x, y = x - math.copysign(-z, x), y - math.copysign(-z, y)      # looks down: folded back toward the middle, as in every model of the game
     return norm((x, y, z))
 def duff(n):
     g = math.copysign(1., n[2]); k = -1 / (g + n[2]); return (1 + g * n[0] * n[0] * k, g * n[0] * n[1] * k, -g * n[0]), (n[0] * n[1] * k, g + n[1] * n[1] * k, -n[1])

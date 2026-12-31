@@ -5,6 +5,7 @@ Way of writing: tools/storesign/sign_model.py; its layout follows VISE's drawabl
 import math, struct
 from gamefile import joaat, name64, need
 SYS, GFX = 0x50000000, 0x60000000; TINT, DIFF = 0x2C8D7182, 0xC8E8C282; BITS = (24, 24, 16)
+PICTURES, SURFACE, NO_PICTURE = 0x97C27D974803FFEC, 0xD07A10F04686160D, 0x5D7A3A87CC19967D      # columns of an archive's table; the game's stand-in, which its own rows never name
 def u16(d, o): return struct.unpack_from('<H', d, o)[0]
 def u32(d, o): return struct.unpack_from('<I', d, o)[0]
 def u64(d, o): return struct.unpack_from('<Q', d, o)[0]
@@ -20,6 +21,18 @@ def shaders(S):
             if o is not None and ptr(S, o + 0x30) is not None: rec[h] = ptr(S, o + 0x30); tex[h] = u64(S, rec[h] + 8)
         out.append(dict(at=s, name=u32(S, s), tex=tex, rec=rec, nt=nt, n=n, table=bytes(S[t:t + 8 + 8 * n])))
     return out
+def own_row(S):
+    """fix for the archive of the shell, whose row is a copy of a stock model's: the row names the pictures this model uses, and carries the
+    surface numbers of the part with the largest box, as the rows of the game do. The list of names keeps its length: ours take the place of the pattern's"""
+    sp = lambda o: u64(S, o) - SYS
+    def fix(t, d):
+        need(len(t.rows) == 1 and t.names, 'the table of the shell is not as expected'); row = t.rows[0]; at, n = t.names; own = sorted({x for s in shaders(S) for h, x in s['tex'].items() if h != TINT and x != NO_PICTURE})
+        p = row[PICTURES][0]; o, k = struct.unpack_from('<II', d, p); k, wide = k & 0x1FFFFFFF, k >> 29; need(k == len(own) and wide == 2, 'the picture list of the pattern model is not as expected')
+        old = struct.unpack_from(f'<{n}Q', d, at); used = {old[i] for i in struct.unpack_from(f'<{k}H', d, p + o)}; free = sorted((x for x in old if x not in own), key=lambda x: x in used)
+        new = sorted(own + free[:n - k]); struct.pack_into(f'<{n}Q', d, at, *new); struct.pack_into(f'<{k}H', d, p + o, *(new.index(x) for x in own))
+        m = sp(sp(sp(0x50))); box = [struct.unpack_from('<8f', S, sp(m + 0x18) + 32 * (i + 1)) for i in range(u16(S, m + 0x10))]; big = max(range(len(box)), key=lambda i: math.prod(box[i][4 + j] - box[i][j] for j in range(3)))
+        p = row[SURFACE][0]; o, k = struct.unpack_from('<II', d, p); need(k == 4, 'the surface numbers of the pattern model are not as expected'); at = sp(sp(0xB0)) + 16 * big; d[p + o:p + o + 16] = S[at:at + 16]
+    return fix
 def clusters(pos, tris):
     """groups of at most 128 triangles and 128 points, each with a ball around it (no facing cone: 0 = always drawn)"""
     out = []; refs, loc, cur = [], {}, []
