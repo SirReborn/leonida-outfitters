@@ -182,10 +182,10 @@ void tick() {
                     for (int i = 0; i < g_n; ++i) if (g_near[i] < kCount) g_near[k++] = g_near[i];
                     g_n = k;
                 }
-                if (g_n && !mayOffer(p)) g_n = 0;
+                if (g_n && !(storeThere() && mayOffer(p))) g_n = 0;
             } else g_at = spotOf(at, g_prompt.spot(), w);
             if (g_at >= kCount && !(storeThere() && shopOpen(p))) g_at = -1;
-            if (g_at >= 0 && !mayOffer(p)) g_at = -1;
+            if (g_at >= 0 && !(storeThere() && mayOffer(p))) g_at = -1;
         }
         g_lookAt = now + next;
     } else if (g_at < 0 && !g_n) {

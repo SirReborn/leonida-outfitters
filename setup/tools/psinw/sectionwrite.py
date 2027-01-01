@@ -21,6 +21,9 @@ from tabwrite import joaat, GRID, NODE_T, ENTRY_T, REF_T
 LIST = 0xB9FDE434
 TEXT = os.environ['WS_GAME_TEXT']   # ws-setup: the game's text tables as JSON, converted from the player's game
 
+# the sections of the table by the ids of their menu nodes: another mod may have changed the game's words (a translation), never these
+SECTION_KEYS = {(0xBCBE8C8A, 0x70A02003): 'Footwear / Boots'}
+
 def main():
     if len(sys.argv) < 6: sys.exit(__doc__)
     s = Shop(open(sys.argv[1], 'rb').read()); B = s.p.bdata
@@ -40,7 +43,7 @@ def main():
         while i not in names and i in like and i not in seen: seen.add(i); i = like[i]
         return names.get(i, '')
     text = {}
-    for f in glob.glob(os.path.join(TEXT, '**', '*.json'), recursive=True):
+    for f in glob.glob(os.path.join(glob.escape(TEXT), '**', '*.json'), recursive=True):
         if 'shop_menu' in f or 'global' in f:
             for k, v in json.load(open(f, encoding='utf-8')).items():
                 if re.fullmatch(r'0x[0-9A-Fa-f]{8}', k): text.setdefault(int(k, 16), v)
@@ -54,16 +57,17 @@ def main():
     for mid in sorted(s.wardrobe_menus()):
         if mid not in menus or mid not in maps: continue
         moved = {}
-        todo = [(n, []) for n in s.node_refs(menus[mid][0], menus[mid][1] + MENU_NODES)]
+        todo = [(n, [], ()) for n in s.node_refs(menus[mid][0], menus[mid][1] + MENU_NODES)]
         seen = set()
         while todo:
-            n, path = todo.pop()
+            n, path, ids = todo.pop()
             if n in seen: continue
             seen.add(n)
             p = path + [text.get(key(n), f'[{key(n):08X}]')]
             kids = s.node_refs(n[0], n[1] + NODE_KIDS)
-            todo += [(k, p) for k in kids]
-            sec = ' / '.join(p[1:])     # without the top "Wardrobe"
+            ids += (key(n),)
+            todo += [(k, p, ids) for k in kids]
+            sec = SECTION_KEYS.get(ids[1:]) or ' / '.join(p[1:])     # without the top "Wardrobe"
             if sec not in rows: continue
             found.add(sec)
             ents = [s.raw(e, ENTRY_SZ) for e in s.elems(n[0], n[1] + NODE_ITEMS, ENTRY_SZ)]

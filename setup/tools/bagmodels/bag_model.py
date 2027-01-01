@@ -7,6 +7,8 @@ What it does to a point, by its height h and its depth d behind the body's middl
   bag       (behind the back; only the models that hung on the hips) stiff on Spine5, where the game hangs its backpack prop
   shoulder  (strap over the shoulder) moves like the skin under it: the weights of the nearest points of the player's bare body, and
             is lifted, thickness kept, until its underside is LIFT above that skin
+  back      (strap on the shoulder blades, only where asked for) the same: the blades slide under a strap that hangs on the spine
+  garment   (shoulder holster) hangs on bones only some tops bring along; each is swapped for the skin's bones at the place where it sits
   rest      keeps its bones; in those models the share of hip, thigh and lowest spine goes to Spine3
   between them smooth changes, so nothing tears.
   chest     (woman, models marked `chest`) over the breast it takes a share of the breast bones, as the game's own far level and its vests
@@ -61,6 +63,7 @@ MAN.cut, WOMAN.cut = (.45, .50, (.05, .09), (.10, .15)), (.35, .40, (.015, .05),
 MAN.shoulder, WOMAN.shoulder = (.41, .48), (.31, .38)      # strap: height where the skin begins to count, where it counts alone
 MAN.chest, WOMAN.chest = (.29, .34), (.19, .24)            # the two-strap packs: height from which a strap that is in the skin is lifted (weights stay)
 MAN.box, WOMAN.box = (.26, .14), (.16, .14)                # skin that is looked at: above this height, not deeper than this
+BLADE = (.17, .24), (.0, .03), (.016, .034), (.14, .165)   # strap on the back: height, depth, distance from the skin, distance from the middle
 LIFT, SPREAD = .009, (.015, .045)      # wanted height over the skin; a lift is felt in full up to the first distance, no more from the second
 
 def ramp(x, a, b): x = min(max((x - a) / (b - a), 0), 1); return x * x * (3 - 2 * x)
@@ -232,12 +235,22 @@ class Skin:
             for h, x in at[p].items():
                 if h in BREAST: b[BREAST[h]] = b.get(BREAST[h], 0) + x
 
-def rebuild(src, virt, body, stiff, skin, sha=None, chest=False):
+def rebuild(src, virt, body, stiff, skin, sha=None, chest=False, blades=False, garment=None):
     """-> the new file. body MAN / WOMAN; stiff: the bag goes on Spine5 and nothing on the hips; skin: Skin of the bare body;
-    chest: levels without breast bones of their own get them"""
+    chest: levels without breast bones of their own get them; blades: the back straps move like the skin under them, all the way down (the same levels);
+    garment: {garment bone: {bone of the skin: share}}, then nothing else is changed"""
     if sha and hashlib.sha256(src).hexdigest() != sha: raise Unknown('not the model this was made for')
     d = bytearray(src)
     for g in parts(src, virt):
+        if garment is not None:
+            if not any(h in garment for h in g.bones): continue      # the far levels hang on the body already
+            new = []
+            for w in g.weights:
+                o = {}
+                for h, x in w.items():
+                    for k, y in garment.get(h, {h: 1}).items(): o[k] = o.get(k, 0) + x * y
+                new.append(o)
+            g.put_weights(d, new); continue
         over = chest and not any(h in BREAST and h != BREAST_ROOT[0] and h != BREAST_ROOT[1] for h in g.bones)
         if stiff:
             try: back, middle = (next(b for b in want if b in g.bones) for want in (BACK, MIDDLE))
@@ -252,6 +265,10 @@ def rebuild(src, virt, body, stiff, skin, sha=None, chest=False):
                 w = o
             s = ramp(p[2], *body.shoulder) * (1 - r)
             l = max(s, ramp(p[2], *body.chest) * (1 - r) * (1 - ramp(abs(p[0]), .14, .165))) if stiff else s      # not at the side: the arm swings there
+            e = 0
+            if blades and over and p[1] > BLADE[1][0] and p[2] > BLADE[0][0]:
+                h, n, b = skin.under(p); e = ramp(p[2], *BLADE[0]) * ramp(p[1], *BLADE[1]) * (1 - ramp(h, *BLADE[2])) * (1 - ramp(abs(p[0]), *BLADE[3]))
+                s, l = max(s, e), max(l, e)
             if l > 0:
                 h, n, b = skin.under(p); foot = tuple(p[k] - h * n[k] for k in range(3)); on[i] = (l, n, foot)
                 if h < LIFT: need.append((LIFT - h, foot))

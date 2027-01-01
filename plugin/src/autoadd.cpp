@@ -297,6 +297,41 @@ std::vector<uint32_t> g_outfits;
 size_t g_outfitAt = 0;
 int g_outfitNone = 0, g_outfitHidden = 0, g_outfitSet = 0, g_outfitTold = -1;
 
+constexpr uint32_t kSalonLooks[] = {
+#include "salonlooks.inc"
+};
+size_t g_salonAt = 0;
+int g_salonSet = 0;
+
+constexpr uint32_t kSignature[] = {
+#include "signature.inc"
+};
+bool signatures(uint64_t base) {
+    int set = 0;
+    bool shut = false;
+    for (const uint32_t id : kSignature) {
+        uint8_t before = 0;
+        const int r = unlockOne(base, id, &before);
+        if (r < 0) { g_unlockState = -1; ws::log("signature styles: FAULT (caught) at %08X: off until restart", id); return false; }
+        set += r, shut |= r && id == kSignature[0];
+    }
+    if (set) ws::log("signature styles: %d opened%s (not written to the save)", set, shut ? ", the Signature tabs were shut" : "");
+    return true;
+}
+
+bool salonSlice(uint64_t base) {
+    for (size_t k = 0; k < kUnlockPerTick && g_salonAt < std::size(kSalonLooks); k++, g_salonAt++) {
+        uint8_t before = 0;
+        const int r = unlockOne(base, kSalonLooks[g_salonAt], &before);
+        if (r < 0) { g_unlockState = -1; ws::log("salon looks: FAULT (caught) at %08X: off until restart", kSalonLooks[g_salonAt]); return false; }
+        g_salonSet += r;
+    }
+    if (g_salonAt < std::size(kSalonLooks)) return false;
+    if (g_salonSet) ws::log("salon looks: %d of ours were hidden by the save and show again (of %d)", g_salonSet, (int)std::size(kSalonLooks));
+    g_salonAt = 0, g_salonSet = 0;
+    return true;
+}
+
 bool outfitSlice(uint64_t base) {
     for (size_t k = 0; k < kUnlockPerTick && g_outfitAt < g_outfits.size(); k++, g_outfitAt++) {
         const uint32_t id = g_outfits[g_outfitAt];
@@ -336,7 +371,9 @@ void unlockPass() {
         if (g_unlockLogged < 200) { g_unlockLogged++; ws::detail("unlock: %08X flags %02X -> unlocked", g_pieces[g_unlockAt].id, before); }
     }
     if (g_unlockAt < g_pieces.size()) return;
-    if (!outfitSlice(base)) return;
+    if (!g_salonAt && !outfitSlice(base)) return;
+    if (!salonSlice(base)) return;
+    if (!signatures(base)) return;
     if (g_unlockSet) ws::log("unlock: %d locked pieces of our outfits unlocked (not written to the save)", g_unlockSet);
     g_unlockAt = 0, g_unlockSet = 0;
     g_unlockNext = ws::now() + kUnlockEvery;

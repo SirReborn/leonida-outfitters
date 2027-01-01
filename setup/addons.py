@@ -65,7 +65,7 @@ def current(edition, ini, kept):
             out[g['id']] = fit[0] if fit else OWN
         else:
             for o in g['options']:
-                if o.get('ini'): out[o['id']] = all(same(now(k), v[1]) for k, v in o['ini'].items())
+                if o.get('ini') and not (o.get('leave_out') and isinstance(kept.get(o['id']), bool) and all(ini(k) in (None, '') for k in o['ini'])): out[o['id']] = all(same(now(k), v[1]) for k, v in o['ini'].items())
                 elif isinstance(kept.get(o['id']), bool): out[o['id']] = kept[o['id']]
     return out
 

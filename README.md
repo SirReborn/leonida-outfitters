@@ -35,9 +35,12 @@ Keep the extracted folder: you need it to remove the mod.
 - **A mod loader, already installed:** [ViceHook](https://github.com/0x000NULL/vicehook), or the copy that comes with
   Kerosene. Both are a file named `ViceHook.dll` in your `mods` folder, and only one may be there. The loader is not in
   the download. If it is missing, Install.bat opens the right folder so you can put it in.
-- **Or [VISE](https://github.com/letilav0/VISE/releases) 1.0.0 or newer.** Tested up to 1.2.5. VISE 0.9.10, 0.9.8, 0.9.1 and 0.8.0 work too. Please do not use 0.9.0:
+- **Or [VISE](https://github.com/letilav0/VISE/releases) 1.0.0 or newer.** Tested up to 1.2.5. With 1.2.6 some players' games freeze or crash: use 1.2.5, unless you play on CNF. VISE 0.9.10, 0.9.8, 0.9.1 and 0.8.0 work too. Please do not use 0.9.0:
   with it, a click on the Leonida Outfitters row in the pause menu may do nothing. Newer versions are not tested yet. The oldest
   version that works is 0.6.2.
+- **On CNF 2 (`cnf.exe`)** you need VISE 1.2.6 or newer, installed in the folder `bin` beside `cnf.exe`. A `ViceHook.dll` in `mods` does
+  nothing there. Flat hair and wrong colors on the clothing and tattoo tiles are faults of CNF itself: they are there without mods too.
+- **The game freezes or crashes just after loading, with VISE?** Write `frame_gen_compat = safe` in `vise.ini`.
 - When VISE is the loader, our plugin files go into VISE's `plugins` folder. If a real `ViceHook.dll` is also in `mods`, the
   two loaders compete: the files stay in `mods` for ViceHook and VISE adds the row. If the row does nothing with both
   installed, remove ViceHook and run Install.bat again so that VISE is the only loader. Do not copy VISE's own

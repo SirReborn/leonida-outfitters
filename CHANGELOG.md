@@ -9,6 +9,32 @@ them here, under "Fixed" ("these pieces can now be worn properly"), with each pi
 
 ## [Unreleased]
 
+## [2.4.2] - 2027-01-01
+
+### Added
+- Added support for CNF 2 (`cnf.exe`). It needs VISE 1.2.6 or newer, installed beside `cnf.exe`.
+- Added "Hidden outfits" to the add-ons in the installer (both Immersive versions). Turn it off if you do not want to find outfits around the map.
+
+### Fixed
+- Fixed hairstyles, tattoos and other salon looks missing from the Salon and Tattoo Parlor pages with some saves.
+- Fixed the game's Signature hairstyles and facial hair missing from our Salon page.
+- Fixed the Signature tabs staying closed in every salon with some saves.
+- Fixed the two watches in the vault of the Decor District store having no prompt, so nobody could buy them there.
+- Fixed the cashier and the manager missing from the Decor District store.
+- Fixed the hole at the top of the back when Jason wears the Crew T-Shirt with Body Armor Black, in Wear Styles 1 and 2.
+- Fixed the back straps of the Tactical Chest Rig sinking into Lucia's back.
+- Fixed the back straps of the Shoulder Holster sinking into Lucia's back when she wears it over a sports bra.
+- Fixed the wardrobe at home opening slowly with many pieces.
+- Fixed taking off one piece also taking off or bringing back another, such as a shrug and a bra. A see-through top now stays see-through when you take off the bra under it.
+- Fixed Lucia's own hair showing through wigs.
+- Renamed Lucia's outfit "Workout (4)" to "Workout & Hoops". It looked like a copy of "Workout (2)", but it also has hoop earrings.
+- Fixed the installer stopping at the wardrobe menus when its folder has [ or ] in the name.
+- Fixed the installer stopping with a "NoneType" error when a folder on the PC is named like a launcher's program, such as `darner.exe`.
+- Fixed the installer stopping at the wardrobe menus when another mod has changed the game's menu text, such as a translation.
+- The installer now warns you when you use VISE 1.2.6, because some players' games freeze or crash with it. Use VISE 1.2.5, unless you play on CNF.
+- The installer now checks that all its own files are there before it starts building. If one is missing, it names the file and says what to do.
+- Fixed the store in Decor District being left out when Windows refuses for a moment to start a part of the installer ("Access is denied" in Install.log).
+
 ## [2.4.1] - 2026-12-31
 
 ### Fixed

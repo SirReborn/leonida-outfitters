@@ -34,11 +34,12 @@ MERGE_GB = 3.5        # disk space of a whole build that merges (measured: 2.9; 
 PAUSE, CONFIG, TILES = '7586dd004de05e68.rpf/5e9d2ab23d800c3a.zmt', '2a226ee66a346dc0.zmt', '6ab81b1b19b674e2.zmt'
 DLCLIST = 'data/levels/americas/dlclist.xml'
 DLCLIST_HASH = 'f9b450189b045f17'       # how an archive without names lists it (name64)
-# what step pack adds after the merge (store_sign, bag_models, npc_bags, watch_models, studio_room): small archives of ours in data.rpf, and one line for each in the game's lists in common.rpf
+# what step pack adds after the merge (store_sign, bag_models, npc_bags, watch_models, top_models, studio_room): small archives of ours in data.rpf, and one line for each in the game's lists in common.rpf
 SETS_LIST = 'data/ai/vehiclemodelsets_custom'      # the game has this one too, we add two sets to it: ours to change, but no sign of an earlier install of ours
 MARKS = {'data.rpf': ('data/ws_store_sign.rpf', 'data/ws_store_desk.rpf', 'data/ws_store_desk_metadata.rpf', 'data/ws_bags.rpf',
                       'data/ws_npc_bags.rpf', 'data/ws_hat_shapes.rpf', 'data/ws_hat_shape_files.rpf', 'data/ws_npc_bag_models', 'data/ws_npc_bag_models.zmt', 'data/ws_npc_bag_maps', 'data/ws_npc_bag_maps.zmt',
                       'data/ws_watches.rpf', 'data/ws_watches_2.rpf', 'data/ws_watch_models', 'data/ws_watch_models.zmt',
+                      'data/ws_tops.rpf', 'data/ws_tops_models', 'data/ws_tops_models.zmt',
                       'data/leonida_studio_shell.rpf', 'data/leonida_studio_models.rpf', 'data/leonida_studio_defs.rpf', 'data/leonida_studio_maps.rpf',
                       *(f'data/leonida_effete_{x}.rpf' for x in ('room_shell', 'room_stills', 'room_water', 'room_sky', 'room_models', 'room_defs', 'room_maps', 'models', 'maps', 'occl', 'far', 'nav', 'nav_swaps', 'people')),
                       *(f'data/leonida_vehicle_{x}.rpf' for x in ('badge_r', 'badges', 'plate_paragon', 'meta')), 'data/leonida_store_cars.rpf', SETS_LIST),

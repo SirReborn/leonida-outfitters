@@ -5,8 +5,8 @@
 #include <cstdint>
 #include <string>
 
-#define UIKIT_VERSION 0x010104u
-#define UIKIT_VERSION_STRING "1.1.4"  // 1.1.4: PlayStation pads under VODKA, sticks can be blocked (1.1.3 was never released). 1.1.2: uiKeyDown. 1.1.1: Direct2D made at the first paint, not at DllMain
+#define UIKIT_VERSION 0x010105u
+#define UIKIT_VERSION_STRING "1.1.5"  // 1.1.5: Kerosene's pad filter stays whole after a pad block (issue 52). 1.1.4: PlayStation pads under VODKA, sticks can be blocked (1.1.3 was never released). 1.1.2: uiKeyDown. 1.1.1: Direct2D made at the first paint, not at DllMain
 
 // A line in the loader's log (ViceHook.dll's logLine, looked up at run time: every ViceHook.dll has it, and UiKit
 // imports nothing from it), prefixed "UiKit: ". Without a loader: OutputDebugString only. Any thread.
@@ -32,5 +32,7 @@ void inputWant(bool keys, bool pads);
 // The blocks of every script, merged (overlay.cpp keeps the planes; input.cpp's detours read these).
 void inputSetBlocks(uint32_t block, uint32_t pad, const uint64_t keys[4]);
 
+// screen.cpp: this program is CNF 2 (cnf.exe).
+bool ukCnf();
 // screen.cpp: an unloaded mod's menus close (one menu at a time). Under the loader lock.
 void screenModuleUnloaded(HMODULE m);

@@ -3,6 +3,7 @@
 // All rights reserved.
 
 #include "takeoff.h"
+#include "takeoffbare.h"
 #include "underskirt.h"
 #include "undieswatch.h"
 #include "vestmark.h"
@@ -756,7 +757,7 @@ void tick() {
         keepRule(g_emptyRule);
         underskirt::keep();
         keepBags();
-        if (cfg::takeOffAny) keepRule(g_takeOffRule);
+        if (cfg::takeOffAny) keepRule(g_takeOffRule), takeoffbare::keep();
         if (cfg::mannequinHeads) keepHeads();
         if (cfg::helmetsStay) keepHelmets();
         if (found) next = ws::now() + 1000;
@@ -816,6 +817,7 @@ void onUnload(bool processExit) {
     if (g_bags[0].on || g_bags[1].on) ws::log("bags: unload: the game's list %s", bagsBack(scriptcode::shared()) ? "put back" : "NOT put back");
     if (g_helmet.on) ws::log("helmets: unload: the game's rule %s", scriptcode::restoreOurs(scriptcode::gamemodes(), g_helmet) ? "put back" : "NOT put back");
     underskirt::unload();
+    takeoffbare::unload();
     if (g_vestOff.on || g_storeKeeps.on) {
         const uint64_t program = scriptcode::shared();
         const bool tile = storeRules(program), rule = vestOffBack(program);

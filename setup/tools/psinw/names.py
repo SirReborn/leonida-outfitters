@@ -35,7 +35,7 @@ def be(l): return bytes.fromhex(l.strip())[::-1].hex().upper()
 def sections(xml, extra=()):
     """item id (hex, upper) -> section path (list of names) in menu_wardrobe; the first leaf found wins."""
     text = {}
-    for f in glob.glob(os.path.join(TEXT, '**', '*.json'), recursive=True):
+    for f in glob.glob(os.path.join(glob.escape(TEXT), '**', '*.json'), recursive=True):
         if 'shop_menu' in f or 'global' in f:
             for k, v in json.load(open(f, encoding='utf-8')).items():
                 text.setdefault(k[2:].upper(), v)

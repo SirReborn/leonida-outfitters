@@ -11,10 +11,14 @@
 // Order beside a loader's own detours on the same functions: UiKit hooks only when a plugin first asks for a block
 // (or, for SDL, first reads the pad), long after the loader hooked at its start, so UiKit's detour is the outer one:
 // the game's calls pass UiKit first (blocked), the loader's own reads go through the loader's trampoline beneath
-// UiKit (never blocked by UiKit), as with the fork. GameInput's GetGamepadState is hooked by the fork only once a pad
-// is there, so UiKit waits until the function already carries a detour, or 10 s after it first saw a GameInput pad
-// (no loader is going to hook it then). UiKit never removes a hook (it is pinned): a hot reload cannot leave a chain
-// jumping into freed code.
+// UiKit (never blocked by UiKit), as with the fork. UiKit never removes these hooks (it is pinned): a hot reload cannot
+// leave a chain jumping into freed code.
+//
+// GameInput's GetGamepadState is not hooked in its code: what stands in the reading's table there may be another mod's
+// own stub (Kerosene's), which that mod must find unchanged (issue 52). UiKit's function takes the table entry only
+// while a block is on, and puts back what stood there as soon as none is. The fork hooks the function only once a pad
+// is there, so UiKit waits until the function already carries a detour, or 10 s after it first saw a GameInput pad (no
+// loader is going to hook it then).
 #define UIKIT_BUILDING
 #include <windows.h>
 #include <xinput.h>
@@ -141,11 +145,10 @@ using GIGetGamepad = bool(WINAPI*)(void* self, GIGamepadState* state);
 void** vt(void* obj) { return *static_cast<void***>(obj); }
 
 void* g_gi;                 // our IGameInput
-GIGetGamepad g_giGamepad;   // the original GetGamepadState once hooked
 void* g_giTarget;           // GetGamepadState (from the first reading)
 bool g_giRead;              // reading is on (off after a fault)
 ULONGLONG g_giRetry, g_giFirstPad;
-bool g_giGaveUp, g_giHookTried;
+bool g_giGaveUp;
 std::atomic<bool> g_wantPads{false}, g_wantKeys{false};
 
 const struct { uint32_t gi; WORD xi; } kGIMap[] = {
@@ -158,10 +161,54 @@ const struct { uint32_t gi; WORD xi; } kGIMap[] = {
     {0x1000, XINPUT_GAMEPAD_LEFT_THUMB},    {0x2000, XINPUT_GAMEPAD_RIGHT_THUMB},
 };
 
+// UiKit's function in the readings' table (hkGIGamepad), only while a block is on. Every reading of a layer shares one
+// table. g_giUnder is what stood there, set before ours goes in.
+constexpr ULONGLONG kGIAskMs = 100;  // asked for this recently: stay in, the block goes live at the asker's uiFrame
+std::atomic<GIGetGamepad> g_giUnder{nullptr};
+std::atomic<void**> g_giSlot{nullptr};
+std::atomic<bool> g_giIn{false};       // ours stands in the slot
+std::atomic<bool> g_giCovered{false};  // another mod put its own over ours and may call ours for good: g_giUnder is fixed
+std::atomic<ULONGLONG> g_giAskAt{0};   // the last time a pad block was asked for
+std::mutex g_giSlotLock;               // the slot's writes; the game's thread only ever tries it
+thread_local bool t_giProbe, t_giHit;  // is ours called when the game calls the slot?
+
+// Puts `to` in the slot if `from` stands there. The page stays writable (this runs at every box). A write that faults,
+// because another mod changed the protection in between, is only a "no": tried again later.
+bool giSwap(void** slot, void* from, void* to) {
+    __try {
+        MEMORY_BASIC_INFORMATION mbi{};
+        if (!VirtualQuery(slot, &mbi, sizeof mbi)) return false;
+        constexpr DWORD kExec = PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+        constexpr DWORD kWrite = PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+        DWORD old = 0;
+        if (!(mbi.Protect & kWrite) &&
+            !VirtualProtect(slot, sizeof(void*), (mbi.Protect & kExec) ? PAGE_EXECUTE_READWRITE : PAGE_READWRITE, &old))
+            return false;
+        return InterlockedCompareExchangePointer(slot, to, from) == from;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool WINAPI hkGIGamepad(void* self, GIGamepadState* st);
+
+// No block is on: the slot gets back what stood there. If another mod put its own over ours, that stays, and ours
+// under it (it only passes on then).
+void giOut() {
+    std::unique_lock<std::mutex> lock(g_giSlotLock, std::try_to_lock);
+    if (!lock || !g_giIn) return;
+    void** slot = g_giSlot;
+    void* ours = reinterpret_cast<void*>(&hkGIGamepad);
+    if (!giSwap(slot, ours, reinterpret_cast<void*>(g_giUnder.load())) && *slot != ours) g_giCovered = true;
+    if (*slot != ours) g_giIn = false;  // else the write failed: again at the next read
+}
+
 bool WINAPI hkGIGamepad(void* self, GIGamepadState* st) {
-    bool r = g_giGamepad(self, st);
-    if (t_ours || !r || !st) return r;
+    if (t_giProbe) t_giHit = true;
+    bool r = g_giUnder.load()(self, st);
     const uint32_t m = padBlocked();
+    if (!m && g_giIn && GetTickCount64() - g_giAskAt.load(std::memory_order_relaxed) >= kGIAskMs) giOut();
+    if (t_ours || !r || !st) return r;
     if (m) {
         for (auto& k : kGIMap) if (m & k.xi) st->buttons &= ~k.gi;
         if (m & UI_PAD_LT) st->leftTrigger = 0;
@@ -303,7 +350,10 @@ GICreate findGameInputCreate() {
         return nullptr;
     }
     void* fn = *reinterpret_cast<void**>(base + slot);
-    if (!fn || !ukModuleOf(fn)) return nullptr;
+    MEMORY_BASIC_INFORMATION at{};  // CNF 2 may bind an import to a stub of its own, outside every module
+    const bool stub = fn && !ukModuleOf(base) && VirtualQuery(fn, &at, sizeof at) && at.State == MEM_COMMIT &&
+                      (at.Protect & (PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE));
+    if (!fn || (!ukModuleOf(fn) && !stub)) return nullptr;
     ukLog("input: GameInputCreate found (slot game+0x%X, from %s)", slot, from);
     return reinterpret_cast<GICreate>(fn);
 }
@@ -312,6 +362,16 @@ void* giReading() {
     void* rd = nullptr;
     if (FAILED(reinterpret_cast<GIGetReading>(vt(g_gi)[4])(g_gi, kGIKindGamepad, nullptr, &rd))) return nullptr;
     return rd;
+}
+
+// Ours into the slot, over `cur`. Not once another mod holds ours: changing what ours calls could close a circle.
+bool giIn(void** slot, void* cur) {
+    std::lock_guard<std::mutex> lock(g_giSlotLock);
+    if (g_giCovered && (slot != g_giSlot || cur != reinterpret_cast<void*>(g_giUnder.load()))) return false;
+    g_giUnder = reinterpret_cast<GIGetGamepad>(cur);
+    g_giSlot = slot;
+    g_giIn = giSwap(slot, cur, reinterpret_cast<void*>(&hkGIGamepad));
+    return g_giIn;
 }
 
 void giStart(ULONGLONG now) {
@@ -336,18 +396,38 @@ void giStart(ULONGLONG now) {
     }
 }
 
-// Hooks GetGamepadState for blocking, on top of a loader's detour (see the top of this file).
-void giHook(ULONGLONG now) {
-    if (!g_giTarget || g_giGamepad || g_giHookTried || !g_wantPads.load()) return;
+// Puts ours in the readings' table for a block (see the top of this file). Under g_padLock, on the asking thread.
+void giBlock(ULONGLONG now) {
+    static bool said, off;
+    if (!g_giTarget || off || g_giIn) return;
     // The wait is for a loader that hooks it too. VISE does not, and there the menu would share the pad with the game.
     static const bool vise = GetModuleHandleW(L"vise_core.dll") != nullptr;
     if (!vise && !carriesDetour(g_giTarget) && now - g_giFirstPad < 10000) return;
-    g_giHookTried = true;
-    std::lock_guard<std::mutex> lock(g_hookLock);
-    if (hook(g_giTarget, reinterpret_cast<void*>(&hkGIGamepad), &g_giGamepad))
-        ukLog("input: GameInput pads can be blocked (GetGamepadState hooked)");
-    else
-        ukLog("input: GameInput's GetGamepadState not hooked: those pads cannot be blocked");
+    bool in = false;
+    __try {
+        void* rd = giReading();
+        if (!rd) return;
+        void** slot = &vt(rd)[22];
+        void* cur = *slot;
+        // Ours may already be called, under a mod that came during an earlier block.
+        GIGamepadState s;
+        t_ours = t_giProbe = true;
+        t_giHit = false;
+        reinterpret_cast<GIGetGamepad>(cur)(rd, &s);
+        t_ours = t_giProbe = false;
+        reinterpret_cast<GIRelease>(vt(rd)[2])(rd);
+        in = t_giHit || giIn(slot, cur);
+        if (t_giHit && cur == reinterpret_cast<void*>(&hkGIGamepad)) g_giIn = true;  // the mod over ours has gone again
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        t_ours = t_giProbe = false;
+        off = true;
+        ukLog("input: GameInput faulted (0x%08X): GameInput pads cannot be blocked", GetExceptionCode());
+        return;
+    }
+    if (said) return;
+    said = true;
+    ukLog(in ? "input: GameInput pads can be blocked (GetGamepadState, only while a block is on)"
+             : "input: GameInput's GetGamepadState not taken: those pads cannot be blocked");
 }
 
 GIGamepadState g_giState;
@@ -356,18 +436,18 @@ int g_padKind = 1;  // the last GameInput pad: 1 Xbox (or other), 2 PlayStation
 
 void giPoll(ULONGLONG now) {
     giStart(now);
-    giHook(now);
     g_giOn = false;
     if (!g_giRead) return;
     __try {
         void* rd = giReading();
         if (!rd) return;
         t_ours = true;
-        auto get = g_giGamepad ? g_giGamepad : reinterpret_cast<GIGetGamepad>(vt(rd)[22]);
-        g_giOn = get(rd, &g_giState);
+        g_giOn = reinterpret_cast<GIGetGamepad>(vt(rd)[22])(rd, &g_giState);  // ours in it lets our own read through
         t_ours = false;
         static ULONGLONG kindAt;
-        if (g_giOn && now - kindAt > 3000) {  // which pad: Sony (vendor 0x054C) or not
+        // CNF 2 ends the game at every GameInput call it has not built, and GetDevice is one (build ee424ca0e9 has Release,
+        // the two key calls and GetGamepadState). Its Sony pads are found by sonyPadPlugged.
+        if (!ukCnf() && g_giOn && now - kindAt > 3000) {  // which pad: Sony (vendor 0x054C) or not
             kindAt = now;
             void* dev = nullptr;
             reinterpret_cast<GIGetDevice>(vt(rd)[6])(rd, &dev);
@@ -381,7 +461,7 @@ void giPoll(ULONGLONG now) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         t_ours = false;
         g_giOn = false;
-        g_giRead = false;  // a hook stays (blocking still works); only stop reading
+        g_giRead = false;  // blocking goes on; only stop reading
         ukLog("input: reading GameInput faulted (0x%08X): GameInput pads are not read", GetExceptionCode());
     }
 }
@@ -632,7 +712,16 @@ void inputWant(bool keys, bool pads) {
                 ukLog("input: XInputGetState %s", get ? "not hooked: XInput pads cannot be blocked" : "missing");
         }
         std::lock_guard<std::mutex> lock(g_padLock);
-        pollPadsLocked();  // SDL / GameInput: found and hooked here
+        pollPadsLocked();  // SDL / GameInput: found here, SDL hooked
+    }
+    if (pads) {  // every frame a pad block is asked for
+        const ULONGLONG now = GetTickCount64();
+        g_giAskAt = now;
+        if (!g_giIn) {
+            std::lock_guard<std::mutex> lock(g_padLock);
+            giStart(now);
+            giBlock(now);
+        }
     }
 }
 

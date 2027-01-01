@@ -38,6 +38,7 @@ servers for your own PC and a download of a public name list. The setup uses non
 | `uikit/` | `UiKit.dll`: draws messages on the screen and reads keyboard and pad |
 | `wsarchives/` | `WardrobeStudioArchives.dll`: lets the game load the files the setup built |
 | `viserow/` | `0-WardrobeStudioRow.asi`: the Wardrobe Studio row in the pause menu when you use VISE |
+| `cnfstart/` | `0-WardrobeStudioCnf.asi`: starts our file helper on CNF 2 |
 | `worldoutfits/` | `WorldOutfits.asi`: the outfits you find in the world (both Immersive versions) |
 | `wssign/` | `setup/tools/studio/wssign.exe`: puts our small archives into the copy of a game archive the setup makes |
 | `shared/` | The ViceHook plugin SDK and the header of UiKit |
@@ -51,6 +52,9 @@ servers for your own PC and a download of a public name list. The setup uses non
 | `setup/tools/studio/wssign.exe` | Built from `wssign/`: vicerpf's core library (MIT, Ethan Aldrich) with our changes, and our own `src/main.rs`. It checks that every other entry of the archive stays the same. The `wssign.exe` of the other tools are an older build of the same program |
 | `mods/WardrobeStudio.asi`, `mods/UiKit.dll`, `mods/WardrobeStudioArchives.dll`, `mods/WorldOutfits.asi` | Built from this source |
 | `setup/recipe/pause/0-WardrobeStudioRow.asi` | Built from `viserow/` |
+| `setup/recipe/cnf/0-WardrobeStudioCnf.asi` | Built from `cnfstart/` |
+| `setup/tools/leonidacars/vehpack.exe`, `setup/tools/leonidacars/signtrial.exe` | Our own programs, in Rust on vicerpf's core library (MIT, Ethan Aldrich). They pack our vehicle files into small archives of their own. Their source is not here yet |
+| `setup/tools/vicerpf/rpfsort.exe` | Our own program. After a merge with another mod it puts the list of files in an archive back in order. Its source is not here yet |
 | `setup/recipe/pack/data/ttdb/ui/ttdb_ui.ttpf` | Our own pictures: the pink WS tile, the hairstyle tiles and the nail tiles |
 | `setup/recipe/pack/data/ttdb/peds/ttdb_peds.ttpf` | Our own pictures: the contact lenses and the nail designs. What some nail designs were traced from is in [setup/THIRD-PARTY.md](setup/THIRD-PARTY.md) |
 
@@ -59,8 +63,8 @@ servers for your own PC and a download of a public name list. The setup uses non
   setup needs them, but not here. Without them the setup in this repository does not run.
 - **The table of tattoos that cover each other** (`plugin/src/tattoooverlap.inc`). An empty one is here in its place, so a plugin you build
   yourself does not take old tattoos off.
-- **Three more lists of pieces**, for the same reason: `plugin/src/salonslots.inc` (which brows, lashes and body hair move to their own
-  slot), `plugin/src/wearkinds.inc` (which kind of clothes each group is, for the setting `wear_anything`) and `plugin/src/eyerows.inc` (the numbers of the contact lenses). Empty ones are here in their place.
+- **Four more lists of pieces**, for the same reason: `plugin/src/salonslots.inc` (which brows, lashes and body hair move to their own
+  slot), `plugin/src/wearkinds.inc` (which kind of clothes each group is, for the setting `wear_anything`), `plugin/src/eyerows.inc` (the numbers of the contact lenses) and `plugin/src/salonlooks.inc` (our own hairstyles, makeup and tattoos). Empty ones are here in their place.
 - **The bytes of the clothes page on the weapon wheel** (`plugin/src/sectionbytes.inc`), because some are the game's own script. The ones here are zeros, so a plugin you build
   yourself does not have that page.
 - **The installer's pictures and fonts, and Python's NumPy and Pillow** (`setup/tools/leonidastore/pkg`). They are in the zip.
@@ -69,7 +73,7 @@ servers for your own PC and a download of a public name list. The setup uses non
 - Game files. There are none here or in the zip.
 
 ## Check the download
-- The release page shows the SHA-256 of the zip. In PowerShell: `Get-FileHash leonida-outfitters-2.4.1.zip`
+- The release page shows the SHA-256 of the zip. In PowerShell: `Get-FileHash leonida-outfitters-2.4.2.zip`
 - `SHA256SUMS.txt` in the zip lists every file. The installer scripts there are the same files as here.
 
 ## Build it yourself
@@ -81,7 +85,7 @@ cmake -S plugin -B plugin\build -G "Visual Studio 17 2022" -A x64 -DRELEASE_BUIL
 cmake --build plugin\build --config Release
 ```
 
-`uikit`, `wsarchives`, `viserow` and `worldoutfits` build the same way, without the first line and without `-DRELEASE_BUILD=ON`.
+`uikit`, `wsarchives`, `viserow`, `cnfstart` and `worldoutfits` build the same way, without the first line and without `-DRELEASE_BUILD=ON`.
 
 For `vicerpf.exe` you need Git and Rust 1.100.1 (`x86_64-pc-windows-msvc`):
 

@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.24)
+project(WardrobeStudioCnf LANGUAGES CXX)
+# The starter of Leonida Outfitters on CNF 2: see start.cpp. vise.h: the VISE SDK header (MIT, LICENSE-VISE.txt), unchanged.
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
+add_library(WardrobeStudioCnf SHARED start.cpp)
+set_target_properties(WardrobeStudioCnf PROPERTIES OUTPUT_NAME "0-WardrobeStudioCnf" SUFFIX ".asi" PREFIX "")
+target_compile_definitions(WardrobeStudioCnf PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+target_compile_options(WardrobeStudioCnf PRIVATE /W4 /WX /utf-8 /permissive- /Brepro)
+target_link_options(WardrobeStudioCnf PRIVATE /Brepro)

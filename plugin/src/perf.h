@@ -42,6 +42,7 @@ enum Kind : uint8_t {
     X(TakeOff,        kTick,  0, "take off, helmets, saved outfits") \
     X(WheelKeep,      kTick,  0, "owned goggles and hard hats stay on the wheel") \
     X(WornKits,       kTick,  0, "worn pieces: log") \
+    X(ListPace,       kTick,  0, "pace of the wardrobe list") \
     X(WardrobeOpen,   kTick,  0, "a wardrobe opens: worn is owned") \
     X(ViewFix,        kTick,  0, "thigh and body hair view") \
     X(RingView,       kTick,  0, "ring camera") \

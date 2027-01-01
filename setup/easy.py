@@ -95,6 +95,7 @@ def pick(title, ready=False):
 GUIDE = [('VODKA', 'vodka.exe', 'It is in the folder VODKA in AppData, Local.', ('%LOCALAPPDATA%/VODKA',)),
          ('VODKA Continued', 'vodka-continued.exe', 'It is in the folder of VODKA Continued.', ()),
          ('LMB or LarpCity', 'larp.exe', 'It is in the folder of the program, often in a folder named bin.', ('%LOCALAPPDATA%/CNF-Larp-Community/bin', '%LOCALAPPDATA%/CNF-Larp-Community')),
+         ('CNF', 'cnf.exe', 'It is in the folder bin of CNF.', ()),
          ('Tequila', 'tequila.exe', 'It is in the folder where you put Tequila.', ()),
          ('Darner', 'darner.exe', 'It is in the folder where you put Darner. The one in its folder native is fine too.', ())]
 
@@ -138,7 +139,7 @@ def pick_program(title, start=None):
     if os.path.isdir(f) and S.suspect_path(f): return S.suspect_path(f)
     if os.path.isdir(f):                                          # a typed folder: the known program in it, or beside it for mods
         if os.path.basename(f).lower() == 'mods': f = os.path.dirname(f)
-        f = next((p for n in S.VODKA_FORK + ('vodka.exe', 'vodka-znver5.exe', 'tequila.exe', 'larp.exe', 'larp-znver5.exe', 'bin/larp.exe', 'bin/larp-znver5.exe')
+        f = next((p for n in S.VODKA_FORK + ('vodka.exe', 'vodka-znver5.exe', 'tequila.exe', 'larp.exe', 'larp-znver5.exe', 'bin/larp.exe', 'bin/larp-znver5.exe', 'cnf.exe', 'bin/cnf.exe')
                   for p in [os.path.join(f, *n.split('/'))] if os.path.isfile(p)), f)
     d, looked = S.mods_look(f)
     if f.lower().endswith('.exe') and d: S.chosen_program = os.path.basename(f)
@@ -166,8 +167,8 @@ def add_loader(d):
     """The mods folder is known but has no loader: open it for the player and wait. False: the player gave up."""
     if S.vise_old(d):
         say(f'\nThis folder has VISE {S.vise_old(d)}:\n  {S.vise_dir(d)}')
-        say(f'Leonida Outfitters needs VISE {S.VISE_MIN} or newer. Please install VISE {S.VISE_BEST}.')
-        say(f'Get it at {S.VISE_PAGE}, run its installer, then come back here.')
+        say(f'Leonida Outfitters needs VISE {S.vise_least(d)} or newer. Please install VISE {S.vise_best(d)}.')
+        say(f'Get it at {S.vise_page(d)}, run its installer, then come back here.')
         while not has_loader(d):
             if not look.wait('Press Enter when VISE is updated, or type n to stop. ', 'Update VISE, then come back here.', no=True): return False
             if S.vise_old(d): say(f'  It is still VISE {S.vise_old(d)}.')
@@ -180,6 +181,14 @@ def add_loader(d):
         while not has_loader(d):
             if not look.wait('Press Enter when it is done, or type n to stop. ', 'Turn on Bogdy Menu or install VISE, then come back here.', no=True): return False
             if not has_loader(d): say('  No mod loader yet.')
+        say('  Mod loader found.')
+        return True
+    if S.cnf(d):
+        say(f'\nCNF loads no mods by itself. It needs VISE {S.vise_best(d)} or newer, beside cnf.exe:\n  {os.path.dirname(os.path.abspath(d))}')
+        para(f'Get VISE at {S.vise_page(d)}, run its installer and choose that folder, then come back here.', f'A {LOADER} in the mods folder does nothing on CNF.')
+        while not has_loader(d):
+            if not look.wait('Press Enter when VISE is installed, or type n to stop. ', 'Install VISE beside cnf.exe, then come back here.', no=True): return False
+            if not has_loader(d): say('  No VISE was found there yet.')
         say('  Mod loader found.')
         return True
     if S.nvidia(d):
@@ -222,7 +231,7 @@ def add_loader(d):
 COPYING = 'WardrobeStudio-copy-not-finished.txt'                  # in the new mods folder while files are copied: the next run goes on
 NOT_MODS = re.compile(r'\.(log|raw|dmp|mdmp|tmp|mp4|mkv|avi)$|\.log\.[^.]*$', re.I)      # logs, crash files, recordings
 NOT_MODS_DIRS = {'cache', 'caches', 'log', 'logs', 'crash', 'crashes', 'dumps', 'recordings'}
-OURS = ('wardrobestudio', S.ROW_PLUGIN.lower(), 'worldoutfits', *[f.lower() for f in SETTINGS])      # beginnings of our own names: the install puts them there
+OURS = ('wardrobestudio', S.ROW_PLUGIN.lower(), S.CNF_PLUGIN.lower(), 'worldoutfits', *[f.lower() for f in SETTINGS])      # beginnings of our own names: the install puts them there
 VISE_OWN = re.compile(r'(vise\\)?plugins\\(vise-|locales$)|scripts\\(lib|examples|get-runtimes)|profiles\\', re.I)      # comes with VISE: not named one by one
 SEVERAL = ('rpf', 'stream', 'fonts', 'locales')                   # folders that more than one mod puts files into
 
@@ -355,11 +364,13 @@ def mods_folder():
         accept('Install in this folder anyway?')
     same_as_before = carry(d)
     if not has_loader(d) and not add_loader(d):
-        if S.vise_old(d): raise S.Fail(f'your VISE is version {S.vise_old(d)}, and Leonida Outfitters needs {S.VISE_MIN} or newer. Install VISE {S.VISE_BEST} ({S.VISE_PAGE}), then run this again')
+        if S.vise_old(d): raise S.Fail(f'your VISE is version {S.vise_old(d)}, and Leonida Outfitters needs {S.vise_least(d)} or newer. Install VISE {S.vise_best(d)} ({S.vise_page(d)}), then run this again')
+        if S.cnf(d): raise S.Fail(f'CNF has no VISE yet, and it loads no mods without it. Install VISE {S.vise_best(d)} or newer beside cnf.exe ({S.vise_page(d)}), then run this again')
         raise S.Fail(f'there is no mod loader ({LOADER}) in the mods folder, and no VISE {S.VISE_MIN} or newer. Install one of them for the program you play with (of VISE, take {S.VISE_BEST}), then run this again. Do not copy the files of Leonida Outfitters by hand: without this setup the wardrobe page stays empty')
     if (S.tequila_native(os.path.dirname(os.path.abspath(d))) or S.layer_of(d) == 'Darner' or S.suspect(d) and S.suspect_native(d)) and S.loader_of(d) == 'VISE' and S.vise_note(d): raise S.Fail(S.vise_note(d) + ', then run this again')      # an older one never loads there: say it before the build
     v = S.vise_dir(d); to = S.plugin_dir(d)
     say(f'Mod loader: {S.loader_of(d)}')
+    if v and S.vise_crash(d): say(S.vise_crash(d), 'warn')
     if S.victory_hook(d) is not None and (v or S.victory_hook(d)):
         say()
         para('The VIctory launcher puts its own ViceHook.dll into this folder while Bogdy Menu is on in its Mods tab, and takes it out',
@@ -449,7 +460,7 @@ def places(mods):
 
 def loaded_files(mods):
     """Our plugins by name, whatever version: what a mod loader starts or our plugin needs."""
-    return [p for d in places(mods) for n in (PLUGIN, S.WORLD_PLUGIN, S.ROW_PLUGIN, 'WardrobeStudioArchives.dll') for p in [os.path.join(d, n)] if os.path.isfile(p)]
+    return [p for d in places(mods) for n in (PLUGIN, S.WORLD_PLUGIN, S.ROW_PLUGIN, S.CNF_PLUGIN, 'WardrobeStudioArchives.dll') for p in [os.path.join(d, n)] if os.path.isfile(p)]
 
 
 def retired(mods):
@@ -955,7 +966,7 @@ def checks(game, mods, edition, dry=False):
     elif runs: bad('stop', 'The game is running.', 'Close the game and its launcher.')
     else: ok('The game is closed.')
     if has_loader(mods): ok(f'The mod loader is there. The mod goes into {mods}')
-    else: bad('stop', 'There is no mod loader for this program any more.', f'Install VISE {S.VISE_BEST} ({S.VISE_PAGE}) or ViceHook again.')
+    else: bad('stop', 'There is no mod loader for this program any more.', f'Install VISE {S.vise_best(mods)} ({S.vise_page(mods)})' + (' again.' if S.cnf(mods) else ' or ViceHook again.'))
     try:
         fits = S.pe_timestamp(os.path.join(game, S.EXE)) == S.supported()['pe_timestamp']
         if fits: ok('Your version of the game fits.')
@@ -1357,7 +1368,7 @@ def finished(game, mods, edition, st, man):
         elif any(o['installed'].get(l, h) != h for l, h in st['installed'].items() if l.startswith('<game>/')):
             say(f'\nNote: it is also installed for {program(d, [mods])}, which uses the same clothing files in your game folder. Those are new now: '
                 'run Install.bat again and choose that program, with the same version.', 'warn')
-    for n in S.pause_notes + S.merge.notes(man): say(f'\nNote: {n}', 'warn')
+    for n in S.pause_notes + S.merge.notes(man) + [x for x in [S.vise_crash(mods)] if x]: say(f'\nNote: {n}', 'warn')
     if S.native_mods_off(mods):
         if look.styled: say('\nIMPORTANT', 'warn')
         para(('' if look.styled else '\nIMPORTANT: ') + 'Native mods is switched off in VODKA, so ' + ('the wardrobe page would be empty' if has_page(edition) else 'the stores would not have our pieces') + '. Open the VODKA launcher, go to',

@@ -44,21 +44,6 @@ struct Snap {
     bool idle() const { return f40 == -1 && (fsm == 0 || fsm == 255) && !(f20 & 1) && !(parts & (1 | 16)); }
 };
 Snap g_seen, g_first;
-
-scriptcode::Patch g_pace{0x6B1BE9, 4, {0x55, 0xF1, 0xA7, 0xB6}};
-constexpr uint8_t kPace[4] = {scriptcode::operand(uint8_t(4000 & 0xFF), 0), scriptcode::operand(uint8_t(4000 >> 8), 1), scriptcode::operand(0, 2), scriptcode::operand(0, 3)};
-static_assert(scriptcode::operand(uint8_t(400 & 0xFF), 0) == 0x55 && scriptcode::operand(uint8_t(400 >> 8), 1) == 0xF1 && scriptcode::operand(0, 2) == 0xA7 && scriptcode::operand(0, 3) == 0xB6);
-void pace(bool fast) {
-    const uint64_t program = scriptcode::shared();
-    if (!program) return;
-    if (fast) {
-        const bool in = scriptcode::put(program, g_pace, kPace);
-        ws::log("changing room: the list of clothes is read %s", in ? "ten times faster until the page stands" : "at the game's pace (its number is not as expected, left alone)");
-    } else if (g_pace.on) {
-        const bool back = scriptcode::restoreOurs(program, g_pace);
-        if (!back) ws::log("changing room: the game's own pace could not be put back");
-    }
-}
 Snap snap(uint64_t w) {
     Snap s;
     s.f20 = f32(w + 0x20);
@@ -304,7 +289,6 @@ bool open(const float at[3], float heading) {
     g_openAt = 0;
     g_frames = 0;
     if (!armStep(kFind)) return g_phase = kIdle, false;
-    pace(true);
     g_listAt = 0;
     ws::log("changing room: pressed, at %.2f %.2f %.2f, %s", at[0], at[1], at[2], ws::who(g_visitor).c_str());
     g_visit.begin(g_pressed);
@@ -315,7 +299,6 @@ void tick() {
     if (pagecall::inStep()) return;
     if (!g_visit.on()) return lookAfter();
     const bool failed = g_phase == kFault && !g_why;
-    if (g_pace.on && (g_up || g_stop || failed)) pace(false);
     const char* why = g_phase == kGive || g_phase == kGiven ? nullptr : g_reason.look(playerNow(ws::me()), g_up, ws::now());
 
     switch (g_visit.step(ws::now(), page(), !why, g_ours, g_phase == kGiven)) {
@@ -337,7 +320,6 @@ void tick() {
         if (failed) ws::notify("The wardrobe can't open right now");
         break;
     }
-    pace(false);
     pagecall::disarm();
     g_phase = kIdle;
     g_afterAt = ws::now() + kAfterMs;

@@ -39,10 +39,10 @@ bool ringCamera = true;
 bool tattooReplace = true;
 bool keepSaved = true;
 bool wearStyle = true;
-bool vaultWatches = false;
+bool vaultWatches = true;
 int storeCircles = 6;
 bool storeGoods = true;
-bool storeStaff = false;
+bool storeStaff = true;
 bool storeVehicles = true;
 bool storeStaffReports = false;
 bool takeOffAll = true;
@@ -66,8 +66,9 @@ void load() {
     storeGoods = setting(L"Shop", L"store_goods", 1, "1 = clothes are sold at the displays of the Leonida Outfitters store in Decor District, if it is installed, 0 = no prompts there") != 0;
     storeCircles = setting(L"Shop", L"store_circles", 6, "from how many metres the displays of the Leonida Outfitters store show their circle, 2 to 12; 0 = only the nearest one, when you stand at it");
     storeCircles = storeCircles <= 0 ? 0 : storeCircles < 2 ? 2 : storeCircles > 12 ? 12 : storeCircles;
-    vaultWatches = setting(L"Shop", L"vault_watches", 0, "1 = the two watches in the vault of the Leonida Outfitters store can be bought at their boxes, 0 = no prompt there") != 0;
-    storeStaff = setting(L"Shop", L"store_staff", 0, "1 = a cashier and a manager stand in the Leonida Outfitters store, 0 = nobody") != 0;
+
+    vaultWatches = setting(L"Shop", L"vault_prompts", 1, "1 = the two watches in the vault of the Leonida Outfitters store can be bought at their boxes, 0 = no prompt there") != 0;
+    storeStaff = setting(L"Shop", L"store_people", 1, "1 = a cashier and a manager stand in the Leonida Outfitters store, 0 = nobody") != 0;
     storeVehicles = setting(L"Shop", L"store_vehicles", 0, "1 = a Paragon and a Sanchez stand at the Leonida Outfitters store, if it is installed, 0 = none") != 0;
     storeStaffReports = setting(L"Shop", L"store_staff_reports", 0, "1 = the staff of that store warns you and calls the police when you threaten them or stay in a staff room, 0 = only what the game does by itself") != 0;
     pageCounts = setting(L"Shop", L"page_counts", 1, "1 = the wardrobe page counts a section once and remembers it, 0 = it counts every piece again at each tab change") != 0;

@@ -4,6 +4,7 @@
 #include "pagemarks.h"
 #include "bodyhide.h"
 #include "lashsource.h"
+#include "listpace.h"
 #include "salonwords.h"
 #include "nofill.h"
 #include "wearany.h"
@@ -80,7 +81,7 @@ void scriptMain() {
         pagemarks::load();
         updatecheck::start();
     }
-    ws::log("Wardrobe Studio 2.4.1 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
+    ws::log("Wardrobe Studio 2.4.2 ready on game build %u (ViceHook 0x%06X, UiKit %s)", getGameVersion(), getHookVersion(), uiVersionString());
     for (;;) {
         PERF_TICK(kOwnedTick, ownedindex::tick());
         PERF_TICK(kPayout, payoutfix::tick());
@@ -105,6 +106,7 @@ void scriptMain() {
         PERF_TICK(kTakeOff, takeoff::tick());
         PERF_TICK(kWheelKeep, wheelkeep::tick());
         if (perf::optional()) PERF_TICK(kWornKits, wornkits::tick());
+        PERF_TICK(kListPace, listpace::tick());
         PERF_TICK(kWardrobeOpen, wardrobeopen::tick());
         PERF_TICK(kViewFix, viewfix::tick(salon::busy(), cfg::realSalonViews));
         if (perf::optional()) PERF_TICK(kRingView, ringview::tick());
@@ -156,6 +158,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         wearany::onUnload(reserved != nullptr);
         wornkits::onUnload(reserved != nullptr);
         wardrobeopen::onUnload(reserved != nullptr);
+        if (!reserved) listpace::unload();
         lashsource::onUnload(reserved != nullptr);
         holster::onUnload(reserved != nullptr);
         salonwords::onUnload(reserved != nullptr);

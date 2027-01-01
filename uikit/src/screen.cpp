@@ -1,4 +1,4 @@
-// UiKit 1.1.0: "who has the screen" for our mods, and the one table of default open keys per
+// UiKit 1.1.0 (one-menu-keys-1): "who has the screen" for our four mods, and the one table of default open keys per
 // layer. See ..\..\shared\uikit.h, sections "one menu at a time" and "keys per layer".
 #define UIKIT_BUILDING
 #include <windows.h>
@@ -55,7 +55,7 @@ void copyOut(const std::string& s, char* buf, int size) {
 // a key the player picked themselves is kept.
 struct LayerKey { int vk; bool hard; const char* who; };
 const LayerKey kVictoryKeys[] = {
-    {VK_F1, false, "VIctory's own overlay"},  // VIper's mod guide, 2026-11
+    {VK_F1, false, "VIctory's own overlay"},  // VIper's mod guide (refs\_incoming\viper, writing-a-mod.md), 2026-11
     {0, false, nullptr}};
 const LayerKey kDarnerKeys[] = {  // darner keys, as other mods list them
     {VK_F1, true, "the darner settings"}, {VK_F2, true, "the darner FPS limit line"},
@@ -71,8 +71,12 @@ const LayerKey kVodkaKeys[] = {  // VODKA's README and source
     {VK_F7, true, "Vodka's first-person view"}, {VK_F8, true, "Vodka's vehicle camera auto-center"},
     {VK_F9, true, "Vodka's performance HUD"}, {VK_F10, true, "Vodka's settings menu"},
     {VK_OEM_4, true, "Vodka's aim sensitivity"}, {VK_OEM_6, true, "Vodka's aim sensitivity"}, {0, false, nullptr}};
+const LayerKey kCnfKeys[] = {  // CNF 2's README.txt (cnf.exe, 2027-01-01)
+    {VK_F10, true, "CNF's performance overlay"}, {VK_F11, true, "CNF's options menu"}, {0, false, nullptr}};
+constexpr int kCnf = 4;  // inside this file only: to the mods CNF 2 is UI_LAYER_LARP, older ones know no fifth number
 const LayerKey* layerKeys(int layer) {
     switch (layer) {
+    case kCnf: return kCnfKeys;
     case UI_LAYER_DARNER: return kDarnerKeys;
     case UI_LAYER_LARP: return kLarpKeys;
     case UI_LAYER_VODKA: return kVodkaKeys;
@@ -86,11 +90,14 @@ const LayerKey* layerKeys(int layer) {
 // F2 World Builder and F3 Animation menu on every layer where the layer leaves them free; else the nearest free key
 // for that mod on that layer only (darner). Home and End are World Builder's and Wardrobe Studio's keys INSIDE their menus; a mod that is not on
 // the screen does not act on its own keys while another of our menus is (uiScreenOwner), so they do not clash there.
-const int kDefaults[4][UI_KEY_COUNT] = {
+// To change the third mod's key on larp, change the UI_LAYER_LARP row's third value to VK_F5 (F5 is larp's force on-foot
+// toggle in LarpCity builds since 2026-12-06: soft, see kLarpKeys).
+const int kDefaults[5][UI_KEY_COUNT] = {
     /* VIctory */ {VK_F2, VK_F3, VK_F4, VK_F8, VK_F9, VK_F11, VK_F5, VK_NEXT, VK_END},
     /* darner  */ {VK_F5, VK_F6, VK_F4, VK_F10, VK_F9, VK_F11, VK_F12, VK_NEXT, VK_END},
     /* larp    */ {VK_F2, VK_F3, VK_F4, VK_F1, VK_HOME, VK_F11, VK_F12, VK_NEXT, VK_END},
     /* Vodka   */ {VK_F2, VK_F3, VK_F4, VK_F1, VK_HOME, VK_F11, VK_F12, VK_NEXT, VK_END},
+    /* CNF 2   */ {VK_F2, VK_F3, VK_F4, VK_F1, VK_HOME, VK_F9, VK_F12, VK_NEXT, VK_END},
 };
 
 int detectLayer() {
@@ -103,6 +110,7 @@ int detectLayer() {
     const wchar_t* name = path.c_str() + (slash == std::wstring::npos ? 0 : slash + 1);
     if (_wcsnicmp(name, L"vodka", 5) == 0) return UI_LAYER_VODKA;
     if (_wcsnicmp(name, L"darner", 6) == 0) return UI_LAYER_DARNER;
+    if (_wcsicmp(name, L"cnf.exe") == 0) return kCnf;
     if (_wcsnicmp(name, L"larp", 4) == 0) {  // Vodka's releases before the rename ran as larp.exe beside its launcher
         const DWORD a = GetFileAttributesW((folder + L"vodka-launcher.exe").c_str());
         return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY) ? UI_LAYER_VODKA : UI_LAYER_LARP;
@@ -220,13 +228,17 @@ UIKIT_API int uiMenuNotice(int id, char* buf, int size) {
 }
 
 // ---- exports: keys per layer -------------------------------------------------------------------------------------
-UIKIT_API int uiLayer() {
+static int ownLayer() {
     static const int layer = detectLayer();
     return layer;
 }
 
+bool ukCnf() { return ownLayer() == kCnf; }
+UIKIT_API int uiLayer() { return ownLayer() == kCnf ? UI_LAYER_LARP : ownLayer(); }
+
 UIKIT_API const char* uiLayerName() {
-    switch (uiLayer()) {
+    switch (ownLayer()) {
+    case kCnf: return "CNF";
     case UI_LAYER_DARNER: return "darner";
     case UI_LAYER_LARP: return "larp (CNF)";
     case UI_LAYER_VODKA: return "Vodka";
@@ -234,15 +246,17 @@ UIKIT_API const char* uiLayerName() {
     }
 }
 
-UIKIT_API int uiDefaultKeyOn(int layer, int which) {
-    if (layer < 0 || layer > 3 || which < 0 || which >= UI_KEY_COUNT) return 0;
+static int defaultKey(int layer, int which) {
+    if (layer < 0 || layer > kCnf || which < 0 || which >= UI_KEY_COUNT) return 0;
     return kDefaults[layer][which];
 }
 
-UIKIT_API int uiDefaultKey(int which) { return uiDefaultKeyOn(uiLayer(), which); }
+UIKIT_API int uiDefaultKeyOn(int layer, int which) { return layer == kCnf ? 0 : defaultKey(layer, which); }
 
-UIKIT_API int uiLayerUsesKeyOn(int layer, int vk, char* who, int size) {
-    if (layer < 0 || layer > 3 || vk <= 0) return UI_KEY_FREE;
+UIKIT_API int uiDefaultKey(int which) { return defaultKey(ownLayer(), which); }
+
+static int layerUsesKey(int layer, int vk, char* who, int size) {
+    if (layer < 0 || layer > kCnf || vk <= 0) return UI_KEY_FREE;
     for (const LayerKey* k = layerKeys(layer); k->vk; ++k)
         if (k->vk == vk) {
             copyOut(k->who, who, size);
@@ -252,7 +266,9 @@ UIKIT_API int uiLayerUsesKeyOn(int layer, int vk, char* who, int size) {
     return UI_KEY_FREE;
 }
 
-UIKIT_API int uiLayerUsesKey(int vk, char* who, int size) { return uiLayerUsesKeyOn(uiLayer(), vk, who, size); }
+UIKIT_API int uiLayerUsesKeyOn(int layer, int vk, char* who, int size) { return layer == kCnf ? UI_KEY_FREE : layerUsesKey(layer, vk, who, size); }
+
+UIKIT_API int uiLayerUsesKey(int vk, char* who, int size) { return layerUsesKey(ownLayer(), vk, who, size); }
 
 UIKIT_API int uiDefaultKeyOwner(int vk) {
     if (vk <= 0) return -1;

@@ -95,16 +95,35 @@ HMODULE ukModuleOf(const void* address) {
     return m;
 }
 
+// The build time in the header of the game's program (1.0.2.1). Size alone is not enough: cnf.exe takes 80 MB itself.
+static bool isGame(const uint8_t* base) {
+    MEMORY_BASIC_INFORMATION m;
+    if (!VirtualQuery(base, &m, sizeof m) || m.State != MEM_COMMIT || (m.Protect & (PAGE_GUARD | PAGE_NOACCESS))) return false;
+    __try {
+        auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0 || dos->e_lfanew > 0x800) return false;
+        auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+        return nt->Signature == IMAGE_NT_SIGNATURE && nt->FileHeader.TimeDateStamp == 1794606036u;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 uint8_t* ukGameImage() {
     static uint8_t* found = nullptr;
     if (found) return found;
     HMODULE mods[1024];
     DWORD need = 0;
     if (!EnumProcessModules(GetCurrentProcess(), mods, sizeof mods, &need)) return nullptr;
+    // CNF 2 maps the game by hand at the address it is linked for: no module
+    auto* linked = reinterpret_cast<uint8_t*>(0x140000000ull);
+    if (isGame(linked)) return found = linked;
+    const HMODULE program = GetModuleHandleW(nullptr);
     DWORD best = 0;
     for (DWORD i = 0; i < need / sizeof(HMODULE) && i < 1024; i++) {
         MODULEINFO mi{};
         if (!GetModuleInformation(GetCurrentProcess(), mods[i], &mi, sizeof mi)) continue;
+        if (mods[i] == program && !isGame(static_cast<uint8_t*>(mi.lpBaseOfDll))) continue;
         if (mi.SizeOfImage >= (64u << 20) && mi.SizeOfImage > best) {
             best = mi.SizeOfImage;
             found = static_cast<uint8_t*>(mi.lpBaseOfDll);

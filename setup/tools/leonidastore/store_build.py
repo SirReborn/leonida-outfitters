@@ -12,7 +12,7 @@ shutil.rmtree(O,ignore_errors=True); PY=W+'/py/python.exe'
 def python():
     """the Python of the setup once more, with numpy, Pillow and a script's own folder: the steps are programs that lie side by side"""
     shutil.copytree(os.path.dirname(sys.executable),W+'/py',dirs_exist_ok=True,ignore=shutil.ignore_patterns('__pycache__','Lib','Scripts','Doc','tcl','include','libs')); open(W+'/py/python312._pth','w').write('python312.zip\n.\nimport site\n')
-    p=H.replace('\\','/')+'/pkg'; open(W+'/py/sitecustomize.py','w',encoding='utf-8').write(f"import sys, os\nsys.path.append({p!r})\n_a = [x for x in sys.orig_argv[1:] if not x.startswith('-')]\nif _a and _a[0].endswith('.py'): sys.path.insert(0, os.path.dirname(os.path.abspath(_a[0])))\n")
+    p=H.replace('\\','/')+'/pkg'; open(W+'/py/sitecustomize.py','w',encoding='utf-8').write(f"import sys, os\nsys.path.append({p!r})\n_a = [x for x in sys.orig_argv[1:] if not x.startswith('-')]\nif _a and _a[0].endswith('.py'): sys.path.insert(0, os.path.dirname(os.path.abspath(_a[0])))\nimport glob as _g\n_go = _g.glob\ndef _glob(p, *a, **k):      # a folder name with [ ] is no search pattern\n    for r in {(W,G)!r}:\n        if p.replace('\\\\', '/').lower().startswith(r.lower()): p = _g.escape(p[:len(r)]) + p[len(r):]; break\n    return _go(p, *a, **k)\n_g.glob = _glob\n")
 def unpack():
     for r,_,f in os.walk(K):
         for n in f:
@@ -48,9 +48,18 @@ def quiet():
     while QUIET and 'game_scarlett' in subprocess.run(['tasklist','/fo','csv','/nh'],capture_output=True,text=True,errors='replace',creationflags=LOW|NOWIN).stdout.lower():
         if not said: say('the game is open, waiting'); said=True
         time.sleep(20)
+def begin(n,a,**k):
+    """runs one step. Windows (often a virus scanner looking at the fresh copy of Python) can refuse to start it for a moment: try again for about two minutes"""
+    for i in range(25):
+        try: return subprocess.run(a,**k).returncode
+        except PermissionError as e:
+            why=e
+            if not i: say(n,'could not be started, Windows refused it; trying again')
+            time.sleep(5)
+    raise OSError(f'Windows refused to start the step {n}: {why}')
 def step(x):
     quiet(); n,d,a,e=x; log=f'{W}/{n}.log'; t=time.time()
-    with open(log,'w',encoding='utf-8') as f: r=subprocess.run([PY,*a],cwd=f'{T}/{d}',env=dict(E,**e),stdin=subprocess.DEVNULL,stdout=f,stderr=subprocess.STDOUT,creationflags=LOW|NOWIN).returncode
+    with open(log,'w',encoding='utf-8') as f: r=begin(n,[PY,*a],cwd=f'{T}/{d}',env=dict(E,**e),stdin=subprocess.DEVNULL,stdout=f,stderr=subprocess.STDOUT,creationflags=LOW|NOWIN)
     say(n,'rc',r,f'({time.time()-t:.0f} s)')
     if r: print(''.join(open(log,encoding='utf-8',errors='replace').readlines()[-12:])[-1800:],flush=True)
     return n if r else None

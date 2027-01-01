@@ -1,7 +1,7 @@
-"""Leonida Outfitters: the six bags of the game that our pieces wear, made again out of the player's own game (bag_model.py) and put
+"""Leonida Outfitters: the six bags (and, when listed, the shoulder holster) of the game that our pieces wear, made again out of the player's own game (bag_model.py) and put
 into the two archives the setup has just built.
   into(vicerpf, exe, game, data, common, work) -> {'data': n, 'common': n}: what `vicerpf diff` against the game shows more
-  data.rpf    + data/ws_bags.rpf: 18 models under the game's own names (only the sling bag is worn by a piece of the game too)
+  data.rpf    + data/ws_bags.rpf: 18 models (21 with the holster) under the game's own names (only the sling bag is worn by a piece of the game too)
   common.rpf  changesets/ccs_core_metaped.meta: our archive stands before the game's metapeds_b.rpf (the first one listed wins)
 All or nothing: with an unknown model or list both files stay as they are and the bags still work as the game
 has them. Archives that hold an older ws_bags.rpf of ours get the new one in its place; the list is right then already."""
@@ -29,12 +29,14 @@ def archive(vicerpf, exe, packs, work):
         src = cat(HAND, m['name'])
         if hashlib.sha256(src).hexdigest() != m['sha256']: raise M.Unknown('the bare body is another one')
         skins[who] = M.Skin(src, m['virtual'], M.MAN if who == 'man' else M.WOMAN)
+    swap = {int(a, 16): {int(b, 16): x for b, x in w.items()} for a, w in t['garment'].items()}
     for m in t['bags']:
-        new = M.rebuild(cat(INNER, m['name']), m['virtual'], M.MAN if m['body'] == 'man' else M.WOMAN, m['stiff'], skins[m['body']], m['sha256'], m.get('chest', False))
+        new = M.rebuild(cat(m.get('from', INNER), m['name']), m['virtual'], M.MAN if m['body'] == 'man' else M.WOMAN, m['stiff'], skins[m['body']], m['sha256'], m.get('chest', False),
+                        m.get('blades', False), swap if m.get('garment') else None)
         if hashlib.sha256(new).hexdigest() != m['new']: raise M.Unknown(f"{m['name']} came out differently")
         p = os.path.join(work, m['name'] + '.zdd')
         with open(p, 'wb') as f: f.write(new)
-        args.append(f"{m['name']}={p}={m['virtual']}")
+        args.append(m['name'] + (':' + m['row'] if 'row' in m else '') + f"={p}={m['virtual']}")      # row: an entry of metapeds_b.rpf of the same form, for a model of another archive
     if os.path.exists(out): os.remove(out)
     run(WSSIGN, 'make', packs, INNER, out, *args, exe=exe); return out, len(args)
 def into(vicerpf, exe, game, data, common, work, say=print):

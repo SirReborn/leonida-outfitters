@@ -2,7 +2,7 @@
 the two big files are written once instead of once for the store sign, once for the backpacks, once for the bags of the street and once for the
 studio room. The makers (sign_build.py, bag_build.py, prop_build.py, studio_build.py) are used as they are; what they make stays byte for byte the same.
   ours.py all  <spec.json>                 -> <work>/result.json: {archives, common, lists, counts, log}; its own process, started early
-  ours.py sign | backpacks | watches <spec.json>     one part -> <work>/<part>.json
+  ours.py sign | backpacks | watches | tops <spec.json>     one part -> <work>/<part>.json
   ours.py bag  <spec.json> <bag> <body>    one bag of the street for one body -> <work>/bag/<bag>_<body>.bin
 A part that does not know the player's game is left out as before. Anything unexpected ends this program with an error: the setup then
 goes the old way, one part after the other."""
@@ -61,6 +61,12 @@ def watches(s):
     try: rpfs, zmt, made, n = B.make(s['vicerpf'], s['exe'], s['game'], w, said.append); return {'archives': [*rpfs, [B.LIST + '.zmt', zmt]], 'watches': made, 'models': n, 'log': said}
     except B.ERRORS as e: return {'archives': [], 'log': said, 'why': str(e)}
 
+def tops(s):
+    """the slow part of into() in top_build.py: the two shirt shapes for wear under armor, their archive and their list"""
+    sys.path.insert(0, s['tops']); import top_build as B
+    try: files, n = B.make(s['vicerpf'], s['exe'], s['game'], os.path.join(s['work'], 'tops')); return {'archives': files, 'models': n}
+    except B.ERRORS as e: return {'archives': [], 'why': str(e)}
+
 def studio(s):
     """the slow part of into() in studio_add.py: the four archives of the studio room"""
     sys.path.insert(0, s['studio']); import studio_add as A
@@ -72,6 +78,7 @@ def everything(s, spec):
     with concurrent.futures.ThreadPoolExecutor(2) as parts, concurrent.futures.ThreadPoolExecutor(s['workers']) as pool:
         first = {n: parts.submit(child, n, spec) for n in ('sign', 'backpacks') if s[n]}; room = parts.submit(studio, s) if s.get('studio') else None
         wrist = pool.submit(child, 'watches', spec) if s.get('watches') else None
+        shirts = pool.submit(child, 'tops', spec) if s.get('tops') else None
         if s['street']:
             P = street_tools(s); jobs = {f'ws_bag_{k}_{b}': (pool.submit(child, 'bag', spec, k, b), os.path.join(w, 'bag', f'{k}_{b}.bin')) for k, r in load(os.path.join(P.HERE, 'bags.json'))['bags'].items() for b in r['bodies']}
             def built(src, shells, r, body, name):
@@ -117,6 +124,20 @@ def everything(s, spec):
                 for name, t in new.items(): lists[name] = p = os.path.join(w, 'watches', 'changed', *name.split('/')); write(p, t)
                 archives += r['archives']; got['watches'] = {'data': len(r['archives']) + r['models'], 'common': more, 'watches': r['watches']}; log.append(f"  watches for both: {len(r['watches'])} watches, {r['models']} models")
             except B.ERRORS as e: log.append(f'  watches for both: left out ({e})')
+        if shirts:              # as into() in top_build.py: its lines stand in the lists the parts above changed
+            okay(shirts.result()); r = load(os.path.join(w, 'tops.json')); got['tops'] = {'data': 0, 'common': 0}
+            sys.path.insert(0, s['tops']); import top_build as T
+            try:
+                if not r['archives']: raise RuntimeError(r['why'])
+                more = 0; new = {}
+                for name, before, add in T.META:
+                    if name in lists:
+                        with open(lists[name], 'rb') as f: t = f.read()
+                    else: t = T.P.run(s['vicerpf'], 'cat', '--exe', s['exe'], f"{s['common']}/{T.name64(name):016x}", exe=s['exe'])
+                    more += b'platform:/data/ws_' not in t; new[name] = T.P.listed(t, before, add)
+                for name, t in new.items(): lists[name] = p = os.path.join(w, 'tops', 'changed', *name.split('/')); write(p, t)
+                archives += r['archives']; got['tops'] = {'data': len(r['archives']) + r['models'], 'common': more}; log.append(f"  shirts under armor: {r['models']} models")
+            except T.ERRORS as e: log.append(f'  shirts under armor: left out ({e})')
         if room:                # as into() in studio_add.py: its lines go to the end of the lists, also of those the store sign changed
             got['studio'] = {'data': 0, 'common': 0}; A, files = room.result()
             try:
@@ -140,4 +161,4 @@ if __name__ == '__main__':
     what, spec = sys.argv[1:3]; S = load(spec)
     if what == 'all': everything(S, spec)
     elif what == 'bag': bag(S, *sys.argv[3:5])
-    else: save(os.path.join(S['work'], what + '.json'), {'sign': sign, 'backpacks': backpacks, 'watches': watches}[what](S))
+    else: save(os.path.join(S['work'], what + '.json'), {'sign': sign, 'backpacks': backpacks, 'watches': watches, 'tops': tops}[what](S))
